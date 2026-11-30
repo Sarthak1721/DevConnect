@@ -161,6 +161,9 @@ revoked. The question was asked about the long session:
 | `refresh_tokens_family_idx` only                        | Index Scan + filter (10 of 12) | 2,880                     | 72–73   | 0.37–0.72 ms |
 | `refresh_tokens_family_idx` only                        | Seq Scan (2 of 12)             | 202,891                   | 4,513   | 21.7 ms      |
 
+On the development machine (one run, 2026-11-24) the planner picked the sequential scan: without the
+partial index, 4,513 pages and 20.9 ms; with it, 2 pages and 0.14 ms.
+
 Two lessons in one table:
 
 1. **A partial index holds only the rows a query asks about** (`WHERE revoked_at IS NOT NULL`), so
@@ -285,12 +288,13 @@ Postgres restart (cold cache, 99 pages from disk), the keyset query ran warm.
 
 ### Other
 
-| Metric                                              | Value                     |
-| --------------------------------------------------- | ------------------------- |
-| Integration test suite (49 tests, Phase 2)          | 10.9 s, 11.1 s (two runs) |
-| Integration test suite (83 tests, Phase 3)          | To be measured            |
-| CI pipeline, Phase 2 (PR #1, GitHub Actions)        | 54 s                      |
-| Revoked-session check on your machine (lesson 4)    | To be measured            |
-| `pnpm db:seed:large --posts 1000000` total time     | To be measured            |
-| Size of `posts` at 1,000,000 posts                  | To be measured            |
-| OFFSET vs keyset time, warm cache, median of 5 runs | To be measured (Phase 9)  |
+| Metric                                              | Value                                                                                |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Integration test suite (49 tests, Phase 2)          | 10.9 s, 11.1 s (two runs)                                                            |
+| Integration test suite (83 tests, Phase 3)          | 23.6 s with the dev server stopped; 36.8 s with the dev server and a browser running |
+| CI pipeline, Phase 2 (PR #1, GitHub Actions)        | 54 s                                                                                 |
+| CI pipeline, Phase 3 (PR #2, GitHub Actions)        | about 1 min (as GitHub displays it, rounded)                                         |
+| Revoked-session check (lesson 4), one run           | 2 pages, 0.14 ms with the partial index; 4,513 pages, 20.9 ms without it (Seq Scan)  |
+| `pnpm db:seed:large --posts 1000000` total time     | To be measured                                                                       |
+| Size of `posts` at 1,000,000 posts                  | To be measured                                                                       |
+| OFFSET vs keyset time, warm cache, median of 5 runs | To be measured (Phase 9)                                                             |

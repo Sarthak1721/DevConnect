@@ -103,6 +103,21 @@ including why revocation is checked for the whole family when a token is used, a
   (Registration does reveal it with `EMAIL_TAKEN`; that's a deliberate usability trade-off, slowed
   down by the sign-up limit.)
 
+### What the hashing cost buys
+
+Someone who steals the database has to guess passwords one by one. Trying N candidates at r guesses
+per second takes T = N / r. At the rate measured on the development machine (52 verifications per
+second, see [Measurements](#measurements)):
+
+| Password                                | Candidates (N)      | Time to try them all (T) |
+| --------------------------------------- | ------------------- | ------------------------ |
+| One of the 10,000 most common passwords | 10⁴                 | about 3 minutes          |
+| 4 random words from a 7,776-word list   | 7,776⁴ ≈ 3.7 × 10¹⁵ | about 2 million years    |
+
+Attackers have faster hardware than a laptop, but the gap between the two rows is a factor of more
+than 10¹¹. Slow hashing only buys time; a password that isn't guessable is what makes that time
+useless to an attacker. That's why the strength rules and Argon2id work together.
+
 ## Threats and defences
 
 | Threat                                                 | Defence                                                                    | Where                                         | Tested in                                                |
@@ -142,10 +157,22 @@ Never logged: emails, passwords, tokens, cookies, IP addresses.
 
 ## Measurements
 
-On the development machine (Windows 11, Docker Desktop). Nothing is claimed until it's measured.
+On the development machine: a Windows 11 laptop with 8 CPU threads, Docker Desktop, 2026-11-24.
+Nothing is claimed until it's measured.
 
-| Metric                                              | Value          |
-| --------------------------------------------------- | -------------- |
-| Argon2id hash, median of 20 (`pnpm bench:password`) | To be measured |
-| Argon2id verify, median of 20                       | To be measured |
-| Verifications per second, 32 at once                | To be measured |
+| Metric                                              | Value                        |
+| --------------------------------------------------- | ---------------------------- |
+| Argon2id hash, median of 20 (`pnpm bench:password`) | 49.6 ms (min 41.5, max 82.8) |
+| Argon2id verify, median of 20                       | 48.7 ms (min 38.6, max 67.7) |
+| Verifications per second, 32 at once                | 52 (620.4 ms for all 32)     |
+
+A login costs about 49 ms of hashing, too little for a person to notice. Throughput is the number to
+watch: Node runs Argon2 on a pool of 4 threads, so the ideal would be 4 / 0.0487 s ≈ 82
+verifications per second. 52 is 63% of that, because four hashes running at once each need their own
+19 MiB and compete for memory bandwidth. Login is by far the API's most expensive request, so this
+caps the logins one instance can handle per second: one more reason for the login rate limits.
+
+In the dev server's log, `POST /auth/refresh` took 25–48 ms when the API had just been used and
+267–507 ms after more than 30 seconds without requests. The likely cause: the connection pool closes
+connections that stay idle for 30 s, so the next request has to open a new one first. Load tests in
+Phase 13 will measure this properly.
