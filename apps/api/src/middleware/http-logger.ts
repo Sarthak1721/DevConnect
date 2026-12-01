@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { pinoHttp } from 'pino-http';
-import { logger } from '../lib/logger';
+import { logger, serializeError } from '../lib/logger';
 
 // Accept a correlation id from an upstream proxy only if it looks like an id.
 // Anything else (spaces, newlines, huge strings) could be used to forge log lines.
@@ -46,6 +46,9 @@ export const httpLogger = pinoHttp({
       url: req.url,
     }),
     res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
+    // The error behind a 500 (error-handler.ts attaches it), without user data: see lib/logger.ts.
+    // pino-http would otherwise use pino's standard serializer, which keeps query parameters.
+    err: serializeError,
   },
 
   // Platforms poll the health endpoint every few seconds; logging each poll is noise.
