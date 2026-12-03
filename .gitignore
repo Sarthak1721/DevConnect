@@ -30,3 +30,7 @@ Thumbs.db
 
 # Vercel
 .vercel
+
+# Personal Claude Code files (the shared CLAUDE.md and .claude/settings.json are committed)
+.claude/settings.local.json
+CLAUDE.local.md
