@@ -159,4 +159,4 @@ Run from the repository root.
 - [ ] Phase 16: Deployment
 - [ ] Phase 17: Monitoring and production hardening
 - [ ] Phase 18: Documentation
-- [ ] Phase 19: Resume and interview preparation
+
