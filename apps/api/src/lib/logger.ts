@@ -1,6 +1,56 @@
 import { pino } from 'pino';
 import { env } from '../config/env';
 
+type SerializedError = ReturnType<typeof pino.stdSerializers.err>;
+
+/** Errors that carry a failed query's parameters, like Drizzle's DrizzleQueryError. */
+function hasQueryParams(error: unknown): error is Error & { params: unknown[] } {
+  return error instanceof Error && 'params' in error && Array.isArray(error.params);
+}
+
+/** The output of pino's standard error serializer, which keeps the original error in `raw`. */
+function isSerializedError(value: unknown): value is SerializedError {
+  return (
+    typeof value === 'object' && value !== null && 'raw' in value && value.raw instanceof Error
+  );
+}
+
+/**
+ * How errors are written to the logs: pino's standard error serializer (type, message, stack with
+ * the whole `cause` chain, and the error's own fields), minus user data.
+ *
+ * When a query fails, Drizzle puts its PARAMETERS into the error: in the message and the stack
+ * ("Failed query: select … where email = $1\nparams: alice@example.com") and in a `params` field.
+ * Parameters are user data (emails, names, password and token hashes), so only their number is
+ * kept. The SQL itself stays: values are always sent as parameters, never written into the SQL.
+ * Postgres's `detail` field can quote stored values too ("Failing row contains (…)"), so it goes.
+ */
+export function serializeError(value: unknown): unknown {
+  // The logger passes the error itself; pino-http passes the standard serializer's output.
+  const serialized =
+    value instanceof Error
+      ? pino.stdSerializers.err(value)
+      : isSerializedError(value)
+        ? value
+        : null;
+  if (serialized === null) return value; // not an error (e.g. a thrown string): leave it as it is
+
+  const original = serialized.raw;
+  const safe: SerializedError = { ...serialized };
+
+  if (hasQueryParams(original) && original.message !== '') {
+    const cut = original.message.indexOf('\nparams: ');
+    const withoutParams = cut === -1 ? original.message : original.message.slice(0, cut);
+    const safeMessage = `${withoutParams}\nparams: [${original.params.length} redacted]`;
+    safe.message = serialized.message.replaceAll(original.message, safeMessage);
+    safe.stack = serialized.stack.replaceAll(original.message, safeMessage);
+    delete safe.params;
+  }
+  if (typeof safe.detail === 'string') safe.detail = '[REDACTED]';
+
+  return safe;
+}
+
 /**
  * Structured logger. Every log line is one JSON object, e.g.
  *   {"level":30,"time":"2026-10-10T10:00:00.000Z","req":{"id":"…","method":"GET"},"msg":"…"}
@@ -10,6 +60,9 @@ export const logger = pino({
   level: env.LOG_LEVEL,
   base: { service: 'devconnect-api', env: env.NODE_ENV },
   timestamp: pino.stdTimeFunctions.isoTime,
+
+  // `logger.error({ err }, '…')` writes the error through serializeError (above).
+  serializers: { err: serializeError },
 
   // Defence in depth: even if a header or object containing secrets reaches the logger,
   // these fields are replaced before anything is written.

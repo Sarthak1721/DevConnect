@@ -3,7 +3,8 @@
 A developer social and portfolio platform: profiles, verified GitHub projects, posts, follows and a
 personalized feed. Built phase by phase as a production-style full-stack project.
 
-> **Status:** Phase 3 of 19 (authentication). See the [roadmap](#roadmap).
+> **Status:** Phases 0–3 done (authentication); deployment smoke test in progress. See the
+> [roadmap](#roadmap).
 
 ## Tech stack
 
@@ -23,7 +24,8 @@ apps/
 packages/
   shared/       Zod schemas + TypeScript types used by both apps
 docker/         Init scripts for the local Postgres container
-docs/           auth.md, api.md, database.md and adr/ (Architecture Decision Records)
+docs/           auth.md, api.md, database.md, deployment.md and adr/ (Architecture Decision Records)
+render.yaml     Render Blueprint: the API's production service, as code (docs/deployment.md)
 ```
 
 ## Getting started
@@ -151,7 +153,7 @@ Run from the repository root.
 - **`next dev` offers to upgrade Next.js with a coding agent.** It found a security advisory for the
   installed version. Choose **Skip** (or wait 10 seconds), then upgrade deliberately: see
   [ADR 0008](docs/adr/0008-dependency-security-updates.md).
-- **`Invalid environment configuration` mentioning `DATABASE_URL`, `REDIS_URL` or
+- **`Invalid environment configuration` mentioning `NODE_ENV`, `DATABASE_URL`, `REDIS_URL` or
   `JWT_ACCESS_SECRET`.** Your `apps/api/.env` is older than the code. Copy `apps/api/.env.example`
   again (or add the missing lines), and generate a secret as shown in step 3.
 - **`Redis unreachable: rate limiting is off`.** Redis isn't running: `pnpm infra:up`. The API still
@@ -189,6 +191,8 @@ Run from the repository root.
 - [Authentication](docs/auth.md): tokens, cookies, sessions, passwords, threats and defences.
 - [API reference](docs/api.md): every endpoint, its request, responses and error codes.
 - [Database](docs/database.md): schema, indexes and the queries they serve, migrations, seeds.
+- [Deployment](docs/deployment.md): Vercel, Render, Neon and Upstash setup, deploys, smoke-test
+  checks and measurements.
 - [Architecture Decision Records](docs/adr/README.md): the reasoning behind each major choice.
 
 ## Roadmap
@@ -196,7 +200,8 @@ Run from the repository root.
 - [x] Phase 0: Requirements and architecture
 - [x] Phase 1: Project setup
 - [x] Phase 2: Database design
-- [ ] Phase 3: Authentication ← in review
+- [x] Phase 3: Authentication
+  - [ ] Deployment smoke test (auth only, free tiers) ← in progress
 - [ ] Phase 4: User profile
 - [ ] Phase 5: GitHub integration
 - [ ] Phase 6: Posts

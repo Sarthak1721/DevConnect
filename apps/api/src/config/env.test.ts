@@ -3,6 +3,7 @@ import { parseEnv } from './env';
 
 // The variables without a default. Every test starts from them.
 const required = {
+  NODE_ENV: 'development',
   DATABASE_URL: 'postgresql://devconnect:devconnect@127.0.0.1:5432/devconnect',
   REDIS_URL: 'redis://127.0.0.1:6379',
   JWT_ACCESS_SECRET: 'x'.repeat(43),
@@ -62,7 +63,7 @@ describe('parseEnv', () => {
     ).not.toThrow();
   });
 
-  it.each(['DATABASE_URL', 'REDIS_URL', 'JWT_ACCESS_SECRET'] as const)(
+  it.each(['NODE_ENV', 'DATABASE_URL', 'REDIS_URL', 'JWT_ACCESS_SECRET'] as const)(
     'refuses to start without %s instead of guessing',
     (name) => {
       const source: Record<string, string | undefined> = { ...required };
@@ -85,5 +86,49 @@ describe('parseEnv', () => {
     ['REFRESH_TOKEN_TTL_DAYS', { REFRESH_TOKEN_TTL_DAYS: '365' }],
   ])('rejects an invalid %s with a message naming the variable', (name, source) => {
     expect(() => parseEnv({ ...required, ...source })).toThrow(name);
+  });
+});
+
+describe('parseEnv with NODE_ENV=production', () => {
+  const production = {
+    ...required,
+    NODE_ENV: 'production',
+    WEB_ORIGIN: 'https://devconnect.example.com',
+    TRUST_PROXY_HOPS: '2',
+  };
+
+  it('accepts a complete production configuration', () => {
+    expect(parseEnv(production)).toMatchObject({
+      NODE_ENV: 'production',
+      WEB_ORIGIN: 'https://devconnect.example.com',
+      TRUST_PROXY_HOPS: 2,
+    });
+  });
+
+  it.each(['WEB_ORIGIN', 'TRUST_PROXY_HOPS'] as const)(
+    'refuses to fall back to the local default for %s',
+    (name) => {
+      const source: Record<string, string | undefined> = { ...production };
+      delete source[name];
+      expect(() => parseEnv(source)).toThrow(`Set ${name} explicitly in production`);
+    },
+  );
+
+  it('treats an empty TRUST_PROXY_HOPS as missing, not as 0', () => {
+    expect(() => parseEnv({ ...production, TRUST_PROXY_HOPS: '' })).toThrow('TRUST_PROXY_HOPS');
+  });
+
+  it('requires an https:// WEB_ORIGIN', () => {
+    expect(() => parseEnv({ ...production, WEB_ORIGIN: 'http://devconnect.example.com' })).toThrow(
+      'must be an https:// origin',
+    );
+  });
+
+  it('reports schema and production problems together, in one error', () => {
+    const source: Record<string, string | undefined> = { ...production };
+    delete source.JWT_ACCESS_SECRET;
+    delete source.WEB_ORIGIN;
+
+    expect(() => parseEnv(source)).toThrow(/JWT_ACCESS_SECRET[\s\S]*WEB_ORIGIN/);
   });
 });
