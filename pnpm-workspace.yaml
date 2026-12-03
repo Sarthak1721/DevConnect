@@ -34,12 +34,6 @@ auditConfig:
     # dev tooling (ESLint, typescript-eslint), which reads patterns from our own config files.
     # Revisit when those tools move to minimatch 11.
     - GHSA-g3hv-75wg-m249
-    # minimatch 7.4.0 to 11.0.7: escape() can return a pattern that isn't literal (a leading "!" or
-    # "#", backslashes before braces), a risk for code that escapes untrusted text into a glob.
-    # Only reached through typescript-eslint, which never calls escape(): it matches file paths
-    # against allowDefaultProject patterns from our own ESLint config. Its range (^10.2.2) allows
-    # no patched version (11.0.8+). Revisit together with the entry above.
-    - GHSA-c859-jr93-m5j4
     # esbuild <= 0.24.2: any website can read responses from esbuild's built-in dev server
     # (`esbuild --serve`). Only reached through drizzle-kit's deprecated @esbuild-kit loader, a
     # dev-only migration tool that never starts that server. Our own esbuild is 0.28.

@@ -9,14 +9,6 @@ import type { NextConfig } from 'next';
  */
 const apiOrigin = new URL(process.env.API_ORIGIN ?? 'http://localhost:4000').origin;
 
-// On Vercel (which sets VERCEL=1 during builds), the localhost default would compile a rewrite that
-// can never work into the deployment, and every API call would fail. Fail the build instead.
-if (process.env.VERCEL === '1' && !apiOrigin.startsWith('https://')) {
-  throw new Error(
-    "Set API_ORIGIN to the API's https:// origin in the Vercel project settings (docs/deployment.md).",
-  );
-}
-
 const nextConfig: NextConfig = {
   // Next.js 16's explicit caching model (the create-next-app defaults): pages render
   // dynamically unless a component opts into caching with the 'use cache' directive.

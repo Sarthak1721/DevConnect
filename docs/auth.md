@@ -132,7 +132,6 @@ useless to an attacker. That's why the strength rules and Argon2id work together
 | Account enumeration through login                      | same message, same status, same Argon2 work                                | `auth.service.ts`                             | `auth.service.test.ts`, `auth.test.ts`                   |
 | Open redirect via `/login?next=`                       | URL resolved, then its origin compared                                     | `web/src/lib/auth.ts`                         | `web/src/lib/auth.test.ts`                               |
 | Secrets in logs                                        | events carry ids only; pino redacts auth headers and cookies               | `auth.controller.ts`, `lib/logger.ts`         | review                                                   |
-| User data in error logs (a failed query's parameters)  | the error serializer keeps the SQL, drops parameters and Postgres `detail` | `lib/logger.ts`                               | `logger.test.ts`                                         |
 
 ## Security events in the logs
 
@@ -145,10 +144,7 @@ useless to an attacker. That's why the strength rules and Argon2id work together
 | `auth.refresh_token_reused`  | warn  | `userId`, `sessionId`: possible theft, the session was revoked     |
 | `auth.logged_out_everywhere` | info  | `userId`, number of tokens revoked                                 |
 
-Never logged: emails, passwords, tokens, cookies, IP addresses. That includes the errors behind a 500:
-Drizzle writes a failed query's parameters (an email, a password hash) into its error message, so
-`lib/logger.ts` cuts them out before the error is written (found during the deployment smoke test,
-see [docs/deployment.md](deployment.md)).
+Never logged: emails, passwords, tokens, cookies, IP addresses.
 
 ## Known limitations and next steps
 

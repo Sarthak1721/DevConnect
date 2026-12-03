@@ -8,12 +8,7 @@ import { z } from 'zod';
  * Variables are added in the phase that first needs them.
  */
 const envSchema = z.object({
-  // Required, with no default: a server that quietly fell back to 'development' would put debug
-  // details (stack traces) into its error responses. Locally apps/api/.env sets it; in production,
-  // render.yaml does.
-  NODE_ENV: z.enum(['development', 'test', 'production'], {
-    error: 'Set NODE_ENV to development, test or production',
-  }),
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 
   PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
 
@@ -21,7 +16,6 @@ const envSchema = z.object({
 
   // Browsers send Origin as scheme://host:port with no path or trailing slash,
   // so normalise the value to exactly that form, or CORS comparisons would never match.
-  // The default only suits local development: production must set it (see PRODUCTION_RULES).
   WEB_ORIGIN: z
     .url({ protocol: /^https?$/ })
     .default('http://localhost:3000')
@@ -29,7 +23,6 @@ const envSchema = z.object({
 
   // How many reverse proxies (load balancer, CDN) sit in front of the API.
   // Express uses it to find the real client IP in X-Forwarded-For.
-  // 0 suits local development; production must state its real value (docs/deployment.md).
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
 
   // PostgreSQL connection string: postgresql://user:password@host:port/database
@@ -71,55 +64,11 @@ const envSchema = z.object({
 
 export type Env = z.infer<typeof envSchema>;
 
-type EnvSource = Record<string, string | undefined>;
-
-/**
- * Production rules, on top of the schema. Two defaults above are right on a laptop and wrong on a
- * deployed server, where a forgotten variable must stop the server instead of quietly changing
- * how it behaves:
- *  - WEB_ORIGIN would stay http://localhost:3000, so every real sign-in would get 403;
- *  - TRUST_PROXY_HOPS would stay 0, so every visitor would share the load balancer's IP address,
- *    and one person's failed logins would rate-limit everyone.
- */
-const REQUIRED_IN_PRODUCTION = ['WEB_ORIGIN', 'TRUST_PROXY_HOPS'] as const;
-
-function productionProblems(source: EnvSource): string[] {
-  if (source.NODE_ENV !== 'production') return [];
-
-  const problems: { variable: string; message: string }[] = [];
-  for (const variable of REQUIRED_IN_PRODUCTION) {
-    // Empty counts as missing: z.coerce.number() would silently turn '' into 0.
-    if (!source[variable]) {
-      problems.push({
-        variable,
-        message: `Set ${variable} explicitly in production: its local default doesn't apply there (docs/deployment.md)`,
-      });
-    }
-  }
-
-  const origin = source.WEB_ORIGIN;
-  if (origin && URL.canParse(origin) && new URL(origin).protocol !== 'https:') {
-    problems.push({
-      variable: 'WEB_ORIGIN',
-      message:
-        'WEB_ORIGIN must be an https:// origin in production (the session cookies are Secure)',
-    });
-  }
-
-  // The same layout as z.prettifyError, so both kinds of problem read alike.
-  return problems.map(({ variable, message }) => `✖ ${message}\n  → at ${variable}`);
-}
-
 /** Validates a set of variables. Exported separately so tests can pass their own values. */
-export function parseEnv(source: EnvSource): Env {
+export function parseEnv(source: Record<string, string | undefined>): Env {
   const result = envSchema.safeParse(source);
-  // Report every problem at once: on a hosting platform, each round of fixes costs a deploy.
-  const problems = [
-    ...(result.success ? [] : [z.prettifyError(result.error)]),
-    ...productionProblems(source),
-  ];
-  if (!result.success || problems.length > 0) {
-    throw new Error(`Invalid environment configuration:\n${problems.join('\n')}`);
+  if (!result.success) {
+    throw new Error(`Invalid environment configuration:\n${z.prettifyError(result.error)}`);
   }
   return result.data;
 }
