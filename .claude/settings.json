@@ -14,7 +14,7 @@
       "PowerShell(Set-Content *.env*)",
       "PowerShell(Add-Content *.env*)",
       "PowerShell(Copy-Item *.env*)",
-      "PowerShell(Get-ChildItem *Env:*)",
+      "PowerShell(Get-ChildItem *Env*)",
       "Bash(env *)",
       "Bash(printenv *)"
     ],
