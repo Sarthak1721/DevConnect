@@ -43,7 +43,8 @@ Next.js 16 differs from older versions: read `apps/web/AGENTS.md` before changin
 - `pnpm db:generate` after a schema change · `pnpm db:migrate` · `pnpm db:seed` (local only)
 
 A task is done only when `pnpm check`, `pnpm test:integration`, `pnpm build` and `pnpm audit` all
-pass. Read the full output: warnings count too.
+pass. A change limited to Markdown files and `.claude/` needs only `pnpm check`. Read the full
+output: warnings count too.
 
 ## Never
 
@@ -106,6 +107,6 @@ When a task is finished, or you stop, reply with this report. Nothing secret goe
    build and audit status), quoted from the output.
 6. **Measurements**: value, command, conditions; or "To be measured".
 7. **Deviations and problems**: where you departed from the brief, what failed, how you fixed it.
-8. **For Sarthak**: what he must do himself (dashboards, secrets, merges), and how he can check
-   your work.
+8. **For Sarthak**: what he must do himself (dashboards, secrets, merges), a Conventional
+   Commits title for the pull request (at most 72 characters), and how he can check your work.
 9. **Open questions**.
