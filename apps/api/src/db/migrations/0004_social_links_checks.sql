@@ -1,0 +1,2 @@
+ALTER TABLE "profiles" ADD CONSTRAINT "profiles_social_links_known_keys" CHECK (case when jsonb_typeof("profiles"."social_links") = 'object' then ("profiles"."social_links" - array['github', 'linkedin', 'x', 'website']) = '{}'::jsonb else false end);--> statement-breakpoint
+ALTER TABLE "profiles" ADD CONSTRAINT "profiles_social_links_values_https" CHECK (case when jsonb_typeof("profiles"."social_links") = 'object' then not jsonb_path_exists("profiles"."social_links", '$.* ? (@.type() != "string" || !(@ starts with "https://"))') else false end);

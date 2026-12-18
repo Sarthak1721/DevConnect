@@ -124,6 +124,46 @@ describe('profiles', () => {
       { code: CHECK_VIOLATION, constraint: 'profiles_social_links_is_object' },
     );
   });
+
+  // Raw SQL on purpose: these rows bypass every API rule, and the database must still refuse them.
+  it.each([
+    ['an unknown key', '{"mastodon": "https://example.social/@ada"}', 'known_keys'],
+    ['http instead of https', '{"github": "http://github.com/ada"}', 'values_https'],
+    [
+      'an upper-case scheme (the API stores canonical links)',
+      '{"x": "HTTPS://x.com/ada"}',
+      'values_https',
+    ],
+    ['a javascript: link', '{"website": "javascript:alert(1)"}', 'values_https'],
+    ['a number', '{"website": 42}', 'values_https'],
+    ['a nested object', '{"website": {"url": "https://example.com"}}', 'values_https'],
+  ])('refuses social links with %s', async (_reason, links, rule) => {
+    const user = await createUser();
+
+    await expectDbError(
+      db.execute(
+        sql`update profiles set social_links = ${links}::jsonb where user_id = ${user.id}`,
+      ),
+      { code: CHECK_VIOLATION, constraint: `profiles_social_links_${rule}` },
+    );
+  });
+
+  it('accepts the four known links when they are https', async () => {
+    const user = await createUser();
+    const links: SocialLinks = {
+      github: 'https://github.com/ada',
+      linkedin: 'https://www.linkedin.com/in/ada',
+      x: 'https://x.com/ada',
+      website: 'https://example.com/',
+    };
+
+    await db.update(profiles).set({ socialLinks: links }).where(eq(profiles.userId, user.id));
+    const [row] = await db
+      .select({ socialLinks: profiles.socialLinks })
+      .from(profiles)
+      .where(eq(profiles.userId, user.id));
+    expect(row?.socialLinks).toEqual(links);
+  });
 });
 
 describe('user_skills', () => {

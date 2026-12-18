@@ -156,6 +156,128 @@ they expire (at most 15 minutes).
 
 Credential: access token. `200 { user }` (same user shape as above), or `401`.
 
+## Users
+
+The public profile shape (`publicProfileSchema` in `packages/shared/src/profile.ts`), returned by
+all three endpoints:
+
+```json
+{
+  "username": "ada",
+  "name": "Ada Lovelace",
+  "avatarUrl": null,
+  "joinedAt": "2026-12-18",
+  "headline": "Backend engineer · Postgres and Node.js",
+  "bio": "Plain text.\nLine breaks are kept.",
+  "location": "London",
+  "portfolioUrl": "https://ada.dev/",
+  "socialLinks": { "github": "https://github.com/ada" },
+  "experience": [
+    {
+      "title": "Engineer",
+      "company": "Analytical Engines",
+      "startDate": "2024-03",
+      "endDate": null
+    }
+  ],
+  "education": [
+    {
+      "school": "University of London",
+      "degree": "BSc Mathematics",
+      "startYear": 2019,
+      "endYear": 2022
+    }
+  ],
+  "skills": [{ "name": "PostgreSQL", "slug": "postgresql" }]
+}
+```
+
+- No user id, no email: the username is the public key. `joinedAt` is the sign-up date in UTC.
+- Empty fields are `null` (text) or `{}` / `[]` (links, lists); a missing `profiles` row reads as an
+  empty profile, not an error.
+- `experience` comes back current roles first, then newest start, then newest end; `education`
+  ongoing first, then newest start. `skills` in the owner's order.
+- Adding a field later is backward compatible; removing or renaming one is not.
+
+The `/users/me/…` and `/skills` routes take Bearer tokens, never cookies, so they need no `Origin`
+check: a cross-site page can't make a browser attach a Bearer token.
+
+### `GET /users/:username`
+
+Credential: none. The name is lower-cased first (`/users/ADA` = `/users/ada`). `200` the profile;
+`404 NOT_FOUND` ("No developer with this username.") for an unknown name and, without a database
+query, for anything that can't be a username (wrong length or characters). Stays `no-store`: the web
+app caches it itself, with on-demand invalidation ([ADR 0014](adr/0014-public-profile-rendering-and-caching.md)).
+
+### `GET /users/me/profile`
+
+Credential: access token. `200` the caller's profile, in the same shape. `401 UNAUTHENTICATED` if the
+token is valid but the account no longer exists.
+
+### `PATCH /users/me/profile`
+
+Credential: access token. Only the fields sent change; the response is the whole updated profile.
+Concurrent saves by the same user are serialised (a row lock); the last one wins.
+
+```json
+{
+  "headline": "Backend engineer",
+  "bio": null,
+  "socialLinks": { "github": "https://github.com/ada" }
+}
+```
+
+| Field          | Rules (shared Zod schema)                                                                                                                                                                                                                       |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`         | as at registration (1–50); can't be null                                                                                                                                                                                                        |
+| `headline`     | ≤ 120 characters, one line; `null` or `""` clears it                                                                                                                                                                                            |
+| `location`     | ≤ 100 characters, one line; `null` or `""` clears it                                                                                                                                                                                            |
+| `bio`          | ≤ 2000 characters; line breaks kept (`\r\n` becomes `\n`); `null` or `""` clears it                                                                                                                                                             |
+| `portfolioUrl` | http or https, with a host, no `user:pass@`, ≤ 2048; stored normalised (`HTTPS://X.com` → `https://x.com/`); `null` or `""` clears it                                                                                                           |
+| `socialLinks`  | replaces all links. Keys `github` (github.com or www.github.com), `linkedin` (linkedin.com and subdomains), `x` (x.com, twitter.com and subdomains), `website` (any host); https only; an empty value drops the key                             |
+| `experience`   | replaces the list; ≤ 20 entries of `title` and `company` (1–100), optional `description` (≤ 500, multi-line), `startDate` and `endDate` as `YYYY-MM` (≥ 1950, not after the current month; `endDate` null = current role, not before the start) |
+| `education`    | replaces the list; ≤ 20 entries of `school` and `degree` (1–100), `startYear` (1950 to this year), `endYear` (null, or from `startYear` to this year + 10)                                                                                      |
+
+Every text field is trimmed, counted in characters (code points, so an emoji is one), and refused if
+it contains control characters or isn't well-formed Unicode (a lone surrogate). "The current month"
+is the month in UTC+14, the earliest time zone, so nobody's current month is refused near a month
+boundary.
+
+| Response                | When                                                                                                                                   |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `200` profile           | saved                                                                                                                                  |
+| `400 VALIDATION_ERROR`  | a rule above; `details` paths are dotted (`experience.2.endDate`, `socialLinks.github`); also an unknown key, or a body with no fields |
+| `401 UNAUTHENTICATED`   | no valid token, or the account no longer exists                                                                                        |
+| `413 PAYLOAD_TOO_LARGE` | body over 100 kB (the largest valid profile is 94,337 bytes of JSON, so it can't happen to a valid one)                                |
+
+## Skills
+
+### `PUT /users/me/skills`
+
+Credential: access token. The complete, ordered list replaces the stored one; `[]` clears it.
+
+```json
+{ "skills": ["TypeScript", "PostgreSQL", "C#"] }
+```
+
+- At most 20 names; each 1–40 characters after trimming and collapsing spaces.
+- Each name gets a slug ([ADR 0016](adr/0016-skills-vocabulary-and-slugs.md)): `Node.js` → `node-js`,
+  `C++` → `c-plus-plus`, `C#` → `c-sharp`, `.NET` → `dot-net`. Two names with the same slug are
+  duplicates (`400` at `skills.<i>`, saying which entry it repeats). A name with no Latin letter or
+  digit (`日本語`) is refused; so is one whose slug would pass 40 characters.
+- A name whose slug already exists reuses the stored skill and its display name: send `node.JS`, get
+  back `Node.js`. New names are added to the shared vocabulary.
+
+`200 { "skills": [{ "name", "slug" }] }` in the saved order, with stored display names. `400`, `401`
+as above. One transaction: on any failure nothing changes, the vocabulary included.
+
+### `GET /skills?query=…`
+
+Credential: none. Autocomplete over the vocabulary: `query` is trimmed, 1–40 characters (`400`
+otherwise). Matches names containing the query, case-insensitively (`%` and `_` match themselves);
+exact match first, then names starting with it, then by similarity, then alphabetically; at most 10.
+`200 { "skills": [{ "name", "slug" }] }`.
+
 ## Trying it from a terminal
 
 The browser handles cookies and headers for you; from a terminal you set them yourself. PowerShell
@@ -172,4 +294,9 @@ $token = ($login.Content | ConvertFrom-Json).data.accessToken
 
 # Use the access token
 Invoke-RestMethod -Uri "$api/me" -Headers @{ Authorization = "Bearer $token" }
+
+# Change your headline (PowerShell 5.1: build the JSON with ConvertTo-Json)
+Invoke-RestMethod -Method Patch -Uri 'http://localhost:4000/api/v1/users/me/profile' `
+  -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' `
+  -Body (@{ headline = 'Backend engineer' } | ConvertTo-Json)
 ```

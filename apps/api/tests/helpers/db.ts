@@ -59,3 +59,34 @@ export async function userCounts(userId: string) {
     .where(eq(users.id, userId));
   return row;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Runs `test` while a trigger makes every INSERT or UPDATE of `userId`'s rows in `table` fail, to
+ * prove that a multi-statement write is one transaction (all or nothing). The trigger only fires
+ * for that user (WHEN), and is dropped in `finally`, so a failing assertion can't leave it behind
+ * for the next test.
+ */
+export async function withFailingWrites(
+  table: 'profiles' | 'user_skills',
+  userId: string,
+  test: () => Promise<void>,
+): Promise<void> {
+  // DDL can't take bind parameters, so the id is written into the statement: check it's a UUID.
+  if (!UUID.test(userId)) throw new Error(`Not a UUID: ${userId}`);
+  await db.execute(
+    sql.raw(`create function test_fail_writes() returns trigger language plpgsql as $$
+      begin raise exception 'simulated failure for the test'; end $$`),
+  );
+  try {
+    await db.execute(
+      sql.raw(`create trigger test_fail_writes before insert or update on ${table}
+        for each row when (new.user_id = '${userId}') execute function test_fail_writes()`),
+    );
+    await test();
+  } finally {
+    // CASCADE drops the trigger with the function.
+    await db.execute(sql.raw('drop function if exists test_fail_writes() cascade'));
+  }
+}
