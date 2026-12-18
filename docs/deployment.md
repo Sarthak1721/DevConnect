@@ -60,18 +60,18 @@ The Render service is defined in [`render.yaml`](../render.yaml), a Render Bluep
 are reviewed in pull requests like code, instead of living only in a dashboard. The lines that need
 a reason:
 
-| Setting                                    | Why                                                                                                                                                      |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runtime: node`                            | Render's native Node.js runtime, so no Dockerfile yet (that's Phase 15). The Node version comes from `.nvmrc`.                                           |
-| `buildCommand`                             | `corepack pnpm` runs exactly the pnpm in `packageManager` (12.11.2). `--filter @devconnect/api...` installs the API and what it depends on, not Next.js. |
-| `startCommand: node … dist/server.js`      | No `pnpm start` wrapper: one process fewer on a 512 MB machine, and Render's `SIGTERM` reaches the API, which then shuts down gracefully.                |
-| `healthCheckPath: /api/v1/health`          | Liveness, not readiness: Render restarts instances that fail it, and restarting the API doesn't fix a database outage.                                   |
-| `autoDeployTrigger: 'off'`                 | Migrations are applied by hand until Phase 16, so deploys are too: code must never go live before the schema it expects.                                 |
-| `TRUST_PROXY_HOPS: '4'`                    | Measured in check E: Render's internal proxy, Cloudflare, Vercel's proxy, then the visitor ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).       |
-| `WEB_ORIGIN`                               | The Vercel production URL. Not a secret, so it is reviewed here like any other setting instead of living only in the Dashboard.                          |
-| `JWT_ACCESS_SECRET: generateValue: true`   | Render generates a random 256-bit value: the secret is created where it is used, and nobody needs to see it.                                             |
-| `DATABASE_URL`, `REDIS_URL`: `sync: false` | Secrets: typed into the Render Dashboard once, when the Blueprint is first applied. Never in Git.                                                        |
-| `SKIP_INSTALL_DEPS: 'true'`                | Our build command is the only installer; Render must not run `npm install` first (npm doesn't understand pnpm's `workspace:` dependencies).              |
+| Setting                                    | Why                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runtime: node`                            | Render's native Node.js runtime, so no Dockerfile yet (that's Phase 15). The Node version comes from `.nvmrc`.                                                                                                                                                                                                                                          |
+| `buildCommand`                             | `corepack pnpm` runs exactly the pnpm in `packageManager` (12.11.2). `--filter @devconnect/api...` installs the API and what it depends on, not Next.js.                                                                                                                                                                                                |
+| `startCommand: node … dist/server.js`      | No `pnpm start` wrapper: one process fewer on a 512 MB machine, and Render's `SIGTERM` reaches the API, which then shuts down gracefully.                                                                                                                                                                                                               |
+| `healthCheckPath: /api/v1/health`          | Liveness, not readiness: Render restarts instances that fail it, and restarting the API doesn't fix a database outage.                                                                                                                                                                                                                                  |
+| `autoDeployTrigger: 'off'`                 | Migrations are applied by hand until Phase 16, so deploys are too: code must never go live before the schema it expects. Exception: a push to `main` that changes this service's settings in `render.yaml` deploys at once through the Blueprint sync, whatever `autoDeployTrigger` says; one that leaves the settings as they are doesn't (finding 4). |
+| `TRUST_PROXY_HOPS: '4'`                    | Measured in check E: Render's internal proxy, Cloudflare, Vercel's proxy, then the visitor ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).                                                                                                                                                                                                      |
+| `WEB_ORIGIN`                               | The Vercel production URL. Not a secret, so it is reviewed here like any other setting instead of living only in the Dashboard.                                                                                                                                                                                                                         |
+| `JWT_ACCESS_SECRET: generateValue: true`   | Render generates a random 256-bit value: the secret is created where it is used, and nobody needs to see it.                                                                                                                                                                                                                                            |
+| `DATABASE_URL`, `REDIS_URL`: `sync: false` | Secrets: typed into the Render Dashboard once, when the Blueprint is first applied. Never in Git.                                                                                                                                                                                                                                                       |
+| `SKIP_INSTALL_DEPS: 'true'`                | Our build command is the only installer; Render must not run `npm install` first (npm doesn't understand pnpm's `workspace:` dependencies).                                                                                                                                                                                                             |
 
 ### Web app: Vercel project settings
 
@@ -194,11 +194,19 @@ Notes on Render's Dashboard (also used by check E):
 
 ## Deploying a change (until Phase 16)
 
-1. Release: pull request `develop` → `main`, **Create a merge commit**.
-2. If the release contains migrations, apply them first (step 3 above). They must work with the
-   code that is still running ([database.md](database.md#changing-the-schema): expand, then
-   contract).
-3. Render: **Manual Deploy → Deploy latest commit**. Vercel deploys `main` by itself.
+Feature and fix pull requests target `develop`; only a release targets `main`. Check the base
+branch before creating a pull request: anything merged into `main`, a revert included, is a
+release.
+
+1. If the release contains migrations, apply them **before merging** (step 3 above). They must
+   work with the code that is still running anyway
+   ([database.md](database.md#changing-the-schema): expand, then contract), and a release that
+   changes this service's settings in `render.yaml` deploys the moment it lands on `main` (Blueprint
+   sync, finding 4), so there may be no later moment to apply them.
+2. Release: pull request `develop` → `main`, **Create a merge commit**.
+3. Render: if the release changed `render.yaml` settings, check **Events** for the deploy Render
+   has already started; otherwise **Manual Deploy → Deploy latest commit**. Vercel deploys `main`
+   by itself.
 
 If a deploy misbehaves, Render can roll back to one of the two previous deploys (free plan).
 
@@ -299,6 +307,7 @@ Measured on 2026-12-17/18 (smoke test).
 | Refresh, as the API sees it, median of 5 (the same five requests)                                 | 20 ms (56, 18, 20, 18, 139 ms)                                                                                                                                                                    | Render logs                                                                  |
 | Render cold start: page reload after 16+ idle minutes until `refresh` answers                     | 23.81 s total (23.80 s waiting) after a night idle (2026-12-18); status 200, still signed in; the page showed "Checking your session…". An earlier cold start: about 24 s (read off the timeline) | DevTools, Keep log on. Also note the status and whether you stayed signed in |
 | Neon wake-up: `Database reachable (… ms)` right after a Render cold start                         | median 1374 ms (1275, 1374, 1804 ms)                                                                                                                                                              | Render logs (the API pings the database when it starts)                      |
+| `Database reachable (… ms)` at a deploy start                                                     | 1755 ms and 2315 ms (2026-12-17), 796 ms (2026-12-18, 12:49 IST); whether Neon was asleep each time isn't known                                                                                   | Render logs                                                                  |
 | Neon warm: `checks.database.latencyMs` from `curl.exe -s "$web/api/v1/health/ready"`, second call | 4 ms (first call 33 ms: a new pool connection)                                                                                                                                                    | curl                                                                         |
 | Redis warm: `checks.redis.latencyMs`, same call                                                   | 2 ms                                                                                                                                                                                              | curl                                                                         |
 | A refused login (`429`) vs a wrong password (`401`), check G                                      | 3 ms vs 113 ms                                                                                                                                                                                    | Render logs                                                                  |
@@ -348,6 +357,21 @@ Findings:
    under that address.** Per-IP login and sign-up limits can be bypassed by skipping Vercel; the
    per-account limit (hashed email) still holds. Accepted for now
    ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).
+4. **A change to `render.yaml` deploys by itself, despite `autoDeployTrigger: 'off'`.** On
+   2026-12-18 the smoke-test wrap-up was merged into `main` by mistake (PR #10, 12:24 IST) and
+   reverted there (PR #11, 12:28), then went through `develop` (PR #12) and was released (PR #13,
+   12:49). Render didn't deploy after #10: its `render.yaml` values (`TRUST_PROXY_HOPS` 4,
+   `WEB_ORIGIN`) already matched the Dashboard. The revert put `TRUST_PROXY_HOPS` back to `'1'`
+   in `render.yaml`, and the Blueprint sync deployed 9c39560 by itself (started 12:28, live
+   12:29); #13 set it back to 4 and deployed 20d9cba the same way (started and live 12:49). Nobody
+   clicked Manual Deploy, so production ran the old code with `TRUST_PROXY_HOPS=1` from 12:29 to
+   12:49. [Render's docs](https://render.com/docs/infrastructure-as-code) say that a push that
+   modifies the Blueprint file deploys the resources it adds or modifies, and that Dashboard
+   values that conflict with it are overwritten at the next sync. They don't mention
+   `autoDeployTrigger`; what we observed is that it covers ordinary commits only. Changed: the
+   `autoDeployTrigger` row and comment now state the exception, and
+   [Deploying a change](#deploying-a-change-until-phase-16) applies migrations before the release
+   is merged and checks the base branch of every pull request.
 
 ## Known limitations
 

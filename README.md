@@ -3,8 +3,8 @@
 A developer social and portfolio platform: profiles, verified GitHub projects, posts, follows and a
 personalized feed. Built phase by phase as a production-style full-stack project.
 
-> **Status:** Phases 0–3 done (authentication); deployment smoke test in progress. See the
-> [roadmap](#roadmap).
+> **Status:** Phases 0–3 done (authentication); deployment smoke test done
+> ([results](docs/deployment.md#smoke-test-results-2026-12-1718)). See the [roadmap](#roadmap).
 
 ## Tech stack
 
@@ -201,7 +201,7 @@ Run from the repository root.
 - [x] Phase 1: Project setup
 - [x] Phase 2: Database design
 - [x] Phase 3: Authentication
-  - [ ] Deployment smoke test (auth only, free tiers) ← in progress
+  - [x] Deployment smoke test (auth only, free tiers)
 - [ ] Phase 4: User profile
 - [ ] Phase 5: GitHub integration
 - [ ] Phase 6: Posts
