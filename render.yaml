@@ -15,7 +15,9 @@ services:
     region: singapore
     branch: main
     # Migrations are still applied by hand (docs/deployment.md), so deploys are started by hand too:
-    # new code must never go live before the schema it expects.
+    # new code must never go live before the schema it expects. Exception: a push to main that
+    # changes this service's settings in this file deploys at once (Blueprint sync), whatever
+    # autoDeployTrigger says (docs/deployment.md, finding 4).
     autoDeployTrigger: 'off'
     # Node.js version: from .nvmrc. Corepack runs the exact pnpm in package.json ("packageManager"),
     # and the filter installs only what the API needs (no Next.js, React, ...).
