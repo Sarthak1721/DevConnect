@@ -29,10 +29,12 @@ services:
         value: production
       - key: LOG_LEVEL
         value: info
-      # Proxies in front of the API. Measured during the smoke test, starting from 1
-      # (docs/deployment.md, check E).
+      # Proxies in front of the API, measured in check E (2026-12-17, docs/deployment.md, ADR 0013).
+      # Counting back from the API: Render's internal proxy (10.x), Cloudflare in front of Render
+      # (104.22.x), Vercel's outgoing proxy (not observed separately), the visitor.
+      # Re-measure if the hosting path changes.
       - key: TRUST_PROXY_HOPS
-        value: '1'
+        value: '4'
       - key: DATABASE_POOL_MAX
         value: '10'
       # A random, base64-encoded 256-bit value, created by Render and shown to no one.
@@ -51,5 +53,7 @@ services:
       # A build must never stop to wait for a yes/no answer.
       - key: COREPACK_ENABLE_DOWNLOAD_PROMPT
         value: '0'
-      # WEB_ORIGIN (the Vercel production URL) is added in the Dashboard once the Vercel project
-      # exists. Until then the API refuses to start: that is smoke-test check A.
+      # The Vercel production URL, not a secret. It must equal the browser's origin exactly
+      # (https://, no trailing slash), or every sign-in gets 403.
+      - key: WEB_ORIGIN
+        value: https://dev-connect.vercel.app
