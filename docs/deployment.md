@@ -64,18 +64,18 @@ The Render service is defined in [`render.yaml`](../render.yaml), a Render Bluep
 are reviewed in pull requests like code, instead of living only in a dashboard. The lines that need
 a reason:
 
-| Setting                                    | Why                                                                                                                                                                                                                                                                                                                                                     |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runtime: node`                            | Render's native Node.js runtime, so no Dockerfile yet (that's Phase 15). The Node version comes from `.nvmrc`.                                                                                                                                                                                                                                          |
-| `buildCommand`                             | `corepack pnpm` runs exactly the pnpm in `packageManager` (12.11.2). `--filter @devconnect/api...` installs the API and what it depends on, not Next.js.                                                                                                                                                                                                |
-| `startCommand: node … dist/server.js`      | No `pnpm start` wrapper: one process fewer on a 512 MB machine, and Render's `SIGTERM` reaches the API, which then shuts down gracefully.                                                                                                                                                                                                               |
-| `healthCheckPath: /api/v1/health`          | Liveness, not readiness: Render restarts instances that fail it, and restarting the API doesn't fix a database outage.                                                                                                                                                                                                                                  |
-| `autoDeployTrigger: 'off'`                 | Migrations are applied by hand until Phase 16, so deploys are too: code must never go live before the schema it expects. Exception: a push to `main` that changes this service's settings in `render.yaml` deploys at once through the Blueprint sync, whatever `autoDeployTrigger` says; one that leaves the settings as they are doesn't (finding 4). |
-| `TRUST_PROXY_HOPS: '4'`                    | Measured in check E: Render's internal proxy, Cloudflare, Vercel's proxy, then the visitor ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).                                                                                                                                                                                                      |
-| `WEB_ORIGIN`                               | The Vercel production URL. Not a secret, so it is reviewed here like any other setting instead of living only in the Dashboard.                                                                                                                                                                                                                         |
-| `JWT_ACCESS_SECRET: generateValue: true`   | Render generates a random 256-bit value: the secret is created where it is used, and nobody needs to see it.                                                                                                                                                                                                                                            |
-| `DATABASE_URL`, `REDIS_URL`: `sync: false` | Secrets: typed into the Render Dashboard once, when the Blueprint is first applied. Never in Git.                                                                                                                                                                                                                                                       |
-| `SKIP_INSTALL_DEPS: 'true'`                | Our build command is the only installer; Render must not run `npm install` first (npm doesn't understand pnpm's `workspace:` dependencies).                                                                                                                                                                                                             |
+| Setting                                    | Why                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `runtime: node`                            | Render's native Node.js runtime, so no Dockerfile yet (that's Phase 15). The Node version comes from `.nvmrc`.                                                                                                                                                                                                                                                                                               |
+| `buildCommand`                             | `corepack pnpm` runs exactly the pnpm in `packageManager` (12.11.2). `--filter @devconnect/api...` installs the API and what it depends on, not Next.js.                                                                                                                                                                                                                                                     |
+| `startCommand: node … dist/server.js`      | No `pnpm start` wrapper: one process fewer on a 512 MB machine, and Render's `SIGTERM` reaches the API, which then shuts down gracefully.                                                                                                                                                                                                                                                                    |
+| `healthCheckPath: /api/v1/health`          | Liveness, not readiness: Render restarts instances that fail it, and restarting the API doesn't fix a database outage.                                                                                                                                                                                                                                                                                       |
+| `autoDeployTrigger: 'off'`                 | Migrations are applied by hand until Phase 16, so deploys are too: code must never go live before the schema it expects. Exception: a push to `main` that changes this service's settings in `render.yaml` deploys at once through the Blueprint sync, whatever `autoDeployTrigger` says; one that leaves the settings as they are, a comment-only change included, doesn't (finding 4, observed both ways). |
+| `TRUST_PROXY_HOPS: '4'`                    | Measured in check E: Render's internal proxy, Cloudflare, Vercel's proxy, then the visitor ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).                                                                                                                                                                                                                                                           |
+| `WEB_ORIGIN`                               | The Vercel production URL. Not a secret, so it is reviewed here like any other setting instead of living only in the Dashboard.                                                                                                                                                                                                                                                                              |
+| `JWT_ACCESS_SECRET: generateValue: true`   | Render generates a random 256-bit value: the secret is created where it is used, and nobody needs to see it.                                                                                                                                                                                                                                                                                                 |
+| `DATABASE_URL`, `REDIS_URL`: `sync: false` | Secrets: typed into the Render Dashboard once, when the Blueprint is first applied. Never in Git.                                                                                                                                                                                                                                                                                                            |
+| `SKIP_INSTALL_DEPS: 'true'`                | Our build command is the only installer; Render must not run `npm install` first (npm doesn't understand pnpm's `workspace:` dependencies).                                                                                                                                                                                                                                                                  |
 
 ### Web app: Vercel project settings
 
@@ -210,8 +210,11 @@ release.
    sync, finding 4), so there may be no later moment to apply them.
 2. Release: pull request `develop` → `main`, **Create a merge commit**.
 3. Render: if the release changed `render.yaml` settings, check **Events** for the deploy Render
-   has already started; otherwise **Manual Deploy → Deploy latest commit**. Vercel deploys `main`
-   by itself.
+   has already started. Otherwise, **only after GitHub shows the pull request merged**, start
+   **Manual Deploy → Deploy latest commit**, then check that the deploy log's
+   `Checking out commit …` line names the release's merge commit. A deploy started before the merge
+   builds the previous `main` (this happened in the Phase 4 release). Vercel deploys `main` by
+   itself.
 
 If a deploy misbehaves, Render can roll back to one of the two previous deploys (free plan).
 
@@ -244,31 +247,48 @@ The running API (Phase 3 code) never writes `social_links`, so it keeps working.
 
 **3. Release:** pull request `develop` → `main`, **Create a merge commit**. Vercel deploys `main` by
 itself; `render.yaml` hasn't changed, so on Render start **Manual Deploy → Deploy latest commit**
-right after merging.
+as soon as GitHub shows the pull request merged, not before. Then check that the deploy log's
+`Checking out commit …` line names the release's merge commit.
+
+What happened on 2026-12-18: a Manual Deploy started 30 s before the merge (PR #17, merged 15:46:34
+IST, `main` 5d3e6d1) checked out the previous `main` (a5efe9d) and went live at 15:46:41 with the
+old API. The correct deploy (5d3e6d1) started at 15:50:36 and was live at 15:51:17; in between, the
+new web app met the old API, the situation the next paragraph warns about.
 
 **Don't open any `/u/…` page until Render shows the new deploy as live.** Until then the new web app
 asks the old API, which has no `/users` route: it answers `404`, and the page caches that as "not
 found" for a few minutes (`cacheLife('minutes')`). If a profile was opened too early anyway, saving
 that profile in the editor refreshes it at once; otherwise wait a few minutes.
 
-**4. Check the region.** In the Vercel dashboard, find the region the new deployment's functions run
-in: it should be `sin1`. Vercel's docs say vercel.json belongs in the project's root directory; that
-our Root Directory (`apps/web`) is where it is read is an inference this check confirms. If it shows
-`iad1`, stop and report before changing anything in the dashboard.
+**4. Check the region** with a request that certainly runs a function: the editor's Server Action.
+In Chrome DevTools → **Network**, save a section at `/settings/profile` and open the `POST` request
+to `/settings/profile`. Its response headers should show `X-Vercel-Id: <edge>::sin1::…` (the part
+after the first `::` is the function's region) and `X-Action-Revalidated: 1` (the action ran
+`updateTag`). If the region is `iad1`, stop and report before changing anything in the dashboard.
+
+Don't use curl on `/u/…` for this: a page the CDN already holds is served without running a
+function, and its `X-Vercel-Id` then shows only the edge (`bom1::<id>`), with no function region.
+Observed on 2026-12-18: the Server Action answered with `X-Vercel-Id: bom1::sin1::…`,
+`X-Action-Revalidated: 1` and `X-Vercel-Cache: BYPASS`, which confirms that
+`apps/web/vercel.json` is read from the Root Directory.
 
 **5. Check the page.** Sign in, fill in part of your profile at `/settings/profile`, open
-`/u/<your username>`: the change shows on the first load. Then measure a miss and a hit (wait until
-Render is awake, or the miss includes its cold start):
+`/u/<your username>`: the change shows on the first load. Then time the page from outside:
 
 ```powershell
 $web = 'https://<web>.vercel.app'
-# 1st request after a deploy: a cache miss (rendered, then stored)
-curl.exe -s -o NUL -w "%{http_code} ttfb=%{time_starttransfer} total=%{time_total}`n" "$web/u/<username>"
-# then a few more: served from the cache
-1..5 | ForEach-Object { curl.exe -s -o NUL -w "%{http_code} ttfb=%{time_starttransfer} total=%{time_total}`n" "$web/u/<username>" }
+# six requests to an existing profile
+1..6 | ForEach-Object { curl.exe -s -o NUL -w "%{http_code} ttfb=%{time_starttransfer} total=%{time_total}`n" "$web/u/<username>" }
 # an unknown name: 200 with noindex (see below), not 404
-curl.exe -s "$web/u/no-such-developer-xyz" | Select-String 'noindex'
+curl.exe -s "$web/u/no-such-developer-xyz" | Select-String 'noindex' -Quiet
 ```
+
+What these numbers are: **CDN delivery of this page**, not a data-cache miss or hit. The CDN
+serves the stored page (its response's `X-Vercel-Id` shows only the edge, e.g. `bom1::<id>`), so
+no function runs and the Runtime Cache isn't consulted. The first request after a deploy isn't a
+miss either for the same reason. The function-side miss and hit times come from Vercel's logs
+(Phase 13). `Select-String -Quiet` prints `True` when the page contains `noindex` and **nothing**
+otherwise (not `False`).
 
 Record the numbers in [Measurements](#measurements).
 
@@ -377,24 +397,24 @@ options and accepts the bypass until rate limiting is reworked (Phase 12) or dep
 
 ## Measurements
 
-Measured on 2026-12-17/18 (smoke test).
+Measured on 2026-12-17/18 (smoke test) and 2026-12-18 (Phase 4 release).
 
-| Metric                                                                                            | Value                                                                                                                                                                                             | How                                                                          |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Render build, then deploy (first deploy)                                                          | 38.8 s (build + refused start, check A); first live deploy: 47.8 s (2026-12-17)                                                                                                                   | Render → Events                                                              |
-| Vercel first deploy                                                                               | 35 s (2026-12-17)                                                                                                                                                                                 | Vercel → Deployments                                                         |
-| `TRUST_PROXY_HOPS`                                                                                | 4 (2026-12-17)                                                                                                                                                                                    | Check E                                                                      |
-| Login, as the API sees it (`POST /api/v1/auth/login → 200 (… ms)`), median (n=4)                  | 193.5 ms (184, 36, 203, 209 ms)                                                                                                                                                                   | Render logs. On the laptop, one Argon2 hash took 49.6 ms on a full core      |
-| Refresh, as the browser sees it (Waiting for server response), median of 5 reloads                | 488.78 ms (528.08, 160.39, 488.78, 202.30, 626.03 ms)                                                                                                                                             | DevTools → Network → `refresh` → Timing. Locally: 25–48 ms                   |
-| Refresh, as the API sees it, median of 5 (the same five requests)                                 | 20 ms (56, 18, 20, 18, 139 ms)                                                                                                                                                                    | Render logs                                                                  |
-| Render cold start: page reload after 16+ idle minutes until `refresh` answers                     | 23.81 s total (23.80 s waiting) after a night idle (2026-12-18); status 200, still signed in; the page showed "Checking your session…". An earlier cold start: about 24 s (read off the timeline) | DevTools, Keep log on. Also note the status and whether you stayed signed in |
-| Neon wake-up: `Database reachable (… ms)` right after a Render cold start                         | median 1374 ms (1275, 1374, 1804 ms)                                                                                                                                                              | Render logs (the API pings the database when it starts)                      |
-| `Database reachable (… ms)` at a deploy start                                                     | 1755 ms and 2315 ms (2026-12-17), 796 ms (2026-12-18, 12:49 IST); whether Neon was asleep each time isn't known                                                                                   | Render logs                                                                  |
-| Neon warm: `checks.database.latencyMs` from `curl.exe -s "$web/api/v1/health/ready"`, second call | 4 ms (first call 33 ms: a new pool connection)                                                                                                                                                    | curl                                                                         |
-| Redis warm: `checks.redis.latencyMs`, same call                                                   | 2 ms                                                                                                                                                                                              | curl                                                                         |
-| A refused login (`429`) vs a wrong password (`401`), check G                                      | 3 ms vs 113 ms                                                                                                                                                                                    | Render logs                                                                  |
-| Profile page, cache miss (first request after a deploy), production                               | To be measured                                                                                                                                                                                    | [Phase 4 release](#phase-4-release), step 5                                  |
-| Profile page, cache hit, median of 5, production                                                  | To be measured                                                                                                                                                                                    | [Phase 4 release](#phase-4-release), step 5                                  |
+| Metric                                                                                                    | Value                                                                                                                                                                                                                                                             | How                                                                          |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Render build, then deploy (first deploy)                                                                  | 38.8 s (build + refused start, check A); first live deploy: 47.8 s (2026-12-17)                                                                                                                                                                                   | Render → Events                                                              |
+| Vercel first deploy                                                                                       | 35 s (2026-12-17)                                                                                                                                                                                                                                                 | Vercel → Deployments                                                         |
+| `TRUST_PROXY_HOPS`                                                                                        | 4 (2026-12-17)                                                                                                                                                                                                                                                    | Check E                                                                      |
+| Login, as the API sees it (`POST /api/v1/auth/login → 200 (… ms)`), median (n=4)                          | 193.5 ms (184, 36, 203, 209 ms)                                                                                                                                                                                                                                   | Render logs. On the laptop, one Argon2 hash took 49.6 ms on a full core      |
+| Refresh, as the browser sees it (Waiting for server response), median of 5 reloads                        | 488.78 ms (528.08, 160.39, 488.78, 202.30, 626.03 ms)                                                                                                                                                                                                             | DevTools → Network → `refresh` → Timing. Locally: 25–48 ms                   |
+| Refresh, as the API sees it, median of 5 (the same five requests)                                         | 20 ms (56, 18, 20, 18, 139 ms)                                                                                                                                                                                                                                    | Render logs                                                                  |
+| Render cold start: page reload after 16+ idle minutes until `refresh` answers                             | 23.81 s total (23.80 s waiting) after a night idle (2026-12-18); status 200, still signed in; the page showed "Checking your session…". An earlier cold start: about 24 s (read off the timeline)                                                                 | DevTools, Keep log on. Also note the status and whether you stayed signed in |
+| Neon wake-up: `Database reachable (… ms)` right after a Render cold start                                 | median 1374 ms (1275, 1374, 1804 ms)                                                                                                                                                                                                                              | Render logs (the API pings the database when it starts)                      |
+| `Database reachable (… ms)` at a deploy start                                                             | 1755 ms and 2315 ms (2026-12-17), 796 ms (2026-12-18, 12:49 IST); 2051 ms (2026-12-18, 15:46 deploy) and 824 ms (15:51 deploy); whether Neon was asleep each time isn't known                                                                                     | Render logs                                                                  |
+| Neon warm: `checks.database.latencyMs` from `curl.exe -s "$web/api/v1/health/ready"`, second call         | 4 ms (first call 33 ms: a new pool connection)                                                                                                                                                                                                                    | curl                                                                         |
+| Redis warm: `checks.redis.latencyMs`, same call                                                           | 2 ms                                                                                                                                                                                                                                                              | curl                                                                         |
+| A refused login (`429`) vs a wrong password (`401`), check G                                              | 3 ms vs 113 ms                                                                                                                                                                                                                                                    | Render logs                                                                  |
+| Profile page `/u/riya06` from Pune, as curl sees it (CDN delivery, no function ran), 2026-12-18 16:02 IST | 6 requests, all `200`. ttfb 0.077, 0.086, 0.136, 0.085, 0.110, 0.114 s; total 0.362, 13.934, 0.252, 0.195, 0.225, 0.218 s. The 13.934 s request is **unexplained**: its shell arrived at once (ttfb 0.086 s) and the rest took about 13.8 s; not investigated yet | `curl.exe -w`, [Phase 4 release](#phase-4-release), step 5                   |
+| Profile data, Runtime Cache miss and hit, as the function sees them                                       | To be measured (Phase 13, from Vercel's logs)                                                                                                                                                                                                                     | Vercel logs                                                                  |
 
 What check L watches for: Vercel gives up after 120 s, and Render documents about a minute to wake
 (we measured 23.81 s on 2026-12-18, an earlier run about 24 s). Two samples don't set an upper
@@ -452,7 +472,10 @@ Findings:
    12:49. [Render's docs](https://render.com/docs/infrastructure-as-code) say that a push that
    modifies the Blueprint file deploys the resources it adds or modifies, and that Dashboard
    values that conflict with it are overwritten at the next sync. They don't mention
-   `autoDeployTrigger`; what we observed is that it covers ordinary commits only. Changed: the
+   `autoDeployTrigger`; what we observed is that it covers ordinary commits only. A change to
+   `render.yaml` that touches no setting doesn't deploy either, now observed too: PR #15 changed
+   only a comment in `render.yaml` and was merged into `main` at 13:21 IST, and Render's Events
+   show no deploy between 12:49 and 15:45. Changed: the
    `autoDeployTrigger` row and comment now state the exception, and
    [Deploying a change](#deploying-a-change-until-phase-16) applies migrations before the release
    is merged and checks the base branch of every pull request.
