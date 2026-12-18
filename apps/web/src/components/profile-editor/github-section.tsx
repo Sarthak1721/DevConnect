@@ -17,7 +17,7 @@ import {
   startGithubLink,
   unlinkGithub,
 } from '@/lib/github-api';
-import { type OutcomeNotice, readGithubOutcome } from '@/lib/github-outcome';
+import { type OutcomeNotice, readGithubOutcome, scheduleArrivalNotice } from '@/lib/github-outcome';
 import { queryKeys } from '@/lib/profile-api';
 import { formatUtcDateTime, formatUtcDay, safeHttpUrl } from '@/lib/profile-format';
 import { getAccessToken } from '@/lib/session';
@@ -61,22 +61,25 @@ export function GithubSection({ userId }: { userId: string }) {
     queryKey: queryKeys.github(userId),
     queryFn: ({ signal }) => fetchGithubStatus(signal),
   });
-  // Back from GitHub (?github=<outcome>): the first message to show. Read while the state is
-  // created, not in an effect, so the first render already shows it. This section only renders in
-  // the browser (the editor waits for the signed-in user), so the address is there; the guard is
-  // for safety.
+  // Back from GitHub (?github=<outcome>): read the address once, when the state is created. This
+  // section only renders in the browser (the editor waits for the signed-in user), so the address
+  // is there; the guard is for safety.
   const [arrival] = useState(() =>
     typeof window === 'undefined' ? null : readGithubOutcome(window.location.href),
   );
-  const [notice, setNotice] = useState<OutcomeNotice | null>(arrival?.notice ?? null);
+  // Starts empty, even when there is an arrival message: see scheduleArrivalNotice.
+  const [notice, setNotice] = useState<OutcomeNotice | null>(null);
   const headingId = useId();
 
-  // Then, once: drop ?github= from the address, so a reload or a copied link doesn't show the
-  // message again; and after a link (done by the API's redirect, outside this page), expire the
-  // cached public page.
+  // Drop ?github= from the address at once, so a reload or a copied link doesn't show the message
+  // again. Then, a moment later, set the message so screen readers announce it; after a link (done
+  // by the API's redirect, outside this page), also expire the cached public page.
   useEffect(() => {
     if (arrival?.cleanUrl) window.history.replaceState(null, '', arrival.cleanUrl);
-    if (arrival?.outcome === 'linked') void refreshPublicPage();
+    return scheduleArrivalNotice(arrival, {
+      show: setNotice,
+      onLinked: () => void refreshPublicPage(),
+    });
   }, [arrival]);
 
   function onUnlinked(publicPageUpdated: boolean) {
