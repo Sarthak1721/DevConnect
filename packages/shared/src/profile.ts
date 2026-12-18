@@ -162,7 +162,20 @@ export const experienceEntrySchema = z
     }
   });
 
-export type ExperienceEntry = z.output<typeof experienceEntrySchema>;
+/**
+ * An entry as stored in profiles.experience (JSONB) and returned by the API. Written out rather
+ * than inferred, because the schema's output type spells the optional description as
+ * `description: string | undefined`, while stored entries simply leave the key out.
+ */
+export type ExperienceEntry = {
+  title: string;
+  company: string;
+  /** 'YYYY-MM' */
+  startDate: string;
+  /** 'YYYY-MM'; null = current role */
+  endDate: string | null;
+  description?: string;
+};
 
 const yearSchema = z
   .number({ error: 'Enter a year.' })
