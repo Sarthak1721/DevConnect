@@ -3,6 +3,7 @@ import { env } from './config/env';
 import { closeDatabase, pingDatabase } from './db/client';
 import { logger } from './lib/logger';
 import { closeRedis, connectRedis } from './lib/redis';
+import { databaseUnreachableHint } from './lib/startup-hints';
 import { warmUpPasswordHashing } from './modules/auth/password';
 
 const app = createApp();
@@ -38,10 +39,7 @@ async function reportDatabaseStatus(): Promise<void> {
     const latencyMs = await pingDatabase();
     logger.info(`Database reachable (${latencyMs} ms)`);
   } catch (error) {
-    logger.warn(
-      { err: error },
-      'Database unreachable. Locally: is Docker running and did you run `pnpm infra:up`?',
-    );
+    logger.warn({ err: error }, databaseUnreachableHint(env.NODE_ENV));
   }
 }
 
