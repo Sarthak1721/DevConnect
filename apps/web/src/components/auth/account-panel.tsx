@@ -1,6 +1,7 @@
 'use client';
 
 import type { AuthUser } from '@devconnect/shared';
+import Link from 'next/link';
 import { useState } from 'react';
 import { logout, logoutEverywhere } from '@/lib/auth';
 
@@ -30,6 +31,15 @@ export function AccountPanel({ user }: { user: AuthUser }) {
           @{user.username} · {user.email}
         </p>
       </div>
+
+      <nav aria-label="Your profile" className="flex flex-wrap gap-4 text-sm font-medium">
+        <Link href="/settings/profile" className="underline underline-offset-4">
+          Edit profile
+        </Link>
+        <Link href={`/u/${user.username}`} className="underline underline-offset-4">
+          View public profile
+        </Link>
+      </nav>
 
       <p className="text-sm leading-relaxed text-muted">
         Your feed arrives in Phase 9. For now this page proves the session works: reload it and you

@@ -9,6 +9,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { EducationEntry, ExperienceEntry, SocialLinks } from '@devconnect/shared';
 import { createdAt, primaryId, updatedAt } from './columns';
 
 /**
@@ -71,23 +72,9 @@ export const users = pgTable(
   ],
 );
 
-/** Shapes stored in the profile's JSONB columns. Phase 4 adds the Zod schemas that validate them. */
-export type SocialLinks = Partial<Record<'github' | 'linkedin' | 'x' | 'website', string>>;
-
-export interface ExperienceEntry {
-  title: string;
-  company: string;
-  startDate: string; // YYYY-MM
-  endDate: string | null; // null = current role
-  description?: string;
-}
-
-export interface EducationEntry {
-  school: string;
-  degree: string;
-  startYear: number;
-  endYear: number | null;
-}
+// Shapes stored in the profile's JSONB columns. The Zod schemas that validate them live in
+// @devconnect/shared (profile.ts), so the API, the web app and the table agree on one definition.
+export type { EducationEntry, ExperienceEntry, SocialLinks } from '@devconnect/shared';
 
 /**
  * profiles: one row per user (1:1, the primary key is also the foreign key).
@@ -118,6 +105,21 @@ export const profiles = pgTable(
       sql`char_length(${t.portfolioUrl}) <= 2048 and ${t.portfolioUrl} ~ '^https?://'`,
     ),
     check('profiles_social_links_is_object', sql`jsonb_typeof(${t.socialLinks}) = 'object'`),
+    // Social links are shown as clickable links, so the database itself refuses unsafe ones (Phase 4):
+    // only the four known keys, and every value a string starting with https://. The API validates
+    // much more (the host per site, the length); this is the backstop for any other code path.
+    // `-` removes the known keys from the object; whatever is left is an unknown key.
+    check(
+      'profiles_social_links_known_keys',
+      sql`case when jsonb_typeof(${t.socialLinks}) = 'object' then (${t.socialLinks} - array['github', 'linkedin', 'x', 'website']) = '{}'::jsonb else false end`,
+    ),
+    // A CHECK can't contain a subquery, so "every value" is a SQL/JSON path expression: is there
+    // any value ($.*) that isn't a string, or doesn't start with https:// (case-sensitive: the API
+    // stores links in canonical, lower-case-scheme form)?
+    check(
+      'profiles_social_links_values_https',
+      sql`case when jsonb_typeof(${t.socialLinks}) = 'object' then not jsonb_path_exists(${t.socialLinks}, '$.* ? (@.type() != "string" || !(@ starts with "https://"))') else false end`,
+    ),
     // CASE, not AND: SQL doesn't promise to evaluate AND left to right, and jsonb_array_length()
     // throws on anything that isn't an array.
     check(

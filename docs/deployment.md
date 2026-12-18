@@ -14,6 +14,8 @@ how a change is deployed, and what the deployment smoke test checks and measures
 flowchart LR
     B["Browser"] -->|"HTTPS, one origin (vercel.app)"| V["Vercel CDN<br/>static Next.js pages"]
     V -->|"/api/* rewrite (proxy)"| L["Render load balancer"]
+    V -->|"/u/* pages, Server Actions"| F["Vercel Functions, sin1<br/>+ Runtime Cache"]
+    F -->|"API_ORIGIN, direct"| L
     L --> A["Express API<br/>Render free instance, Singapore"]
     A -->|"TLS, sslmode=verify-full"| N[("Neon PostgreSQL 18<br/>AWS Singapore")]
     A -->|"TLS, rediss://"| U[("Upstash Redis<br/>AWS Singapore")]
@@ -22,9 +24,10 @@ flowchart LR
 - The browser only ever talks to Vercel. Requests to `/api/*` are forwarded to Render by the rewrite
   in `apps/web/next.config.ts`, so cookies stay first-party and the browser needs no CORS
   ([ADR 0006](adr/0006-auth-tokens-and-api-proxy.md)).
-- Every page of the web app is prerendered (`○ Static` in the build output): Vercel serves them from
-  its CDN and no serverless function runs yet. The only dynamic traffic is the API, through the
-  rewrite.
+- Most pages are prerendered (`○ Static` in the build output) and served from Vercel's CDN. Since
+  Phase 4, public profiles (`/u/<username>`) and the editor's Server Action run as Vercel
+  Functions in `sin1` (Singapore), with the profile data in Vercel's Runtime Cache
+  ([Phase 4 release](#phase-4-release)). Browser calls to the API still go through the rewrite.
 - API, database and Redis sit in the same region, so the API's queries don't cross an ocean. Neon and
   Render can't change a region after creation.
 
@@ -32,12 +35,13 @@ flowchart LR
 
 Checked on 2026-11-30. Free plans change: re-check before relying on a number.
 
-| Service      | What matters for DevConnect                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Vercel Hobby | Waits up to 120 s for a rewrite's destination to start answering, then fails with `ROUTER_EXTERNAL_TARGET_ERROR` ([changelog](https://vercel.com/changelog/cdn-origin-timeout-increased-to-two-minutes), [limits](https://vercel.com/docs/limits)). Sends the visitor's IP in `X-Forwarded-For`, overwriting any value the visitor sent ([request headers](https://vercel.com/docs/headers/request-headers)).                                                           |
-| Render Free  | 0.1 CPU, 512 MB ([Blueprint spec](https://render.com/docs/blueprint-spec)). Spins down after 15 minutes without inbound traffic; spinning up takes about a minute (documented; we measured 23.81 s on 2026-12-18), and browsers get a loading page meanwhile. 750 instance-hours per workspace per month. No shell, no one-off jobs, no pre-deploy command; may restart at any time ([free](https://render.com/docs/free), [deploys](https://render.com/docs/deploys)). |
-| Neon Free    | Postgres 18, generally available since May 2026 ([changelog](https://neon.com/docs/changelog/2026-05-01)); our migrations need it (`uuidv7()`). 100 CU-hours per project per month, 1 GB of storage per project; scales to zero after 5 idle minutes (can't be turned off) ([free plan](https://neon.com/faqs/free-plan-limits-and-quotas)).                                                                                                                            |
-| Upstash Free | 1 database, 500K commands a month, 10 GB bandwidth; `PING` is free ([pricing](https://upstash.com/docs/redis/overall/pricing)). Supports `EXPIRE … NX`, which the rate limiter relies on ([EXPIRE](https://upstash.com/docs/redis/commands/generic/expire)).                                                                                                                                                                                                            |
+| Service                                      | What matters for DevConnect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vercel Hobby                                 | Waits up to 120 s for a rewrite's destination to start answering, then fails with `ROUTER_EXTERNAL_TARGET_ERROR` ([changelog](https://vercel.com/changelog/cdn-origin-timeout-increased-to-two-minutes), [limits](https://vercel.com/docs/limits)). Sends the visitor's IP in `X-Forwarded-For`, overwriting any value the visitor sent ([request headers](https://vercel.com/docs/headers/request-headers)).                                                                                                                                                                                                                                                                                                    |
+| Render Free                                  | 0.1 CPU, 512 MB ([Blueprint spec](https://render.com/docs/blueprint-spec)). Spins down after 15 minutes without inbound traffic; spinning up takes about a minute (documented; we measured 23.81 s on 2026-12-18), and browsers get a loading page meanwhile. 750 instance-hours per workspace per month. No shell, no one-off jobs, no pre-deploy command; may restart at any time ([free](https://render.com/docs/free), [deploys](https://render.com/docs/deploys)).                                                                                                                                                                                                                                          |
+| Neon Free                                    | Postgres 18, generally available since May 2026 ([changelog](https://neon.com/docs/changelog/2026-05-01)); our migrations need it (`uuidv7()`). 100 CU-hours per project per month, 1 GB of storage per project; scales to zero after 5 idle minutes (can't be turned off) ([free plan](https://neon.com/faqs/free-plan-limits-and-quotas)).                                                                                                                                                                                                                                                                                                                                                                     |
+| Vercel Hobby, functions (checked 2026-12-18) | Functions run in one region (`regions` in vercel.json); with Fluid compute the default and maximum duration are both 300 s ([region](https://vercel.com/docs/functions/configuring-functions/region), [duration](https://vercel.com/docs/functions/configuring-functions/duration)). Runtime Cache ([docs](https://vercel.com/docs/runtime-cache)): regional; 1M reads and 200K writes a month in 8 KB units, shared by every project of the team; past that, no charge, but the cache "is paused" for the rest of the period. What the app then sees isn't documented: **assumed to behave as cache misses (every visit renders and calls the API); to be confirmed.** Items ≤ 2 MB, ≤ 128 tags of ≤ 256 bytes. |
+| Upstash Free                                 | 1 database, 500K commands a month, 10 GB bandwidth; `PING` is free ([pricing](https://upstash.com/docs/redis/overall/pricing)). Supports `EXPIRE … NX`, which the rate limiter relies on ([EXPIRE](https://upstash.com/docs/redis/commands/generic/expire)).                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ## Why deploy before the app is finished
 
@@ -77,13 +81,14 @@ a reason:
 
 Vercel's settings live in its dashboard for now:
 
-| Setting                        | Value                                                 | Why                                                                                                  |
-| ------------------------------ | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Root Directory                 | `apps/web`                                            | The Next.js app inside the monorepo. Vercel installs the whole pnpm workspace, builds only this app. |
-| Production branch              | `main`                                                | Vercel's default (the repository's default branch).                                                  |
-| Node.js version                | 24.x                                                  | Same major version as `.nvmrc`, CI and the API.                                                      |
-| `API_ORIGIN`                   | `https://<api>.onrender.com` (Production and Preview) | Where the rewrite sends `/api/*`. Read at build time; the build fails without an https:// value.     |
-| `ENABLE_EXPERIMENTAL_COREPACK` | `1`                                                   | Without it Vercel picks pnpm 9 or 10 from the lockfile version; with it, pnpm 12.11.2.               |
+| Setting                        | Value                                                   | Why                                                                                                  |
+| ------------------------------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Root Directory                 | `apps/web`                                              | The Next.js app inside the monorepo. Vercel installs the whole pnpm workspace, builds only this app. |
+| Production branch              | `main`                                                  | Vercel's default (the repository's default branch).                                                  |
+| Node.js version                | 24.x                                                    | Same major version as `.nvmrc`, CI and the API.                                                      |
+| `API_ORIGIN`                   | `https://<api>.onrender.com` (Production and Preview)   | Where the rewrite sends `/api/*`. Read at build time; the build fails without an https:// value.     |
+| `ENABLE_EXPERIMENTAL_COREPACK` | `1`                                                     | Without it Vercel picks pnpm 9 or 10 from the lockfile version; with it, pnpm 12.11.2.               |
+| Function region                | `sin1`, from `apps/web/vercel.json` (not the dashboard) | Next to Render and Neon. Hobby allows one region; the default would be `iad1` (Washington, D.C.).    |
 
 ### Environment variables
 
@@ -210,6 +215,83 @@ release.
 
 If a deploy misbehaves, Render can roll back to one of the two previous deploys (free plan).
 
+## Phase 4 release
+
+Phase 4 adds the first Vercel Functions (the profile page and its Server Action), the `sin1` region
+and migration 0004. In this order:
+
+**1. Pre-check on Neon (read-only).** Migration 0004 adds two `CHECK`s on `profiles.social_links`; if
+any existing row broke them, the migration would fail. In the Neon console's **SQL Editor**
+(production branch), run:
+
+```sql
+SELECT count(*) AS breaking_rows
+  FROM profiles
+ WHERE NOT (
+         CASE WHEN jsonb_typeof(social_links) = 'object'
+              THEN (social_links - array['github','linkedin','x','website']) = '{}'::jsonb
+                   AND NOT jsonb_path_exists(social_links,
+                         '$.* ? (@.type() != "string" || !(@ starts with "https://"))')
+              ELSE false END);
+```
+
+Expected: `0` (nothing has written social links in production yet). Anything else: stop; don't
+migrate.
+
+**2. Migrate Neon** from an up-to-date `develop` checkout, exactly as in
+[First-time setup, step 3](#first-time-setup). Expected: `Applied 1 new migration(s); 5 in total.`
+The running API (Phase 3 code) never writes `social_links`, so it keeps working.
+
+**3. Release:** pull request `develop` → `main`, **Create a merge commit**. Vercel deploys `main` by
+itself; `render.yaml` hasn't changed, so on Render start **Manual Deploy → Deploy latest commit**
+right after merging.
+
+**Don't open any `/u/…` page until Render shows the new deploy as live.** Until then the new web app
+asks the old API, which has no `/users` route: it answers `404`, and the page caches that as "not
+found" for a few minutes (`cacheLife('minutes')`). If a profile was opened too early anyway, saving
+that profile in the editor refreshes it at once; otherwise wait a few minutes.
+
+**4. Check the region.** In the Vercel dashboard, find the region the new deployment's functions run
+in: it should be `sin1`. Vercel's docs say vercel.json belongs in the project's root directory; that
+our Root Directory (`apps/web`) is where it is read is an inference this check confirms. If it shows
+`iad1`, stop and report before changing anything in the dashboard.
+
+**5. Check the page.** Sign in, fill in part of your profile at `/settings/profile`, open
+`/u/<your username>`: the change shows on the first load. Then measure a miss and a hit (wait until
+Render is awake, or the miss includes its cold start):
+
+```powershell
+$web = 'https://<web>.vercel.app'
+# 1st request after a deploy: a cache miss (rendered, then stored)
+curl.exe -s -o NUL -w "%{http_code} ttfb=%{time_starttransfer} total=%{time_total}`n" "$web/u/<username>"
+# then a few more: served from the cache
+1..5 | ForEach-Object { curl.exe -s -o NUL -w "%{http_code} ttfb=%{time_starttransfer} total=%{time_total}`n" "$web/u/<username>" }
+# an unknown name: 200 with noindex (see below), not 404
+curl.exe -s "$web/u/no-such-developer-xyz" | Select-String 'noindex'
+```
+
+Record the numbers in [Measurements](#measurements).
+
+### How the profile page is served
+
+- `/u/<username>` is a partial prerender (`◐` in the build output): a static shell from the CDN, and
+  the profile streamed into it by a Vercel Function in `sin1`, next to Render and Neon. In `iad1`
+  (Vercel's default) every uncached render and every Server Action would cross the Pacific to the
+  API and back.
+- The profile data is cached with `'use cache: remote'`, which on Vercel is the **Runtime Cache**
+  ([ADR 0014](adr/0014-public-profile-rendering-and-caching.md)): regional, shared by all
+  instances, separate for preview and production, emptied for a new deployment (the build id is in
+  the key). A saved profile expires its entry at once (`updateTag`); otherwise an entry is served
+  for up to a day, then refreshed in the background, and dropped after a week unused.
+- Status codes: once the shell has been sent, the status is already `200`. An unknown name gets
+  `200` with `<meta name="robots" content="noindex">`; a name with capitals gets a `200` page that
+  redirects with `<meta http-equiv="refresh">`. Measured locally on `next start` (2026-12-18) for
+  a browser, `Googlebot/2.1` and `facebookexternalhit/1.1` alike.
+- The function calls the API directly at `API_ORIGIN`, not through the `/api` rewrite. Those calls
+  carry no `X-Forwarded-For` from a visitor, so the API's `req.ip` for them is a Vercel egress
+  address. Harmless today: `GET /users/:username` and `GET /auth/me` aren't rate-limited and
+  nothing else keys on that IP ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).
+
 ## Smoke-test checks
 
 Run them on the production URLs. In PowerShell, set these first:
@@ -311,6 +393,8 @@ Measured on 2026-12-17/18 (smoke test).
 | Neon warm: `checks.database.latencyMs` from `curl.exe -s "$web/api/v1/health/ready"`, second call | 4 ms (first call 33 ms: a new pool connection)                                                                                                                                                    | curl                                                                         |
 | Redis warm: `checks.redis.latencyMs`, same call                                                   | 2 ms                                                                                                                                                                                              | curl                                                                         |
 | A refused login (`429`) vs a wrong password (`401`), check G                                      | 3 ms vs 113 ms                                                                                                                                                                                    | Render logs                                                                  |
+| Profile page, cache miss (first request after a deploy), production                               | To be measured                                                                                                                                                                                    | [Phase 4 release](#phase-4-release), step 5                                  |
+| Profile page, cache hit, median of 5, production                                                  | To be measured                                                                                                                                                                                    | [Phase 4 release](#phase-4-release), step 5                                  |
 
 What check L watches for: Vercel gives up after 120 s, and Render documents about a minute to wake
 (we measured 23.81 s on 2026-12-18, an earlier run about 24 s). Two samples don't set an upper
@@ -391,6 +475,20 @@ Findings:
 - **Preview deployments** use the production API, and their sign-ins get `403`: `WEB_ORIGIN` trusts
   one origin. That's the CSRF check working, not a bug.
 - **No channel binding** for the database connection yet (see above).
+- **Runtime Cache allowance.** If the monthly reads or writes run out, the cache pauses; assumed to
+  behave as misses, so every profile visit would wait for the API (and Render's cold start). To be
+  confirmed the first time it happens; watch the usage in the Vercel dashboard.
+- **"Not found" entries.** Anyone can request many valid-looking unknown names; each is cached as a
+  miss for a few minutes, using cache writes. No rate limit until Phase 12.
+- **No rate limits** on profile and skill writes, skill autocomplete or the page's Server Action
+  (Phase 12). They need a valid account (except autocomplete), and the Server Action only flushes the
+  caller's own profile.
+- **`200` for unknown profiles and capitalised URLs** (see [How the profile page is
+  served](#how-the-profile-page-is-served)). Search engines read the `noindex` and the canonical
+  link; a real `404`/`308` would need a `proxy.ts` running on every `/u/*` request.
+- **Relative canonical link.** `alternates.canonical` is `/u/<username>`, relative, because no site
+  URL is configured (`metadataBase`). Phase 14 sets `metadataBase` from Vercel's system variable
+  `VERCEL_PROJECT_PRODUCTION_URL`, with no new variable.
 
 ## Troubleshooting
 

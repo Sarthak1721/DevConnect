@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { countCharacters, findPasswordProblem, PASSWORD_MAX_LENGTH } from './password-policy';
+import { INVALID_CHARACTERS_MESSAGE, isWellFormedUtf16 } from './text';
 
 /**
  * Validation for the auth endpoints, shared by the web forms (instant feedback) and the API (the
@@ -13,6 +14,21 @@ export const USERNAME_MIN_LENGTH = 3;
 export const USERNAME_MAX_LENGTH = 30;
 export const NAME_MAX_LENGTH = 50;
 export const EMAIL_MAX_LENGTH = 254;
+
+/** Lower-case letters and digits in groups joined by single hyphens (the users_username_format CHECK). */
+export const USERNAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/**
+ * Could this (already lower-cased) string be someone's username? Format and length only, no
+ * reserved-word check: used to answer "not found" without asking the database, for /u/<anything>.
+ */
+export function isPossibleUsername(value: string): boolean {
+  return (
+    value.length >= USERNAME_MIN_LENGTH &&
+    value.length <= USERNAME_MAX_LENGTH &&
+    USERNAME_PATTERN.test(value)
+  );
+}
 
 /**
  * Usernames nobody may register. Some look like staff or the platform itself (an impersonation
@@ -92,7 +108,7 @@ export const usernameSchema = z
   .toLowerCase()
   .min(USERNAME_MIN_LENGTH, { error: `Use at least ${USERNAME_MIN_LENGTH} characters.` })
   .max(USERNAME_MAX_LENGTH, { error: `Use at most ${USERNAME_MAX_LENGTH} characters.` })
-  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, {
+  .regex(USERNAME_PATTERN, {
     error: 'Use letters, digits and single hyphens, with no hyphen at the start or end.',
   })
   .refine((username) => !RESERVED_USERNAMES.has(username), {
@@ -103,6 +119,7 @@ export const usernameSchema = z
 export const nameSchema = z
   .string({ error: 'Enter your name.' })
   .trim()
+  .refine(isWellFormedUtf16, { error: INVALID_CHARACTERS_MESSAGE, abort: true })
   .refine((name) => countCharacters(name) >= 1, { error: 'Enter your name.', abort: true })
   .refine((name) => countCharacters(name) <= NAME_MAX_LENGTH, {
     error: `Use at most ${NAME_MAX_LENGTH} characters.`,

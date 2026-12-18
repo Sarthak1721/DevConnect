@@ -42,11 +42,13 @@ type RequestOptions<TData> = {
   schema?: ZodType<TData>;
   /** Attach the access token (and refresh it when it expired). */
   auth?: boolean;
+  /** Cancels the request (TanStack Query passes one, to abort requests nobody needs any more). */
+  signal?: AbortSignal;
 };
 
 export async function apiFetch<TData = undefined>(
   path: string,
-  { method = 'GET', body, schema, auth = false }: RequestOptions<TData> = {},
+  { method = 'GET', body, schema, auth = false, signal }: RequestOptions<TData> = {},
 ): Promise<TData> {
   // First authenticated call after a page load: get an access token before sending anything.
   if (auth && getAccessToken() === null) await refreshSession();
@@ -61,8 +63,12 @@ export async function apiFetch<TData = undefined>(
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: 'no-store',
-    }).catch(() => {
-      // fetch() itself only fails when no response arrives at all.
+      signal,
+    }).catch((error: unknown) => {
+      // A cancelled request isn't a network problem: let the AbortError through unchanged, so
+      // whoever cancelled it (TanStack Query) recognises it and ignores it.
+      if (signal?.aborted) throw error;
+      // Otherwise fetch() only fails when no response arrives at all.
       throw new ApiRequestError(
         0,
         'SERVICE_UNAVAILABLE',
