@@ -6,6 +6,7 @@ import type {
   Skill,
 } from '@devconnect/shared';
 import { db } from '../../db/client';
+import { githubProfileUrl } from '../github/github.repository';
 import * as skillsRepository from '../skills/skills.repository';
 import * as repo from './users.repository';
 
@@ -32,6 +33,20 @@ export function toPublicProfile(row: repo.ProfileRow): PublicProfile {
     experience: row.experience,
     education: row.education,
     skills: row.skills,
+    github: row.github && {
+      login: row.github.login,
+      profileUrl: githubProfileUrl(row.github.login),
+      lastSyncedAt: row.github.last_synced_at,
+      repositories: row.github.repositories.map((repository) => ({
+        name: repository.name,
+        description: repository.description,
+        htmlUrl: repository.html_url,
+        language: repository.language,
+        stars: repository.stars,
+        forks: repository.forks,
+        pushedOn: repository.pushed_on,
+      })),
+    },
   };
 }
 

@@ -76,15 +76,16 @@ Conventions (ADR 0009): `uuid DEFAULT uuidv7()` keys, `timestamptz(3)` timestamp
 
 ## Where each rule is enforced
 
-| Rule                                     | API                                                | Database                                          |
-| ---------------------------------------- | -------------------------------------------------- | ------------------------------------------------- |
-| Field formats and lengths                | Zod (shared with the web forms): friendly messages | `CHECK`: the guarantee                            |
-| Unique email / username / like / follow  | translates 23505 into `EMAIL_TAKEN`, ... (409)     | `UNIQUE`, primary keys                            |
-| Ownership ("only the author may edit")   | `WHERE author_id = $me` in the query               | —                                                 |
-| Counters                                 | never written by the API                           | statement-level triggers (ADR 0010)               |
-| Cleanup when a user/post is deleted      | —                                                  | `ON DELETE CASCADE`                               |
-| Reserved usernames (admin, support, ...) | `RESERVED_USERNAMES` in `packages/shared`          | — (`me` is impossible anyway: 3-char minimum)     |
-| A session is revoked                     | checks the whole family at use time (ADR 0011)     | partial index `refresh_tokens_revoked_family_idx` |
+| Rule                                     | API                                                   | Database                                          |
+| ---------------------------------------- | ----------------------------------------------------- | ------------------------------------------------- |
+| Field formats and lengths                | Zod (shared with the web forms): friendly messages    | `CHECK`: the guarantee                            |
+| Unique email / username / like / follow  | translates 23505 into `EMAIL_TAKEN`, ... (409)        | `UNIQUE`, primary keys                            |
+| Ownership ("only the author may edit")   | `WHERE author_id = $me` in the query                  | —                                                 |
+| Counters                                 | never written by the API                              | statement-level triggers (ADR 0010)               |
+| Cleanup when a user/post is deleted      | —                                                     | `ON DELETE CASCADE`                               |
+| Reserved usernames (admin, support, ...) | `RESERVED_USERNAMES` in `packages/shared`             | — (`me` is impossible anyway: 3-char minimum)     |
+| A session is revoked                     | checks the whole family at use time (ADR 0011)        | partial index `refresh_tokens_revoked_family_idx` |
+| At most 6 featured GitHub repositories   | `MAX_FEATURED_REPOS`; one `UPDATE` sets the whole set | — (one statement, so no race; see below)          |
 
 ## Indexes and the queries they serve
 
@@ -93,18 +94,19 @@ posts generated with `pnpm db:seed:large`; the development machine's numbers are
 [Measurements](#measurements). "Buffers" counts the 8 kB pages read: it shows how much work a
 query does, independent of how fast the machine is.
 
-| Query                                                              | Index                                                                  | Plan                                              | Buffers |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------- | ------- |
-| Explore, first page (`ORDER BY created_at DESC, id DESC LIMIT 21`) | `posts_created_idx`                                                    | Index Only Scan                                   | 4       |
-| Explore, next page (keyset: `WHERE (created_at, id) < (…)`)        | `posts_created_idx`                                                    | Index Only Scan                                   | 4       |
-| Explore, page 2,000 with `OFFSET 40000`                            | `posts_created_idx`                                                    | Index Only Scan, 40,021 rows read and thrown away | 426     |
-| Profile timeline (`WHERE author_id = …`)                           | `posts_author_created_idx`                                             | Index Only Scan                                   | 4       |
-| Comment thread (`WHERE post_id = … AND parent_id IS NULL`)         | `comments_post_created_idx`                                            | Index Scan + filter                               | 4       |
-| Followers list of the most-followed user                           | `follows_followee_created_idx`                                         | Index Only Scan                                   | 4       |
-| "Which of these 20 posts did I like?"                              | `post_likes_pkey`                                                      | Index Only Scan                                   | 3       |
-| Full-text search (`search_vector @@ websearch_to_tsquery(…)`)      | `posts_search_vector_idx` (GIN)                                        | Bitmap Index Scan                                 | 54      |
-| "Has this session been revoked?" (every refresh, lesson 4)         | `refresh_tokens_revoked_family_idx` (partial)                          | Index Only Scan                                   | 2       |
-| Public profile by username (users + profiles + skills, Phase 4)    | `users_username_key`, `profiles_pkey`, `user_skills_user_position_key` | Index Scans (dev machine, 2026-12-18)             | 13      |
+| Query                                                              | Index                                                                  | Plan                                                                | Buffers |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------- | ------- |
+| Explore, first page (`ORDER BY created_at DESC, id DESC LIMIT 21`) | `posts_created_idx`                                                    | Index Only Scan                                                     | 4       |
+| Explore, next page (keyset: `WHERE (created_at, id) < (…)`)        | `posts_created_idx`                                                    | Index Only Scan                                                     | 4       |
+| Explore, page 2,000 with `OFFSET 40000`                            | `posts_created_idx`                                                    | Index Only Scan, 40,021 rows read and thrown away                   | 426     |
+| Profile timeline (`WHERE author_id = …`)                           | `posts_author_created_idx`                                             | Index Only Scan                                                     | 4       |
+| Comment thread (`WHERE post_id = … AND parent_id IS NULL`)         | `comments_post_created_idx`                                            | Index Scan + filter                                                 | 4       |
+| Followers list of the most-followed user                           | `follows_followee_created_idx`                                         | Index Only Scan                                                     | 4       |
+| "Which of these 20 posts did I like?"                              | `post_likes_pkey`                                                      | Index Only Scan                                                     | 3       |
+| Full-text search (`search_vector @@ websearch_to_tsquery(…)`)      | `posts_search_vector_idx` (GIN)                                        | Bitmap Index Scan                                                   | 54      |
+| "Has this session been revoked?" (every refresh, lesson 4)         | `refresh_tokens_revoked_family_idx` (partial)                          | Index Only Scan                                                     | 2       |
+| Public profile by username (users + profiles + skills, Phase 4)    | `users_username_key`, `profiles_pkey`, `user_skills_user_position_key` | Index Scans (dev machine, 2026-12-18)                               | 13      |
+| …plus the GitHub section (30 repos, Phase 5)                       | + `github_accounts_pkey`, `github_repositories_user_repo_key`          | Index Scan + Bitmap Heap Scan, top-N sort (dev machine, 2026-12-18) | 62      |
 
 Reproduce any of them with `pnpm db:psql` and `EXPLAIN (ANALYZE, BUFFERS) <query>;`.
 
@@ -283,6 +285,95 @@ Three index lookups and 13 pages. The sequential scan reads all of `skills`, 18 
 cheaper than an index. With a large vocabulary the planner would switch to `skills_pkey` (lesson 3).
 A single cold run (first query after the seed): repeat it before quoting the time.
 
+## GitHub snapshot (Phase 5)
+
+`github_accounts` holds one linked account per user (primary key `user_id`) and one user per GitHub
+account (`github_accounts_github_user_id_key` on GitHub's numeric id, which survives renames). No
+token column: none is kept ([ADR 0017](adr/0017-github-account-linking.md)).
+`github_repositories` is a **snapshot** of that account's public repositories, refreshed only when
+the account is linked and when its owner presses Refresh
+([ADR 0018](adr/0018-github-repo-snapshot-refresh.md)). Unlinking deletes the account row; the
+foreign key cascades to the snapshot.
+
+### How a refresh writes
+
+GitHub returns at most 100 repositories, the most recently pushed (one page, one ETag). In one
+transaction, after `SELECT … FOR UPDATE` on the account row (an unlink in the meantime ends the
+refresh quietly):
+
+1. a multi-row `INSERT … ON CONFLICT (user_id, github_repo_id) DO UPDATE` of the returned rows. The
+   update sets name, description, URL, language, counts, fork/archived flags and push time from
+   `excluded`, and **leaves `is_pinned` alone**, so a refresh never undoes the owner's featured
+   choice;
+2. `DELETE` of the user's rows whose `github_repo_id` isn't in the list (deleted at GitHub, made
+   private, or pushed out of the 100); all of them when the list is empty;
+3. the account: login (a rename is followed), ETag, `sync_status = 'ok'`, `last_synced_at`,
+   `last_sync_error = null`.
+
+A `304 Not Modified` writes only `last_synced_at` and the status. A failure writes only
+`sync_status = 'error'` and one of our sentences in `last_sync_error`; the snapshot stays as it
+was.
+
+### Featured repositories
+
+`PUT /users/me/github/featured` runs one statement, ownership in the `WHERE`:
+
+```sql
+UPDATE github_repositories
+   SET is_pinned = (github_repo_id = ANY($ids))
+ WHERE user_id = $me
+RETURNING is_pinned;
+```
+
+If fewer rows come back pinned than ids were sent, an id wasn't the caller's: the transaction rolls
+back (`400`). Two concurrent saves queue on the row locks, and each sets a complete set, so the cap
+of 6 can't be exceeded without a database rule.
+
+### Migration 0005 (text checks)
+
+`github_repositories`: `name` 1–100 characters, `description` ≤ 300, `language` ≤ 50;
+`github_accounts`: `repos_etag` ≤ 200. The API cuts GitHub's texts to these lengths in **code
+points** (an emoji is one; `Array.from`, never `.slice()` on UTF-16 units), the `…` included, so a
+cut never leaves half an emoji. Plain `ADD CONSTRAINT` (no `NOT VALID`): both tables are empty in
+production until Phase 5 is released, so the scan is instant; the pre-check is in
+[deployment.md](deployment.md#phase-5-release).
+
+### The profile read, with GitHub
+
+A second `LEFT JOIN LATERAL` adds the account (`github_accounts_pkey`) and a subquery that picks at
+most 6 repositories: `WHERE is_pinned OR (NOT is_fork AND NOT is_archived)`, `ORDER BY is_pinned
+DESC, stargazers_count DESC, pushed_at DESC NULLS LAST, github_repo_id LIMIT 6`. `jsonb_agg`
+repeats the `ORDER BY`, because SQL doesn't promise to keep a subquery's order. Days are formatted
+by Postgres in UTC (`to_char(pushed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')`).
+
+On the large seed (1,000 linked accounts × 30 repositories), for `load-user-5490`, 2026-12-18,
+`EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)`, the GitHub part of the plan:
+
+```text
+->  Index Scan using github_accounts_pkey on github_accounts ga   Buffers: shared hit=49
+      SubPlan 1
+        ->  Aggregate
+              ->  Limit (rows=6.00)
+                    ->  Sort  (Sort Key: gr.is_pinned DESC, gr.stargazers_count DESC,
+                               gr.pushed_at DESC NULLS LAST, gr.github_repo_id;
+                               top-N heapsort, 27kB)
+                          ->  Bitmap Heap Scan on github_repositories gr (rows=24.00)
+                                Filter: (is_pinned OR ((NOT is_fork) AND (NOT is_archived)))
+                                Rows Removed by Filter: 6
+                                Heap Blocks: exact=30           Buffers: shared hit=32
+                                ->  Bitmap Index Scan on github_repositories_user_repo_key
+                                      (rows=30.00)              Buffers: shared hit=2
+Buffers (whole query): shared hit=62
+Execution Time: 0.826 ms
+```
+
+62 pages for the whole profile, against 13 before Phase 5. 30 of them are heap blocks, one per
+repository of this user. The likely reason (not verified): the seed's single `INSERT … SELECT` over
+accounts × `generate_series` wrote the 1,000 users' rows interleaved, so each user's 30 rows sit in
+30 different pages. A real snapshot is written by one upsert, so its rows should sit closer
+together. Six runs: 1.473 ms (first, cold), then 0.915, 0.979, 0.832, 0.785, 0.826 ms: **median of
+the five warm runs 0.832 ms**.
+
 ## Triggers
 
 Migration `0002_counters_and_rules.sql`:
@@ -311,13 +402,15 @@ old one).
 
 ## Seed data
 
-| Command                              | What you get                                                                                                                                |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm db:seed`                       | 8 fictional developers with profiles, skills, posts, likes, comments and follows. Password for every account: `seed-password-for-local-dev` |
-| `pnpm db:seed:large`                 | 10,000 users, 100,000 posts, ~480,000 follows, ~300,000 likes, 100,000 comments                                                             |
-| `pnpm db:seed:large --posts 1000000` | the size for the Phase 9 feed benchmark                                                                                                     |
+| Command                              | What you get                                                                                                                                                                                               |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm db:seed`                       | 8 fictional developers with profiles, skills, posts, likes, comments and follows; `aarav-mehta` has a linked GitHub account with 8 repositories. Password for every account: `seed-password-for-local-dev` |
+| `pnpm db:seed:large`                 | 10,000 users, 100,000 posts, ~480,000 follows, ~300,000 likes, 100,000 comments; every 10th user has a linked GitHub account with 30 repositories (1,000 accounts, 30,000 repositories)                    |
+| `pnpm db:seed:large --posts 1000000` | the size for the Phase 9 feed benchmark                                                                                                                                                                    |
 
-Both replace all data and refuse to run against anything but a database on this machine.
+Both replace all data and refuse to run against anything but a database on this machine. The seeded
+GitHub logins contain two hyphens in a row (`devconnect--seed-aarav`, `devconnect--load-<n>`),
+which GitHub doesn't allow, so no seeded link can lead to a real person's account.
 `db:seed:large` prints each step's duration and the final table sizes.
 
 ## Measurements
@@ -365,14 +458,15 @@ Postgres restart (cold cache, 99 pages from disk), the keyset query ran warm.
 
 ### Other
 
-| Metric                                              | Value                                                                                |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Integration test suite (49 tests, Phase 2)          | 10.9 s, 11.1 s (two runs)                                                            |
-| Integration test suite (83 tests, Phase 3)          | 23.6 s with the dev server stopped; 36.8 s with the dev server and a browser running |
-| CI pipeline, Phase 2 (PR #1, GitHub Actions)        | 54 s                                                                                 |
-| CI pipeline, Phase 3 (PR #2, GitHub Actions)        | about 1 min (as GitHub displays it, rounded)                                         |
-| Revoked-session check (lesson 4), one run           | 2 pages, 0.14 ms with the partial index; 4,513 pages, 20.9 ms without it (Seq Scan)  |
-| Integration test suite (137 tests, Phase 4)         | 36.6 s (one run, 2026-12-18, no servers running)                                     |
-| `pnpm db:seed:large --posts 1000000` total time     | To be measured                                                                       |
-| Size of `posts` at 1,000,000 posts                  | To be measured                                                                       |
-| OFFSET vs keyset time, warm cache, median of 5 runs | To be measured (Phase 9)                                                             |
+| Metric                                                                     | Value                                                                                |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Integration test suite (49 tests, Phase 2)                                 | 10.9 s, 11.1 s (two runs)                                                            |
+| Integration test suite (83 tests, Phase 3)                                 | 23.6 s with the dev server stopped; 36.8 s with the dev server and a browser running |
+| CI pipeline, Phase 2 (PR #1, GitHub Actions)                               | 54 s                                                                                 |
+| CI pipeline, Phase 3 (PR #2, GitHub Actions)                               | about 1 min (as GitHub displays it, rounded)                                         |
+| Revoked-session check (lesson 4), one run                                  | 2 pages, 0.14 ms with the partial index; 4,513 pages, 20.9 ms without it (Seq Scan)  |
+| Integration test suite (137 tests, Phase 4)                                | 36.6 s (one run, 2026-12-18, no servers running)                                     |
+| `db:seed:large` GitHub step (1,000 accounts, 30,000 repositories), one run | 1.2 s (2026-12-18); whole seed 111.4 s that run                                      |
+| `pnpm db:seed:large --posts 1000000` total time                            | To be measured                                                                       |
+| Size of `posts` at 1,000,000 posts                                         | To be measured                                                                       |
+| OFFSET vs keyset time, warm cache, median of 5 runs                        | To be measured (Phase 9)                                                             |

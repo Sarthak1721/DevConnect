@@ -1,0 +1,4 @@
+ALTER TABLE "github_accounts" ADD CONSTRAINT "github_accounts_repos_etag_length" CHECK (char_length("github_accounts"."repos_etag") <= 200);--> statement-breakpoint
+ALTER TABLE "github_repositories" ADD CONSTRAINT "github_repositories_name_length" CHECK (char_length("github_repositories"."name") between 1 and 100);--> statement-breakpoint
+ALTER TABLE "github_repositories" ADD CONSTRAINT "github_repositories_description_length" CHECK (char_length("github_repositories"."description") <= 300);--> statement-breakpoint
+ALTER TABLE "github_repositories" ADD CONSTRAINT "github_repositories_language_length" CHECK (char_length("github_repositories"."language") <= 50);

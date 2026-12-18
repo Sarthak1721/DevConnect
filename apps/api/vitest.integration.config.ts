@@ -25,6 +25,12 @@ export default defineConfig({
       REDIS_URL: testRedisUrl,
       // A fixed, public value: fine for tests, never valid anywhere else.
       JWT_ACCESS_SECRET: 'integration-tests-only-not-a-real-secret-0123456789',
+      // GitHub, faked: tests/helpers/fake-github.ts serves both the OAuth and the REST endpoints
+      // on this port, and accepts only these made-up credentials.
+      GITHUB_CLIENT_ID: 'Ov23liIntegrationTests',
+      GITHUB_CLIENT_SECRET: 'integration_tests_only_not_a_real_secret',
+      GITHUB_OAUTH_URL: 'http://127.0.0.1:4011',
+      GITHUB_API_URL: 'http://127.0.0.1:4011',
     },
     hookTimeout: 30_000,
   },

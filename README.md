@@ -79,6 +79,12 @@ cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local
 ```
 
+GitHub linking (Phase 5) is optional locally: with `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`
+left empty, the editor says linking isn't set up, and the seeded `aarav-mehta` still shows a linked
+account. To try it, create your own development OAuth App with one Redirect URI,
+`http://localhost:3000/api/v1/github/callback`, wildcard matching off
+([docs/auth.md](docs/auth.md#github-account-linking)), and put its two values in `apps/api/.env`.
+
 Then give the API its own secret for signing access tokens. Generate 32 random bytes and paste the
 output after `JWT_ACCESS_SECRET=` in `apps/api/.env`:
 
@@ -203,7 +209,7 @@ Run from the repository root.
 - [x] Phase 3: Authentication
   - [x] Deployment smoke test (auth only, free tiers)
 - [x] Phase 4: User profile
-- [ ] Phase 5: GitHub integration
+- [x] Phase 5: GitHub integration
 - [ ] Phase 6: Posts
 - [ ] Phase 7: Comments and likes
 - [ ] Phase 8: Follow system

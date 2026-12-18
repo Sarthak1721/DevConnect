@@ -7,6 +7,16 @@ import { z } from 'zod';
  *
  * Variables are added in the phase that first needs them.
  */
+function emptyToUndefined(value: unknown): unknown {
+  return value === '' ? undefined : value;
+}
+
+/** GitHub's real addresses: the defaults, and the only values production accepts. */
+const GITHUB_DEFAULTS = {
+  GITHUB_OAUTH_URL: 'https://github.com',
+  GITHUB_API_URL: 'https://api.github.com',
+} as const;
+
 const envSchema = z.object({
   // Required, with no default: a server that quietly fell back to 'development' would put debug
   // details (stack traces) into its error responses. Locally apps/api/.env sets it; in production,
@@ -68,6 +78,39 @@ const envSchema = z.object({
   // A refresh token unused for this many days expires. Every refresh issues a new one, so an
   // active user stays signed in, up to the 30-day cap per login (see modules/auth).
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+
+  // GitHub OAuth App (Phase 5, docs/auth.md). Optional in development and test: without them the
+  // endpoints that call GitHub answer 503 "isn't configured". Required in production
+  // (productionProblems). Both or neither (see githubCredentialProblems).
+  // The client id is public (it appears in every authorize URL); the secret is not, so its
+  // messages never quote the value. Empty counts as unset, like a blank line in .env.example.
+  GITHUB_CLIENT_ID: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .regex(/^[A-Za-z0-9._-]{1,100}$/, { error: 'GITHUB_CLIENT_ID has an unexpected format' })
+      .optional(),
+  ),
+  GITHUB_CLIENT_SECRET: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .regex(/^[A-Za-z0-9_]{20,100}$/, {
+        error: 'GITHUB_CLIENT_SECRET has an unexpected format (copy it again from GitHub)',
+      })
+      .optional(),
+  ),
+
+  // Where GitHub lives. Overridable only outside production, so integration tests can point the
+  // API at a fake GitHub server; production refuses any other value (productionProblems).
+  GITHUB_OAUTH_URL: z
+    .url({ protocol: /^https?$/ })
+    .default(GITHUB_DEFAULTS.GITHUB_OAUTH_URL)
+    .transform((value) => new URL(value).origin),
+  GITHUB_API_URL: z
+    .url({ protocol: /^https?$/ })
+    .default(GITHUB_DEFAULTS.GITHUB_API_URL)
+    .transform((value) => new URL(value).origin),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -137,8 +180,45 @@ function productionProblems(source: EnvSource): string[] {
     });
   }
 
+  for (const variable of ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET'] as const) {
+    if (!source[variable]) {
+      problems.push({
+        variable,
+        message: `Set ${variable} in production: GitHub linking needs the production OAuth App (docs/deployment.md)`,
+      });
+    }
+  }
+  for (const variable of ['GITHUB_OAUTH_URL', 'GITHUB_API_URL'] as const) {
+    const value = source[variable];
+    if (
+      value !== undefined &&
+      (!URL.canParse(value) || new URL(value).origin !== GITHUB_DEFAULTS[variable])
+    ) {
+      problems.push({
+        variable,
+        message: `${variable} can't be overridden in production: remove it (its default is ${GITHUB_DEFAULTS[variable]})`,
+      });
+    }
+  }
+
   // The same layout as z.prettifyError, so both kinds of problem read alike.
   return problems.map(({ variable, message }) => `✖ ${message}\n  → at ${variable}`);
+}
+
+/**
+ * GitHub's client id and secret work only as a pair: one without the other is a half-finished
+ * setup, so it stops the server in every environment instead of failing at the first link.
+ */
+function githubCredentialProblems(source: EnvSource): string[] {
+  const hasId = Boolean(source.GITHUB_CLIENT_ID);
+  const hasSecret = Boolean(source.GITHUB_CLIENT_SECRET);
+  if (hasId === hasSecret) return [];
+  const [variable, other] = hasId
+    ? ['GITHUB_CLIENT_SECRET', 'GITHUB_CLIENT_ID']
+    : ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET'];
+  return [
+    `✖ Set ${variable} too: ${other} is set, and they only work as a pair\n  → at ${variable}`,
+  ];
 }
 
 /** Validates a set of variables. Exported separately so tests can pass their own values. */
@@ -148,6 +228,8 @@ export function parseEnv(source: EnvSource): Env {
   const problems = [
     ...(result.success ? [] : [z.prettifyError(result.error)]),
     ...productionProblems(source),
+    // Production already demands both, so the pair rule would only repeat that message there.
+    ...(source.NODE_ENV === 'production' ? [] : githubCredentialProblems(source)),
   ];
   if (!result.success || problems.length > 0) {
     throw new Error(`Invalid environment configuration:\n${problems.join('\n')}`);
@@ -157,3 +239,11 @@ export function parseEnv(source: EnvSource): Env {
 
 /** The validated configuration for this process. Read config from here, never from process.env. */
 export const env = parseEnv(process.env);
+
+export type GithubOAuthConfig = { clientId: string; clientSecret: string };
+
+/** The GitHub OAuth App's credentials, or null when linking isn't configured (local, tests). */
+export function githubOAuthConfig(config: Env = env): GithubOAuthConfig | null {
+  const { GITHUB_CLIENT_ID: clientId, GITHUB_CLIENT_SECRET: clientSecret } = config;
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
+}

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
+import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import { logger, serializeError } from '../lib/logger';
 
@@ -7,52 +8,73 @@ import { logger, serializeError } from '../lib/logger';
 // Anything else (spaces, newlines, huge strings) could be used to forge log lines.
 const SAFE_INCOMING_ID = /^[A-Za-z0-9._-]{8,128}$/;
 
-// Inside a mounted router Express shortens req.url ("/api/v1/health/ready" becomes "/ready").
-// originalUrl keeps the full path, which is what a log line should show.
-const fullUrl = (req: IncomingMessage & { originalUrl?: string }) => req.originalUrl ?? req.url;
+/**
+ * The path a log line shows: the full path, WITHOUT the query string.
+ *
+ * Inside a mounted router Express shortens req.url ("/api/v1/health/ready" becomes "/ready");
+ * originalUrl keeps the full path. The query string is dropped because it can carry secrets: the
+ * GitHub OAuth callback arrives as /api/v1/github/callback?code=…&state=…, and that code is a
+ * credential until it is exchanged (docs/auth.md).
+ */
+export function loggedPath(req: IncomingMessage & { originalUrl?: string }): string {
+  return withoutQuery(req.originalUrl ?? req.url ?? '');
+}
+
+function withoutQuery(url: string): string {
+  const queryStart = url.indexOf('?');
+  return queryStart === -1 ? url : url.slice(0, queryStart);
+}
 
 /**
  * Per-request logging middleware:
  *  - gives every request an id and returns it in the X-Request-Id response header
- *  - writes exactly one log line when the response finishes (method, url, status, duration)
+ *  - writes exactly one log line when the response finishes (method, path, status, duration)
+ *
+ * A factory so tests can pass a logger that captures its lines.
  */
-export const httpLogger = pinoHttp({
-  logger,
+export function createHttpLogger(baseLogger: Logger) {
+  return pinoHttp({
+    logger: baseLogger,
 
-  genReqId(req, res) {
-    const incoming = req.headers['x-request-id'];
-    const id =
-      typeof incoming === 'string' && SAFE_INCOMING_ID.test(incoming) ? incoming : randomUUID();
-    res.setHeader('X-Request-Id', id);
-    return id;
-  },
+    genReqId(req, res) {
+      const incoming = req.headers['x-request-id'];
+      const id =
+        typeof incoming === 'string' && SAFE_INCOMING_ID.test(incoming) ? incoming : randomUUID();
+      res.setHeader('X-Request-Id', id);
+      return id;
+    },
 
-  // The log level follows the outcome: server errors are errors, client errors are warnings.
-  customLogLevel(_req, res, err) {
-    if (err || res.statusCode >= 500) return 'error';
-    if (res.statusCode >= 400) return 'warn';
-    return 'info';
-  },
+    // The log level follows the outcome: server errors are errors, client errors are warnings.
+    customLogLevel(_req, res, err) {
+      if (err || res.statusCode >= 500) return 'error';
+      if (res.statusCode >= 400) return 'warn';
+      return 'info';
+    },
 
-  customSuccessMessage: (req, res, responseTime) =>
-    `${req.method} ${fullUrl(req)} → ${res.statusCode} (${Math.round(responseTime)} ms)`,
-  customErrorMessage: (req, res) => `${req.method} ${fullUrl(req)} → ${res.statusCode}`,
+    customSuccessMessage: (req, res, responseTime) =>
+      `${req.method} ${loggedPath(req)} → ${res.statusCode} (${Math.round(responseTime)} ms)`,
+    customErrorMessage: (req, res) => `${req.method} ${loggedPath(req)} → ${res.statusCode}`,
 
-  // Keep access logs small and free of personal data: no headers, no bodies, no IP addresses.
-  serializers: {
-    req: (req: { id: unknown; method: string; url: string }) => ({
-      id: req.id,
-      method: req.method,
-      url: req.url,
-    }),
-    res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
-    // The error behind a 500 (error-handler.ts attaches it), without user data: see lib/logger.ts.
-    // pino-http would otherwise use pino's standard serializer, which keeps query parameters.
-    err: serializeError,
-  },
+    // Keep access logs small and free of personal data: no headers, no bodies, no IP addresses.
+    serializers: {
+      // pino-http hands this serializer its own request object, whose `url` is the raw URL with
+      // the query string: log the path only (see loggedPath).
+      req: (req: { id: unknown; method: string; url: string }) => ({
+        id: req.id,
+        method: req.method,
+        url: withoutQuery(req.url),
+      }),
+      res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
+      // The error behind a 500 (error-handler.ts attaches it), without user data: see lib/logger.ts.
+      // pino-http would otherwise use pino's standard serializer, which keeps query parameters.
+      err: serializeError,
+    },
 
-  // Platforms poll the health endpoint every few seconds; logging each poll is noise.
-  autoLogging: {
-    ignore: (req) => req.method === 'GET' && req.url?.split('?')[0] === '/api/v1/health',
-  },
-});
+    // Platforms poll the health endpoint every few seconds; logging each poll is noise.
+    autoLogging: {
+      ignore: (req) => req.method === 'GET' && loggedPath(req) === '/api/v1/health',
+    },
+  });
+}
+
+export const httpLogger = createHttpLogger(logger);

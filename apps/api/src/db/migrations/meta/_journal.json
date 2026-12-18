@@ -36,6 +36,13 @@
       "when": 1797584402518,
       "tag": "0004_social_links_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797594109817,
+      "tag": "0005_github_text_checks",
+      "breakpoints": true
     }
   ]
 }

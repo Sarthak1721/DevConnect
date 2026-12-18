@@ -13,6 +13,7 @@ import { apiFetch } from './api-client';
  */
 export const queryKeys = {
   ownProfile: (userId: string) => ['me', userId, 'profile'] as const,
+  github: (userId: string) => ['me', userId, 'github'] as const,
   skillSearch: (query: string) => ['skills', 'search', query] as const,
 };
 

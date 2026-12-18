@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { displayUrl, formatJoined, formatYearMonth, safeHttpUrl } from './profile-format';
+import {
+  displayUrl,
+  formatJoined,
+  formatUtcDateTime,
+  formatUtcDay,
+  formatYearMonth,
+  safeHttpUrl,
+} from './profile-format';
 
 describe('formatYearMonth', () => {
   it('names the month without going through Date', () => {
@@ -18,6 +25,25 @@ describe('formatJoined', () => {
   it('turns a date into month and year', () => {
     expect(formatJoined('2023-06-14')).toBe('June 2023');
     expect(formatJoined('oops')).toBe('oops');
+  });
+});
+
+describe('formatUtcDay', () => {
+  it('names the day without going through Date', () => {
+    expect(formatUtcDay('2026-12-01')).toBe('Dec 1, 2026');
+    expect(formatUtcDay('2026-01-31')).toBe('Jan 31, 2026');
+  });
+
+  it('shows anything unexpected as it is', () => {
+    expect(formatUtcDay('2026-13-01')).toBe('2026-13-01');
+    expect(formatUtcDay('yesterday')).toBe('yesterday');
+  });
+});
+
+describe('formatUtcDateTime', () => {
+  it('says the time in UTC', () => {
+    expect(formatUtcDateTime('2026-12-18T09:30:00.000Z')).toBe('Dec 18, 2026, 09:30 UTC');
+    expect(formatUtcDateTime('soon')).toBe('soon');
   });
 });
 
