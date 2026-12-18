@@ -46,7 +46,10 @@ export function assertLinkingAvailable(): void {
   if (!github) throw notConfigured();
 }
 
-/** The callback URL registered with the OAuth App: the web app's origin, through the /api proxy. */
+/**
+ * Our redirect_uri: the web app's origin, through the /api proxy. It must be registered, exactly,
+ * as one of the OAuth App's Redirect URIs (wildcard matching off).
+ */
 export function callbackUrl(): string {
   return `${env.WEB_ORIGIN}${CALLBACK_PATH}`;
 }
