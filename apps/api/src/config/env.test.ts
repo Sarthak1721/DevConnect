@@ -149,7 +149,7 @@ describe('parseEnv with NODE_ENV=production', () => {
     ],
   ])('refuses a DATABASE_URL with %s', (_, DATABASE_URL) => {
     expect(() => parseEnv({ ...production, DATABASE_URL })).toThrow(
-      'DATABASE_URL must end in ?sslmode=verify-full',
+      'DATABASE_URL must use sslmode=verify-full',
     );
   });
 

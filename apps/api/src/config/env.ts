@@ -86,7 +86,7 @@ type EnvSource = Record<string, string | undefined>;
  * schema can still be wrong: during the smoke test a DATABASE_URL without sslmode was accepted, and
  * the API only failed at its first query ("connection is insecure"). Failing at startup instead
  * keeps the previous deploy serving and names the variable at fault.
- *  - DATABASE_URL must end in sslmode=verify-full (encrypted, and the server's certificate checked);
+ *  - DATABASE_URL must use sslmode=verify-full (encrypted, and the server's certificate checked);
  *  - REDIS_URL must use rediss:// (TLS).
  * The messages never contain the URLs: both carry a password.
  */
@@ -124,7 +124,7 @@ function productionProblems(source: EnvSource): string[] {
       problems.push({
         variable: 'DATABASE_URL',
         message:
-          'DATABASE_URL must end in ?sslmode=verify-full in production (encrypted, server certificate checked; docs/deployment.md)',
+          'DATABASE_URL must use sslmode=verify-full in production (encrypted, server certificate checked; docs/deployment.md)',
       });
     }
   }

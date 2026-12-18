@@ -103,9 +103,9 @@ Vercel's settings live in its dashboard for now:
 
 In production the API refuses to start without `NODE_ENV`, `WEB_ORIGIN` (https:// only) and
 `TRUST_PROXY_HOPS`: their local defaults would be wrong there. It also refuses a `DATABASE_URL`
-that doesn't end in `sslmode=verify-full` and a `REDIS_URL` that isn't `rediss://`, so an
-unencrypted connection string stops the deploy instead of failing at the first query. The error
-names the variable, never its value (`apps/api/src/config/env.ts`).
+that doesn't use `sslmode=verify-full` and a `REDIS_URL` that isn't `rediss://`, so a connection
+string without verified TLS stops the deploy instead of failing at the first query. The error names
+the variable, never its value (`apps/api/src/config/env.ts`).
 
 **Secrets** go from the provider's dashboard straight into Render's (the database URL also once
 into the migration prompt, step 3), and nowhere else: not in Git, not in chat, not in a file. Each
@@ -340,7 +340,7 @@ Findings:
 
 1. **A `DATABASE_URL` without `sslmode` was accepted.** The config check passed, and the API failed
    only at its first query (`connection is insecure`). Fixed: in production the API now refuses to
-   start unless `DATABASE_URL` ends in `sslmode=verify-full` and `REDIS_URL` is `rediss://`.
+   start unless `DATABASE_URL` uses `sslmode=verify-full` and `REDIS_URL` is `rediss://`.
 2. **With `TRUST_PROXY_HOPS=1`, every visitor shared Render's internal address** as their
    rate-limit key, so one person's failed logins would have limited everyone. Measured value: 4
    ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).
@@ -374,8 +374,11 @@ Findings:
   `buildCommand`: `npm install -g pnpm@12.11.2 && pnpm install --frozen-lockfile --filter @devconnect/api... && pnpm --filter @devconnect/api build`.
 - **Deploy fails with `Invalid environment configuration`.** The message names each variable at
   fault. Fix it under **Environment**; the previous deploy keeps serving meanwhile.
-- **`SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca'…` in the logs.**
-  `DATABASE_URL` still ends in `sslmode=require`: change it to `sslmode=verify-full`.
+- **`SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca'…`.** In production the
+  API now refuses `sslmode=require` at startup, so this warning comes from tools run on your
+  machine, for example the migration in step 3 with a hand-pasted Neon string (there `NODE_ENV` is
+  `development`, so the production rules don't apply). The fix is the same: use
+  `sslmode=verify-full`, or the step 3 snippet, which sets it for you.
 - **`connection is insecure (try using sslmode=require)`.** `DATABASE_URL` has no `sslmode`. Add
   `?sslmode=verify-full`. The API itself now refuses to start with such a URL (the deploy fails
   with `Invalid environment configuration`), but other tools given the same URL still fail this
