@@ -17,6 +17,7 @@ import {
   startGithubLink,
   unlinkGithub,
 } from '@/lib/github-api';
+import { featuredSelection } from '@/lib/github-featured';
 import { type OutcomeNotice, readGithubOutcome, scheduleArrivalNotice } from '@/lib/github-outcome';
 import { queryKeys } from '@/lib/profile-api';
 import { formatUtcDateTime, formatUtcDay, safeHttpUrl } from '@/lib/profile-format';
@@ -331,12 +332,8 @@ function LinkedPanel({
         )}
       </div>
 
-      {/* Reset the choices whenever a refresh brings a new list (key = time of the last refresh). */}
-      <FeaturedForm
-        key={account.lastSyncedAt ?? 'never'}
-        userId={userId}
-        repositories={account.repositories}
-      />
+      {/* Not keyed by the refresh time: a refresh must keep the owner's unsaved ticks. */}
+      <FeaturedForm userId={userId} repositories={account.repositories} />
 
       <p className="text-xs text-muted">
         DevConnect keeps no GitHub token: GitHub&apos;s authorization is removed right after
@@ -356,7 +353,13 @@ function LinkedPanel({
 
 const isRepoIdsPath = (path: string): path is 'repoIds' => path === 'repoIds';
 
-/** Up to 6 checkboxes out of the snapshot, saved together (PUT replaces the whole set). */
+/**
+ * Up to 6 checkboxes out of the snapshot, saved together (PUT replaces the whole set).
+ *
+ * The unsaved choice is a draft (null = nothing unsaved); the ticked set is derived from it and
+ * the current list on every render (featuredSelection), so a Refresh keeps unsaved ticks on the
+ * repositories still listed, without remounting the form or syncing state in an effect.
+ */
 function FeaturedForm({
   userId,
   repositories,
@@ -366,9 +369,8 @@ function FeaturedForm({
 }) {
   const queryClient = useQueryClient();
   const save = useMutation({ mutationFn: saveFeaturedRepos });
-  const [selected, setSelected] = useState(
-    () => new Set(repositories.filter((repo) => repo.isFeatured).map((repo) => repo.id)),
-  );
+  const [draft, setDraft] = useState<ReadonlySet<number> | null>(null);
+  const selected = featuredSelection(draft, repositories);
   const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ids = useId();
@@ -381,12 +383,11 @@ function FeaturedForm({
 
   function toggle(id: number, checked: boolean) {
     setSaved(null);
-    setSelected((current) => {
-      const next = new Set(current);
-      if (checked) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+    // Start from what is shown now, so ticks on repositories a refresh removed don't come back.
+    const next = new Set(selected);
+    if (checked) next.add(id);
+    else next.delete(id);
+    setDraft(next);
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -396,6 +397,7 @@ function FeaturedForm({
     try {
       const next = await save.mutateAsync([...selected]);
       queryClient.setQueryData(queryKeys.github(userId), next);
+      setDraft(null); // saved: the form shows the stored set again
       setSaved(savedMessage(await refreshPublicPage()));
     } catch (failure) {
       const [detail] =
