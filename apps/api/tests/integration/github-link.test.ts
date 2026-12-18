@@ -1,4 +1,4 @@
-import { apiErrorSchema, apiSuccessSchema, githubLinkStartSchema } from '@devconnect/shared';
+import { apiErrorSchema } from '@devconnect/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,12 +9,18 @@ import { redis } from '../../src/lib/redis';
 import { resetDatabase, resetRedis } from '../helpers/db';
 import { accessTokenFor, createUser } from '../helpers/factories';
 import { FAKE_GITHUB_ORIGIN, FakeGithub } from '../helpers/fake-github';
+import {
+  callback as callbackAs,
+  expectOutcome,
+  linkCookieLine as setCookieLine,
+  linkGithub,
+  startLink as startLinkAs,
+  WEB_ORIGIN,
+} from '../helpers/github';
 
 const app = createApp();
 const github = new FakeGithub();
-const WEB_ORIGIN = 'http://localhost:3000';
 const CALLBACK = `${WEB_ORIGIN}/api/v1/github/callback`;
-const linkStartResponse = apiSuccessSchema(githubLinkStartSchema);
 
 beforeAll(() => github.start());
 afterAll(() => github.stop());
@@ -25,47 +31,17 @@ beforeEach(async () => {
   github.addUser({ id: 202, login: 'linus-gh' }, [{ id: 2001, name: 'kernel' }]);
 });
 
-/** POST /github/link as `userId`: the authorize URL and the binding cookie's value. */
-async function startLink(userId: string) {
-  const response = await request(app)
-    .post('/api/v1/github/link')
-    .set('Authorization', `Bearer ${await accessTokenFor(userId)}`)
-    .set('Origin', WEB_ORIGIN);
-  expect(response.status).toBe(200);
-  return {
-    authorizeUrl: linkStartResponse.parse(response.body).data.authorizeUrl,
-    cookie: linkCookieOf(response.headers['set-cookie']),
-    setCookie: setCookieLine(response.headers['set-cookie']),
-  };
-}
+const startLink = (userId: string) => startLinkAs(app, userId);
+const callback = (params: URLSearchParams, cookie?: string) => callbackAs(app, params, cookie);
+const link = (userId: string, githubUserId: number) =>
+  linkGithub(app, github, userId, githubUserId);
 
-function setCookieLine(header: unknown): string {
-  const lines = Array.isArray(header) ? (header as string[]) : [];
-  const line = lines.find((value) => value.startsWith('dc_gh_link='));
-  if (line === undefined) throw new Error('expected a dc_gh_link cookie');
-  return line;
-}
-
-function linkCookieOf(header: unknown): string {
-  return decodeURIComponent(setCookieLine(header).split(';')[0]?.split('=')[1] ?? '');
-}
-
-/** GET /github/callback as the browser would arrive from GitHub. */
-function callback(params: URLSearchParams, cookie?: string) {
-  const call = request(app).get(`/api/v1/github/callback?${params.toString()}`);
-  return cookie === undefined ? call : call.set('Cookie', `dc_gh_link=${cookie}`);
-}
-
-/** The whole flow: start as `userId`, approve at GitHub as `githubUserId`, come back. */
-async function link(userId: string, githubUserId: number) {
-  const { authorizeUrl, cookie } = await startLink(userId);
-  const params = await github.authorize(authorizeUrl, githubUserId);
-  return callback(params, cookie);
-}
-
-function expectOutcome(response: request.Response, outcome: string) {
-  expect(response.status).toBe(303);
-  expect(response.headers.location).toBe(`${WEB_ORIGIN}/settings/profile?github=${outcome}`);
+async function repoIdsOf(userId: string) {
+  const repos = await db
+    .select({ id: githubRepositories.githubRepoId })
+    .from(githubRepositories)
+    .where(eq(githubRepositories.userId, userId));
+  return repos.map((repo) => repo.id);
 }
 
 async function accountOf(userId: string) {
@@ -167,7 +143,7 @@ describe('GET /api/v1/github/callback', () => {
     expectOutcome(response, 'linked');
     expect(await accountOf(ada.id)).toMatchObject({ githubUserId: 101, login: 'ada-gh' });
     // The token was used for GET /user once, then the grant (with every token) was deleted.
-    expect(github.requestsTo('GET', '/user')).toHaveLength(1);
+    expect(github.requests.filter((r) => r.method === 'GET' && r.path === '/user')).toHaveLength(1);
     expect(github.deletedGrants).toHaveLength(1);
     expect(github.tokens.size).toBe(0);
     const cleared = setCookieLine(response.headers['set-cookie']);
@@ -260,21 +236,12 @@ describe('GET /api/v1/github/callback', () => {
   it("replaces the user's previous GitHub account, and its snapshot with it", async () => {
     const ada = await createUser();
     expectOutcome(await link(ada.id, 101), 'linked');
-    await db.insert(githubRepositories).values({
-      userId: ada.id,
-      githubRepoId: 1001,
-      name: 'engine',
-      htmlUrl: 'https://github.com/ada-gh/engine',
-    });
+    expect(await repoIdsOf(ada.id)).toEqual([1001]); // the first sync's snapshot
 
     expectOutcome(await link(ada.id, 202), 'linked');
 
     expect(await accountOf(ada.id)).toMatchObject({ githubUserId: 202, login: 'linus-gh' });
-    const repos = await db
-      .select({ id: githubRepositories.githubRepoId })
-      .from(githubRepositories)
-      .where(eq(githubRepositories.userId, ada.id));
-    expect(repos.map((repo) => repo.id)).not.toContain(1001);
+    expect(await repoIdsOf(ada.id)).toEqual([2001]);
   });
 
   it('reports a failed code exchange as an error', async () => {

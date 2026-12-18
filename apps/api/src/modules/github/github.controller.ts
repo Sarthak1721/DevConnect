@@ -1,6 +1,7 @@
-import type { ApiSuccess, GithubLinkStart } from '@devconnect/shared';
+import type { ApiSuccess, GithubLinkStart, GithubStatus } from '@devconnect/shared';
 import type { Request, Response } from 'express';
 import { env } from '../../config/env';
+import { AppError } from '../../lib/errors';
 import { enforceRateLimits, RATE_LIMITS } from '../../lib/rate-limit';
 import { authOf } from '../../middleware/authenticate';
 import * as githubService from './github.service';
@@ -43,6 +44,9 @@ export async function callback(req: Request, res: Response): Promise<void> {
   }
 
   if (result.outcome === 'linked') {
+    // The first sync, so the profile shows repositories right away. Its failure doesn't undo
+    // the link: the account then shows the error, and the owner can press Refresh.
+    await syncAndLog(req, result.userId, 'link');
     req.log.info(
       {
         event: 'github.linked',
@@ -72,4 +76,102 @@ export async function callback(req: Request, res: Response): Promise<void> {
 
   clearLinkCookie(res);
   res.redirect(303, `${env.WEB_ORIGIN}/settings/profile?github=${result.outcome}`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The editor's endpoints: /api/v1/users/me/github… (access token)
+// ---------------------------------------------------------------------------------------------
+
+function sendStatus(res: Response, status: GithubStatus): void {
+  const body: ApiSuccess<GithubStatus> = { success: true, data: status };
+  res.json(body);
+}
+
+function notLinked(): AppError {
+  return new AppError(404, 'NOT_FOUND', 'No GitHub account is linked.');
+}
+
+/** POST /api/v1/users/me/github/sync: refresh the snapshot now. */
+export async function sync(req: Request, res: Response): Promise<void> {
+  const { userId } = authOf(req);
+  githubService.assertLinkingAvailable();
+  await enforceRateLimits([{ rule: RATE_LIMITS.githubSyncPerUser, key: `user:${userId}` }]);
+
+  const outcome = await syncAndLog(req, userId, 'manual');
+  switch (outcome.result) {
+    case 'busy':
+      throw new AppError(
+        409,
+        'SYNC_IN_PROGRESS',
+        'A refresh is already running. Try again in a moment.',
+      );
+    case 'not_linked':
+      throw notLinked();
+    case 'unavailable':
+      throw new AppError(
+        503,
+        'SERVICE_UNAVAILABLE',
+        "GitHub can't be refreshed right now. Please try again later.",
+      );
+    case 'error':
+      if (outcome.reason === 'rate_limited') {
+        const retryAfter = String(outcome.retryAfterSeconds ?? 60);
+        throw new AppError(
+          503,
+          'SERVICE_UNAVAILABLE',
+          githubService.SYNC_ERROR_MESSAGES.rate_limited,
+          {
+            headers: { 'Retry-After': retryAfter },
+          },
+        );
+      }
+      if (outcome.reason === 'upstream') {
+        throw new AppError(502, 'UPSTREAM_ERROR', githubService.SYNC_ERROR_MESSAGES.upstream);
+      }
+      // account_gone: a definite answer, not a failure to reach GitHub. The status says so.
+      break;
+    case 'ok':
+    case 'not_modified':
+      break;
+  }
+  sendStatus(res, await githubService.getStatus(userId));
+}
+
+/**
+ * Runs a sync and writes its github.sync log line: the numbers for docs/deployment.md
+ * (durationMs for a 200 vs a 304, GitHub's remaining rate limit) come from these lines.
+ */
+async function syncAndLog(
+  req: Request,
+  userId: string,
+  trigger: 'link' | 'manual',
+): Promise<githubService.SyncOutcome> {
+  const started = performance.now();
+  let outcome: githubService.SyncOutcome;
+  try {
+    outcome = await githubService.syncAccount(userId);
+  } catch (error) {
+    req.log.error(
+      { err: error, event: 'github.sync', userId, trigger, result: 'failed' },
+      'GitHub sync failed',
+    );
+    if (trigger === 'link') return { result: 'unavailable' };
+    throw error;
+  }
+  const fields = {
+    event: 'github.sync',
+    userId,
+    trigger,
+    result: outcome.result,
+    durationMs: Math.round(performance.now() - started),
+    ...('reason' in outcome && { reason: outcome.reason }),
+    ...('repos' in outcome && { repos: outcome.repos, deleted: outcome.deleted }),
+    ...('rateLimitRemaining' in outcome && { rateLimitRemaining: outcome.rateLimitRemaining }),
+  };
+  if (outcome.result === 'ok' || outcome.result === 'not_modified') {
+    req.log.info(fields, 'GitHub snapshot synced');
+  } else {
+    req.log.warn(fields, 'GitHub snapshot not synced');
+  }
+  return outcome;
 }

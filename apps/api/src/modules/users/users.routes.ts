@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate';
+import * as github from '../github/github.controller';
 import * as users from './users.controller';
 
 /**
@@ -15,4 +16,6 @@ export const usersRouter = Router();
 usersRouter.get('/me/profile', authenticate, users.getOwnProfile);
 usersRouter.patch('/me/profile', authenticate, users.updateOwnProfile);
 usersRouter.put('/me/skills', authenticate, users.replaceOwnSkills);
+// The linked GitHub account (Phase 5): handled by the github module, addressed like other /me data.
+usersRouter.post('/me/github/sync', authenticate, github.sync);
 usersRouter.get('/:username', users.getPublicProfile);

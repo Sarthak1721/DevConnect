@@ -1,15 +1,22 @@
-import type { GithubLinkOutcome } from '@devconnect/shared';
+import type { GithubLinkOutcome, GithubStatus } from '@devconnect/shared';
 import { z } from 'zod';
 import { env } from '../../config/env';
 import { db } from '../../db/client';
 import { AppError } from '../../lib/errors';
 import { isPgError, PG_ERROR_CODES } from '../../lib/pg-errors';
 import { lockUser } from '../users/users.repository';
-import { githubClientFromEnv, GithubError } from './github.client';
-import { mapUser } from './github.mapping';
+import { type GithubClient, githubClientFromEnv, GithubError } from './github.client';
+import {
+  type MappedRepositories,
+  mapRepositories,
+  mapUser,
+  type SnapshotRepository,
+  usableEtag,
+} from './github.mapping';
 import * as repo from './github.repository';
 import { CALLBACK_PATH } from './link-cookie';
 import { saveLinkState, takeLinkState } from './link-state';
+import { acquireSyncLock, releaseSyncLock } from './sync-lock';
 import {
   codeChallengeS256,
   generateCodeVerifier,
@@ -227,6 +234,206 @@ async function deleteGrantQuietly(accessToken: string): Promise<boolean> {
     if (error instanceof GithubError) return false;
     throw error;
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sync (ADR 0018)
+// ---------------------------------------------------------------------------------------------
+
+export type SyncFailureReason = 'rate_limited' | 'upstream' | 'account_gone';
+
+export type SyncOutcome =
+  | { result: 'ok'; repos: number; deleted: number; rateLimitRemaining: number | null }
+  | { result: 'not_modified'; rateLimitRemaining: number | null }
+  | { result: 'error'; reason: SyncFailureReason; retryAfterSeconds?: number }
+  /** Another sync of this user holds the lock. */
+  | { result: 'busy' }
+  | { result: 'not_linked' }
+  /** No OAuth App configured, or Redis unreachable (the lock can't be taken). */
+  | { result: 'unavailable' };
+
+/** What the account shows after a failed sync: our words, never GitHub's. */
+export const SYNC_ERROR_MESSAGES: Record<SyncFailureReason, string> = {
+  rate_limited: "GitHub's rate limit was reached. Try again later.",
+  upstream: "GitHub couldn't be reached. Try again later.",
+  account_gone: 'This GitHub account no longer exists. Unlink it, or link another account.',
+};
+
+/**
+ * Refreshes the user's snapshot from GitHub, at most one sync per user at a time (Redis lock).
+ * Called after a successful link and by the editor's Refresh. Expected failures come back as an
+ * outcome; the caller decides the HTTP answer.
+ */
+export async function syncAccount(userId: string): Promise<SyncOutcome> {
+  if (!github) return { result: 'unavailable' };
+
+  let lockToken: string | null;
+  try {
+    lockToken = await acquireSyncLock(userId);
+  } catch {
+    // Fail closed: without the lock, two syncs could overlap.
+    return { result: 'unavailable' };
+  }
+  if (lockToken === null) return { result: 'busy' };
+
+  try {
+    const account = await repo.findAccountForSync(db, userId);
+    if (!account) return { result: 'not_linked' };
+
+    let fetched: FetchedSnapshot;
+    try {
+      fetched = await fetchSnapshot(github, account);
+    } catch (error) {
+      if (!(error instanceof GithubError)) throw error;
+      const failure = error.failure;
+      const reason: SyncFailureReason =
+        failure.kind === 'rate_limited' ? 'rate_limited' : 'upstream';
+      await repo.recordSyncFailure(db, userId, SYNC_ERROR_MESSAGES[reason]);
+      return failure.kind === 'rate_limited'
+        ? { result: 'error', reason, retryAfterSeconds: failure.retryAfterSeconds }
+        : { result: 'error', reason };
+    }
+
+    if (fetched.kind === 'gone') {
+      await repo.recordSyncFailure(db, userId, SYNC_ERROR_MESSAGES.account_gone);
+      return { result: 'error', reason: 'account_gone' };
+    }
+    if (fetched.kind === 'not_modified') {
+      await repo.recordNotModified(db, userId);
+      return { result: 'not_modified', rateLimitRemaining: fetched.rateLimitRemaining };
+    }
+
+    const written = await db.transaction(async (tx) => {
+      // Unlinked (or relinked) while GitHub was answering: write nothing.
+      if (!(await repo.lockAccount(tx, userId))) return null;
+      return repo.writeSnapshot(tx, userId, fetched);
+    });
+    if (written === null) return { result: 'not_linked' };
+    return {
+      result: 'ok',
+      repos: fetched.repositories.length,
+      deleted: written.deleted,
+      rateLimitRemaining: fetched.rateLimitRemaining,
+    };
+  } finally {
+    await releaseSyncLock(userId, lockToken);
+  }
+}
+
+type FetchedSnapshot =
+  | { kind: 'not_modified'; rateLimitRemaining: number | null }
+  | { kind: 'gone' }
+  | {
+      kind: 'changed';
+      login: string;
+      etag: string | null;
+      repositories: SnapshotRepository[];
+      rateLimitRemaining: number | null;
+    };
+
+/**
+ * Asks GitHub for the account's repositories, conditionally (If-None-Match), and makes sure they
+ * really belong to the linked account. /users/{login}/repos works by login, and logins change:
+ *
+ *   404 for the stored login              → renamed (or deleted)
+ *   a repository owned by another id      → renamed, and someone else took the old login
+ *   an empty list                         → maybe that, by someone with no public repositories
+ *
+ * In those cases the account is looked up by its numeric id, which never changes: 404 means the
+ * account is gone; a new login is stored and listed again (without the old ETag, which belonged
+ * to the old URL). Calls are made one after another.
+ */
+async function fetchSnapshot(
+  client: GithubClient,
+  account: repo.AccountForSync,
+): Promise<FetchedSnapshot> {
+  const first = await listRepos(client, account.login, account.reposEtag);
+  if (first.kind === 'not_modified') return first;
+
+  let mapped: MappedRepositories | null = null;
+  if (first.kind === 'listed') {
+    mapped = mapRepositories(first.body, account.githubUserId);
+    if (mapped === null) throw invalidResponse();
+    // The usual case: the stored login still lists this account's own repositories.
+    if (!mapped.foreignOwner && mapped.repositories.length > 0) {
+      return changed(account.login, first, mapped.repositories);
+    }
+  }
+
+  // Confirm who has the login now, by the account's permanent id.
+  let current;
+  try {
+    current = mapUser(await client.getUserById(account.githubUserId));
+  } catch (error) {
+    if (error instanceof GithubError && error.failure.kind === 'not_found') return { kind: 'gone' };
+    throw error;
+  }
+  if (current === null) throw invalidResponse();
+
+  if (current.login !== account.login) {
+    const renamed = await listRepos(client, current.login, null);
+    if (renamed.kind !== 'listed') throw invalidResponse();
+    const remapped = mapRepositories(renamed.body, account.githubUserId);
+    if (remapped === null) throw invalidResponse();
+    return changed(current.login, renamed, remapped.repositories);
+  }
+
+  // Same login: a 404 for an existing account is GitHub misbehaving, try again later; otherwise
+  // the list (empty, or with stray entries already left out) is the truth.
+  if (first.kind !== 'listed' || mapped === null) throw invalidResponse();
+  return changed(account.login, first, mapped.repositories);
+}
+
+type Listing =
+  | { kind: 'not_modified'; rateLimitRemaining: number | null }
+  | { kind: 'missing' }
+  | { kind: 'listed'; body: unknown; etag: string | null; rateLimitRemaining: number | null };
+
+async function listRepos(
+  client: GithubClient,
+  login: string,
+  etag: string | null,
+): Promise<Listing> {
+  try {
+    const result = await client.listUserRepos(login, etag);
+    return result.notModified
+      ? { kind: 'not_modified', rateLimitRemaining: result.rateLimitRemaining }
+      : { kind: 'listed', ...result };
+  } catch (error) {
+    if (error instanceof GithubError && error.failure.kind === 'not_found')
+      return { kind: 'missing' };
+    throw error;
+  }
+}
+
+function changed(
+  login: string,
+  listing: Extract<Listing, { kind: 'listed' }>,
+  repositories: SnapshotRepository[],
+): FetchedSnapshot {
+  return {
+    kind: 'changed',
+    login,
+    etag: usableEtag(listing.etag),
+    repositories,
+    rateLimitRemaining: listing.rateLimitRemaining,
+  };
+}
+
+function invalidResponse(): GithubError {
+  return new GithubError('sync', { kind: 'upstream', status: null });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Status
+// ---------------------------------------------------------------------------------------------
+
+/** The editor's view: whether linking works here, and the linked account with its snapshot. */
+export async function getStatus(userId: string): Promise<GithubStatus> {
+  return {
+    linkingAvailable: isLinkingAvailable(),
+    account: await repo.findStatusAccount(db, userId),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
