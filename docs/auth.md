@@ -84,6 +84,25 @@ successor. If the old token comes back, someone else has a copy. The API can't t
 the thief, so it ends the session for both (the user signs in again, the thief can't). The details,
 including why revocation is checked for the whole family when a token is used, are in ADR 0011.
 
+### The access token in a Server Action (Phase 4)
+
+After the owner saves their profile, the editor passes its access token to one Server Action,
+`refreshPublicProfile` (`apps/web/src/lib/actions/refresh-public-profile.ts`), so the cached public
+page can be refreshed at once ([ADR 0014](adr/0014-public-profile-rendering-and-caching.md)). A
+Server Action is a public HTTP endpoint, so the action trusts nothing it is given:
+
+- it checks only the token's shape (three base64url parts, ≤ 4096 characters), then asks the API
+  whose token it is (`GET /auth/me`, 10 s timeout); the API does the real verification;
+- it expires the cache entry of the user the API names, never one named by the caller, so nobody
+  can flush someone else's profile;
+- it answers only `true` or `false`: no error detail, and the token is never logged or stored;
+- the token leaves the browser only over the same HTTPS connection as every other request, to the
+  same origin, and lives at most 15 minutes.
+
+Next.js also rejects a Server Action call whose `Origin` names another host; a call with no
+`Origin` at all (curl, a script) is let through. Either way the action needs a valid access token
+and can only flush its owner's own cache entry, so a forged call gains nothing.
+
 ## Passwords
 
 - **Rules** (`packages/shared/src/password-policy.ts`, NIST SP 800-63B-4): 15 to 128 characters,
@@ -120,19 +139,20 @@ useless to an attacker. That's why the strength rules and Argon2id work together
 
 ## Threats and defences
 
-| Threat                                                 | Defence                                                                    | Where                                         | Tested in                                                |
-| ------------------------------------------------------ | -------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------- |
-| Stolen database backup used to sign in                 | passwords: Argon2id; refresh tokens: only SHA-256 stored                   | `password.ts`, `tokens.ts`                    | `password.test.ts`, `auth.test.ts`                       |
-| XSS script steals the session                          | refresh token in an HttpOnly cookie; access token in memory, 15 min        | `refresh-cookie.ts`, `web/src/lib/session.ts` | browser walkthrough (`document.cookie` shows no `dc_rt`) |
-| CSRF: another site triggers a request with your cookie | SameSite=Strict + `Origin` check on the cookie endpoints; JSON-only bodies | `require-trusted-origin.ts`                   | `auth.test.ts` (403 cases)                               |
-| Forged or tampered JWT, `alg: none`, wrong algorithm   | `algorithms: ['HS256']`, issuer, audience and `typ` checked                | `tokens.ts`                                   | `tokens.test.ts`                                         |
-| Replayed (stolen) refresh token                        | rotation + reuse detection revokes the family                              | `auth.service.ts`, `auth.repository.ts`       | `auth.test.ts` (reuse)                                   |
-| Logout racing a refresh                                | revocation checked per family, at use time                                 | `auth.repository.ts`                          | `auth.test.ts` (straggler token)                         |
-| Password guessing, credential stuffing                 | 10 attempts / 15 min per account, 50 per IP                                | `lib/rate-limit.ts`                           | `auth.test.ts`, `rate-limit.test.ts`                     |
-| Account enumeration through login                      | same message, same status, same Argon2 work                                | `auth.service.ts`                             | `auth.service.test.ts`, `auth.test.ts`                   |
-| Open redirect via `/login?next=`                       | URL resolved, then its origin compared                                     | `web/src/lib/auth.ts`                         | `web/src/lib/auth.test.ts`                               |
-| Secrets in logs                                        | events carry ids only; pino redacts auth headers and cookies               | `auth.controller.ts`, `lib/logger.ts`         | review                                                   |
-| User data in error logs (a failed query's parameters)  | the error serializer keeps the SQL, drops parameters and Postgres `detail` | `lib/logger.ts`                               | `logger.test.ts`                                         |
+| Threat                                                 | Defence                                                                         | Where                                           | Tested in                                                |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------- |
+| Stolen database backup used to sign in                 | passwords: Argon2id; refresh tokens: only SHA-256 stored                        | `password.ts`, `tokens.ts`                      | `password.test.ts`, `auth.test.ts`                       |
+| XSS script steals the session                          | refresh token in an HttpOnly cookie; access token in memory, 15 min             | `refresh-cookie.ts`, `web/src/lib/session.ts`   | browser walkthrough (`document.cookie` shows no `dc_rt`) |
+| CSRF: another site triggers a request with your cookie | SameSite=Strict + `Origin` check on the cookie endpoints; JSON-only bodies      | `require-trusted-origin.ts`                     | `auth.test.ts` (403 cases)                               |
+| Forged or tampered JWT, `alg: none`, wrong algorithm   | `algorithms: ['HS256']`, issuer, audience and `typ` checked                     | `tokens.ts`                                     | `tokens.test.ts`                                         |
+| Replayed (stolen) refresh token                        | rotation + reuse detection revokes the family                                   | `auth.service.ts`, `auth.repository.ts`         | `auth.test.ts` (reuse)                                   |
+| Logout racing a refresh                                | revocation checked per family, at use time                                      | `auth.repository.ts`                            | `auth.test.ts` (straggler token)                         |
+| Password guessing, credential stuffing                 | 10 attempts / 15 min per account, 50 per IP                                     | `lib/rate-limit.ts`                             | `auth.test.ts`, `rate-limit.test.ts`                     |
+| Account enumeration through login                      | same message, same status, same Argon2 work                                     | `auth.service.ts`                               | `auth.service.test.ts`, `auth.test.ts`                   |
+| Open redirect via `/login?next=`                       | URL resolved, then its origin compared                                          | `web/src/lib/auth.ts`                           | `web/src/lib/auth.test.ts`                               |
+| Secrets in logs                                        | events carry ids only; pino redacts auth headers and cookies                    | `auth.controller.ts`, `lib/logger.ts`           | review                                                   |
+| Flushing someone else's cached profile                 | the Server Action asks `GET /auth/me` whose token it is and tags only that user | `web/src/lib/actions/refresh-public-profile.ts` | read-your-own-writes check (Phase 4 report)              |
+| User data in error logs (a failed query's parameters)  | the error serializer keeps the SQL, drops parameters and Postgres `detail`      | `lib/logger.ts`                                 | `logger.test.ts`                                         |
 
 ## Security events in the logs
 

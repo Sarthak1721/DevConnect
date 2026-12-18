@@ -202,7 +202,7 @@ Run from the repository root.
 - [x] Phase 2: Database design
 - [x] Phase 3: Authentication
   - [x] Deployment smoke test (auth only, free tiers)
-- [ ] Phase 4: User profile
+- [x] Phase 4: User profile
 - [ ] Phase 5: GitHub integration
 - [ ] Phase 6: Posts
 - [ ] Phase 7: Comments and likes

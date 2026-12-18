@@ -62,7 +62,7 @@ erDiagram
 | Table                                    | Holds                                                   | Notable rules                                                               |
 | ---------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `users`                                  | identity + the fields shown on every post card          | unique lower-case email; username format; counters ≥ 0                      |
-| `profiles`                               | headline, bio, links, experience and education (JSONB)  | http(s)-only portfolio link; ≤ 20 experience/education entries              |
+| `profiles`                               | headline, bio, links, experience and education (JSONB)  | http(s)-only portfolio link; https-only known social links; ≤ 20 entries    |
 | `skills`, `user_skills`                  | shared skill vocabulary; who has which skill, in order  | ≤ 20 skills per user (positions 0–19, unique per user)                      |
 | `follows`                                | who follows whom                                        | composite primary key; no self-follow                                       |
 | `posts`                                  | posts and their counters                                | 1–3,000 characters, not blank; image URL and id together                    |
@@ -93,17 +93,18 @@ posts generated with `pnpm db:seed:large`; the development machine's numbers are
 [Measurements](#measurements). "Buffers" counts the 8 kB pages read: it shows how much work a
 query does, independent of how fast the machine is.
 
-| Query                                                              | Index                                         | Plan                                              | Buffers |
-| ------------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------- | ------- |
-| Explore, first page (`ORDER BY created_at DESC, id DESC LIMIT 21`) | `posts_created_idx`                           | Index Only Scan                                   | 4       |
-| Explore, next page (keyset: `WHERE (created_at, id) < (…)`)        | `posts_created_idx`                           | Index Only Scan                                   | 4       |
-| Explore, page 2,000 with `OFFSET 40000`                            | `posts_created_idx`                           | Index Only Scan, 40,021 rows read and thrown away | 426     |
-| Profile timeline (`WHERE author_id = …`)                           | `posts_author_created_idx`                    | Index Only Scan                                   | 4       |
-| Comment thread (`WHERE post_id = … AND parent_id IS NULL`)         | `comments_post_created_idx`                   | Index Scan + filter                               | 4       |
-| Followers list of the most-followed user                           | `follows_followee_created_idx`                | Index Only Scan                                   | 4       |
-| "Which of these 20 posts did I like?"                              | `post_likes_pkey`                             | Index Only Scan                                   | 3       |
-| Full-text search (`search_vector @@ websearch_to_tsquery(…)`)      | `posts_search_vector_idx` (GIN)               | Bitmap Index Scan                                 | 54      |
-| "Has this session been revoked?" (every refresh, lesson 4)         | `refresh_tokens_revoked_family_idx` (partial) | Index Only Scan                                   | 2       |
+| Query                                                              | Index                                                                  | Plan                                              | Buffers |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------- | ------- |
+| Explore, first page (`ORDER BY created_at DESC, id DESC LIMIT 21`) | `posts_created_idx`                                                    | Index Only Scan                                   | 4       |
+| Explore, next page (keyset: `WHERE (created_at, id) < (…)`)        | `posts_created_idx`                                                    | Index Only Scan                                   | 4       |
+| Explore, page 2,000 with `OFFSET 40000`                            | `posts_created_idx`                                                    | Index Only Scan, 40,021 rows read and thrown away | 426     |
+| Profile timeline (`WHERE author_id = …`)                           | `posts_author_created_idx`                                             | Index Only Scan                                   | 4       |
+| Comment thread (`WHERE post_id = … AND parent_id IS NULL`)         | `comments_post_created_idx`                                            | Index Scan + filter                               | 4       |
+| Followers list of the most-followed user                           | `follows_followee_created_idx`                                         | Index Only Scan                                   | 4       |
+| "Which of these 20 posts did I like?"                              | `post_likes_pkey`                                                      | Index Only Scan                                   | 3       |
+| Full-text search (`search_vector @@ websearch_to_tsquery(…)`)      | `posts_search_vector_idx` (GIN)                                        | Bitmap Index Scan                                 | 54      |
+| "Has this session been revoked?" (every refresh, lesson 4)         | `refresh_tokens_revoked_family_idx` (partial)                          | Index Only Scan                                   | 2       |
+| Public profile by username (users + profiles + skills, Phase 4)    | `users_username_key`, `profiles_pkey`, `user_skills_user_position_key` | Index Scans (dev machine, 2026-12-18)             | 13      |
 
 Reproduce any of them with `pnpm db:psql` and `EXPLAIN (ANALYZE, BUFFERS) <query>;`.
 
@@ -206,6 +207,82 @@ select exists (select 1 from refresh_tokens r where r.family_id = :'fam' and r.r
 rollback;
 ```
 
+## Profiles and skills (Phase 4)
+
+### What the database checks, and what only the API checks
+
+`profiles` keeps social links, experience and education as JSONB: they're always read and written
+whole with the profile, never queried on their own, and their shape is still young. The trade-off is
+that Postgres can't see inside them the way it sees columns, so the guarantees are split:
+
+| Field                     | Database (`CHECK`)                                                                                                           | API only (shared Zod schema)                                     |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `social_links`            | a JSON object; only the keys `github`, `linkedin`, `x`, `website`; every value a string starting `https://` (migration 0004) | which host each key accepts, URL parsing, no credentials, ≤ 2048 |
+| `experience`, `education` | a JSON array of at most 20 entries (Phase 2)                                                                                 | every field inside an entry: types, lengths, dates               |
+| `portfolio_url`           | starts `http://` or `https://` (Phase 2)                                                                                     | URL parsing, normalisation, no credentials                       |
+
+The `https://` check is what makes a `javascript:` link impossible to store even if the API had a
+bug: rendering such a link is the one way user data here could run script. The inner shape of
+experience and education can't run anything (it is rendered as text), so a database check for it
+would cost complexity for little: if it's ever wrong, the API's response schema fails loudly.
+
+A `CHECK` can't contain a subquery, so "every value starts with https://" uses an SQL/JSON path
+expression, which is allowed (`jsonb_path_exists` is immutable; only its `_tz` variants aren't):
+
+```sql
+not jsonb_path_exists(social_links, '$.* ? (@.type() != "string" || !(@ starts with "https://"))')
+```
+
+`starts with` is case-sensitive, which is why the API stores the normalised `url.href`
+(`HTTPS://X.COM` → `https://x.com/`): stored raw, a valid link would fail the check with a 500.
+
+### Migration 0004 and `NOT VALID`
+
+`ADD CONSTRAINT … CHECK` scans the whole table while holding an ACCESS EXCLUSIVE lock, which blocks
+reads and writes of `profiles` for the scan. With a few rows that is milliseconds. For a large or
+busy table, the lock-friendly way is two steps: `ADD CONSTRAINT … NOT VALID` (instant: checks only
+new writes), then `VALIDATE CONSTRAINT` (scans under SHARE UPDATE EXCLUSIVE, so reads and writes go
+on). drizzle-kit can't generate `NOT VALID`, so that would need a hand-written migration; not worth
+it at this size. Before running 0004 in production, check that no existing row breaks it
+([deployment.md](deployment.md#phase-4-release)).
+
+### Skills: one vocabulary, slugs as identity
+
+`skills` is shared: "TypeScript" exists once, and `user_skills` points to it with a position. The
+slug (unique, `^[a-z0-9]+(-[a-z0-9]+)*$`, ≤ 40) decides identity: `Node.js` and `node.JS` are
+the same skill (`node-js`), while `NodeJS` (`nodejs`) is a different one. The rules and why: [ADR 0016](adr/0016-skills-vocabulary-and-slugs.md).
+
+Replacing a user's skills deletes their `user_skills` rows and inserts the new list, in one
+transaction. Reordering in place can't work row by row: `user_skills_user_position_key` is a unique
+_index_, which can't be `DEFERRABLE`, so swapping two positions collides halfway. A row lock on the
+user (`SELECT … FOR NO KEY UPDATE`) queues two concurrent saves instead of letting them collide.
+
+### The profile read
+
+One statement: `users` → `profiles` (left join: a missing row is an empty profile) → a lateral
+`jsonb_agg` of the skills in position order. On the large seed (`pnpm db:seed:large`, 10,000
+users, 30,000 `user_skills` rows), `EXPLAIN (ANALYZE, BUFFERS)` for `load-user-5000`, 2026-12-18:
+
+```text
+Nested Loop Left Join  (actual time=0.571..0.576 rows=1.00 loops=1)
+  Buffers: shared hit=5 read=8
+  ->  Nested Loop Left Join
+        ->  Index Scan using users_username_key on users u          Buffers: shared hit=1 read=2
+        ->  Index Scan using profiles_pkey on profiles p            Buffers: shared hit=1 read=2
+  ->  Aggregate
+        ->  Sort  (Sort Key: us."position"; quicksort, 25kB)
+              ->  Hash Join  (Hash Cond: (sk.id = us.skill_id))
+                    ->  Seq Scan on skills sk  (rows=18.00)         Buffers: shared read=1
+                    ->  Index Scan using user_skills_user_position_key on user_skills us
+                                                                    Buffers: shared read=3
+Planning Time: 5.610 ms
+Execution Time: 0.769 ms
+```
+
+Three index lookups and 13 pages. The sequential scan reads all of `skills`, 18 rows in one page:
+cheaper than an index. With a large vocabulary the planner would switch to `skills_pkey` (lesson 3).
+A single cold run (first query after the seed): repeat it before quoting the time.
+
 ## Triggers
 
 Migration `0002_counters_and_rules.sql`:
@@ -295,6 +372,7 @@ Postgres restart (cold cache, 99 pages from disk), the keyset query ran warm.
 | CI pipeline, Phase 2 (PR #1, GitHub Actions)        | 54 s                                                                                 |
 | CI pipeline, Phase 3 (PR #2, GitHub Actions)        | about 1 min (as GitHub displays it, rounded)                                         |
 | Revoked-session check (lesson 4), one run           | 2 pages, 0.14 ms with the partial index; 4,513 pages, 20.9 ms without it (Seq Scan)  |
+| Integration test suite (137 tests, Phase 4)         | 36.6 s (one run, 2026-12-18, no servers running)                                     |
 | `pnpm db:seed:large --posts 1000000` total time     | To be measured                                                                       |
 | Size of `posts` at 1,000,000 posts                  | To be measured                                                                       |
 | OFFSET vs keyset time, warm cache, median of 5 runs | To be measured (Phase 9)                                                             |
