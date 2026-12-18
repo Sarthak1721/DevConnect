@@ -1,5 +1,5 @@
 import type { GithubStatus } from '@devconnect/shared';
-import { and, asc, eq, ne, notInArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, notInArray, sql } from 'drizzle-orm';
 import type { Executor, Transaction } from '../../db/client';
 import { githubAccounts, githubRepositories } from '../../db/schema';
 import type { SnapshotRepository } from './github.mapping';
@@ -183,6 +183,35 @@ export async function recordSyncFailure(
     .update(githubAccounts)
     .set({ syncStatus: 'error', lastSyncError: message.slice(0, 500) })
     .where(eq(githubAccounts.userId, userId));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Featured
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Makes exactly `repoIds` the featured repositories, in one statement: every row of the caller's
+ * snapshot gets is_pinned = (its id is in the list). Ownership is in the WHERE: an id from
+ * someone else's snapshot matches no row here. Returns how many rows ended up featured, so the
+ * caller can tell whether every id was found.
+ *
+ * One UPDATE over the user's rows also keeps concurrent saves safe: the second waits for the
+ * first's row locks, then sets its own complete set, so the cap of 6 can't be exceeded.
+ */
+export async function setFeatured(
+  tx: Transaction,
+  userId: string,
+  repoIds: readonly number[],
+): Promise<number> {
+  const rows = await tx
+    .update(githubRepositories)
+    .set({
+      isPinned:
+        repoIds.length > 0 ? inArray(githubRepositories.githubRepoId, [...repoIds]) : sql`false`,
+    })
+    .where(eq(githubRepositories.userId, userId))
+    .returning({ isPinned: githubRepositories.isPinned });
+  return rows.filter((row) => row.isPinned).length;
 }
 
 // ---------------------------------------------------------------------------------------------

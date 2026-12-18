@@ -437,6 +437,33 @@ export async function getStatus(userId: string): Promise<GithubStatus> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Featured
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Replaces the featured set (at most 6, validated by the shared schema). Every id must be one of
+ * the caller's own snapshot rows; otherwise nothing changes (400). Null when no account is linked.
+ */
+export async function setFeatured(
+  userId: string,
+  repoIds: readonly number[],
+): Promise<GithubStatus | null> {
+  const linked = await db.transaction(async (tx) => {
+    if (!(await repo.lockAccount(tx, userId))) return false;
+    const featured = await repo.setFeatured(tx, userId, repoIds);
+    if (featured !== repoIds.length) {
+      // Thrown inside the transaction, so the UPDATE is rolled back.
+      const message = "One or more repositories aren't in your GitHub list. Refresh and try again.";
+      throw new AppError(400, 'VALIDATION_ERROR', 'The request contains invalid data.', {
+        details: [{ path: 'repoIds', message }],
+      });
+    }
+    return true;
+  });
+  return linked ? getStatus(userId) : null;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Unlink
 // ---------------------------------------------------------------------------------------------
 

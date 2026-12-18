@@ -1,4 +1,9 @@
-import type { ApiSuccess, GithubLinkStart, GithubStatus } from '@devconnect/shared';
+import {
+  type ApiSuccess,
+  githubFeaturedUpdateSchema,
+  type GithubLinkStart,
+  type GithubStatus,
+} from '@devconnect/shared';
 import type { Request, Response } from 'express';
 import { env } from '../../config/env';
 import { AppError } from '../../lib/errors';
@@ -89,6 +94,35 @@ function sendStatus(res: Response, status: GithubStatus): void {
 
 function notLinked(): AppError {
   return new AppError(404, 'NOT_FOUND', 'No GitHub account is linked.');
+}
+
+/** GET /api/v1/users/me/github: link status and the whole snapshot (works without an OAuth App). */
+export async function getStatus(req: Request, res: Response): Promise<void> {
+  sendStatus(res, await githubService.getStatus(authOf(req).userId));
+}
+
+/** PUT /api/v1/users/me/github/featured: the complete set of featured repositories. */
+export async function setFeatured(req: Request, res: Response): Promise<void> {
+  const { repoIds } = githubFeaturedUpdateSchema.parse(req.body);
+  const { userId } = authOf(req);
+
+  const status = await githubService.setFeatured(userId, repoIds);
+  if (!status) throw notLinked();
+
+  req.log.info(
+    { event: 'github.featured_updated', userId, count: repoIds.length },
+    'Featured repositories updated',
+  );
+  sendStatus(res, status);
+}
+
+/** DELETE /api/v1/users/me/github: unlink. Idempotent: 204 whether or not one was linked. */
+export async function unlink(req: Request, res: Response): Promise<void> {
+  const { userId } = authOf(req);
+  if (await githubService.unlink(userId)) {
+    req.log.info({ event: 'github.unlinked', userId }, 'GitHub account unlinked');
+  }
+  res.status(204).end();
 }
 
 /** POST /api/v1/users/me/github/sync: refresh the snapshot now. */
