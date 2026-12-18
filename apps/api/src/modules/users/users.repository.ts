@@ -1,7 +1,7 @@
 import type { EducationEntry, ExperienceEntry, Skill, SocialLinks } from '@devconnect/shared';
 import { eq, sql, type SQL } from 'drizzle-orm';
 import { db, type Executor, type Transaction } from '../../db/client';
-import { profiles, users } from '../../db/schema';
+import { profiles, userSkills, users } from '../../db/schema';
 
 /**
  * Every SQL statement of the users module: profiles and each user's list of skills. The skills
@@ -119,4 +119,24 @@ export async function upsertProfile(
     .insert(profiles)
     .values({ userId, ...fields })
     .onConflictDoUpdate({ target: profiles.userId, set: { ...fields, updatedAt: sql`now()` } });
+}
+
+/**
+ * Replaces the user's skills with `skillIds`, in that order (positions 0…n-1).
+ *
+ * Delete and insert rather than updating positions in place: the unique (user_id, position) index
+ * is checked after every row and can't be deferred to the end of the statement (an index, unlike a
+ * constraint, can't be DEFERRABLE), so swapping two skills with UPDATEs collides halfway through.
+ * At most 20 rows, inside the caller's transaction: atomic, and simple to read.
+ */
+export async function replaceUserSkills(
+  tx: Transaction,
+  userId: string,
+  skillIds: readonly string[],
+): Promise<void> {
+  await tx.delete(userSkills).where(eq(userSkills.userId, userId));
+  if (skillIds.length === 0) return;
+  await tx
+    .insert(userSkills)
+    .values(skillIds.map((skillId, position) => ({ userId, skillId, position })));
 }

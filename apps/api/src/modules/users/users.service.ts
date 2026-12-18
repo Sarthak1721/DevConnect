@@ -3,8 +3,10 @@ import type {
   ExperienceEntry,
   ProfileUpdate,
   PublicProfile,
+  Skill,
 } from '@devconnect/shared';
 import { db } from '../../db/client';
+import * as skillsRepository from '../skills/skills.repository';
 import * as repo from './users.repository';
 
 /**
@@ -100,5 +102,34 @@ export async function updateOwnProfile(
 
     const row = await repo.findProfileByUserId(tx, userId);
     return row && toPublicProfile(row);
+  });
+}
+
+/**
+ * Replaces the caller's skills with `wanted`, in order, in one transaction: missing vocabulary
+ * entries are created, then the user's list is rewritten. Returns the skills as stored (an
+ * existing display name wins over what was typed), or undefined if the account no longer exists.
+ */
+export async function replaceOwnSkills(
+  userId: string,
+  wanted: readonly Skill[],
+): Promise<{ skills: Skill[]; created: number } | undefined> {
+  return db.transaction(async (tx) => {
+    if (!(await repo.lockUser(tx, userId))) return undefined;
+
+    const { rows, created } = await skillsRepository.ensureSkills(tx, wanted);
+    const bySlug = new Map(rows.map((row) => [row.slug, row]));
+    const ordered = wanted.map(({ slug }) => {
+      const row = bySlug.get(slug);
+      if (!row) throw new Error(`Skill ${slug} was neither found nor created`);
+      return row;
+    });
+
+    await repo.replaceUserSkills(
+      tx,
+      userId,
+      ordered.map((row) => row.id),
+    );
+    return { skills: ordered.map(({ name, slug }) => ({ name, slug })), created };
   });
 }

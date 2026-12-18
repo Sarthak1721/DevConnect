@@ -14,4 +14,5 @@ export const usersRouter = Router();
 
 usersRouter.get('/me/profile', authenticate, users.getOwnProfile);
 usersRouter.patch('/me/profile', authenticate, users.updateOwnProfile);
+usersRouter.put('/me/skills', authenticate, users.replaceOwnSkills);
 usersRouter.get('/:username', users.getPublicProfile);

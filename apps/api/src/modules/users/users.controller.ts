@@ -3,6 +3,8 @@ import {
   isPossibleUsername,
   profileUpdateSchema,
   type PublicProfile,
+  type SkillList,
+  skillsUpdateSchema,
 } from '@devconnect/shared';
 import type { Request, Response } from 'express';
 import { AppError } from '../../lib/errors';
@@ -63,4 +65,25 @@ export async function updateOwnProfile(req: Request, res: Response): Promise<voi
     'Profile updated',
   );
   sendProfile(res, profile);
+}
+
+/** PUT /api/v1/users/me/skills (access token): the complete, ordered list replaces the stored one. */
+export async function replaceOwnSkills(req: Request, res: Response): Promise<void> {
+  const { skills } = skillsUpdateSchema.parse(req.body);
+  const { userId } = authOf(req);
+
+  const result = await usersService.replaceOwnSkills(userId, skills);
+  if (!result) throw sessionEnded();
+
+  req.log.info(
+    {
+      event: 'users.skills_replaced',
+      userId,
+      count: result.skills.length,
+      created: result.created,
+    },
+    'Skills replaced',
+  );
+  const body: ApiSuccess<SkillList> = { success: true, data: { skills: result.skills } };
+  res.json(body);
 }
