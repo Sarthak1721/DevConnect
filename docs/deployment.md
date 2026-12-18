@@ -32,12 +32,12 @@ flowchart LR
 
 Checked on 2026-11-30. Free plans change: re-check before relying on a number.
 
-| Service      | What matters for DevConnect                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Vercel Hobby | Waits up to 120 s for a rewrite's destination to start answering, then fails with `ROUTER_EXTERNAL_TARGET_ERROR` ([changelog](https://vercel.com/changelog/cdn-origin-timeout-increased-to-two-minutes), [limits](https://vercel.com/docs/limits)). Sends the visitor's IP in `X-Forwarded-For`, overwriting any value the visitor sent ([request headers](https://vercel.com/docs/headers/request-headers)).                                                           |
-| Render Free  | 0.1 CPU, 512 MB ([Blueprint spec](https://render.com/docs/blueprint-spec)). Spins down after 15 minutes without inbound traffic; spinning up takes about a minute (documented; we measured 23.81 s on 2026-12-18), and browsers get a loading page meanwhile. 750 instance-hours per workspace per month. No shell, no one-off jobs, no pre-deploy command; may restart at any time ([free](https://render.com/docs/free), [deploys](https://render.com/docs/deploys)). |
-| Neon Free    | Postgres 18, generally available since May 2026 ([changelog](https://neon.com/docs/changelog/2026-05-01)); our migrations need it (`uuidv7()`). 100 CU-hours per project per month, 1 GB of storage per project; scales to zero after 5 idle minutes (can't be turned off) ([free plan](https://neon.com/faqs/free-plan-limits-and-quotas)).                                                                                                                            |
-| Upstash Free | 1 database, 500K commands a month, 10 GB bandwidth; `PING` is free ([pricing](https://upstash.com/docs/redis/overall/pricing)). Supports `EXPIRE … NX`, which the rate limiter relies on ([EXPIRE](https://upstash.com/docs/redis/commands/generic/expire)).                                                                                                                                                                                                            |
+| Service      | What matters for DevConnect                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vercel Hobby | Waits up to 120 s for a rewrite's destination to start answering, then fails with `ROUTER_EXTERNAL_TARGET_ERROR` ([changelog](https://vercel.com/changelog/cdn-origin-timeout-increased-to-two-minutes), [limits](https://vercel.com/docs/limits)). Sends the visitor's IP in `X-Forwarded-For`, overwriting any value the visitor sent ([request headers](https://vercel.com/docs/headers/request-headers)).           |
+| Render Free  | 0.1 CPU, 512 MB ([Blueprint spec](https://render.com/docs/blueprint-spec)). Spins down after 15 minutes without inbound traffic; spinning up takes about a minute, and browsers get a loading page meanwhile. 750 instance-hours per workspace per month. No shell, no one-off jobs, no pre-deploy command; may restart at any time ([free](https://render.com/docs/free), [deploys](https://render.com/docs/deploys)). |
+| Neon Free    | Postgres 18, generally available since May 2026 ([changelog](https://neon.com/docs/changelog/2026-05-01)); our migrations need it (`uuidv7()`). 100 CU-hours per project per month, 1 GB of storage per project; scales to zero after 5 idle minutes (can't be turned off) ([free plan](https://neon.com/faqs/free-plan-limits-and-quotas)).                                                                            |
+| Upstash Free | 1 database, 500K commands a month, 10 GB bandwidth; `PING` is free ([pricing](https://upstash.com/docs/redis/overall/pricing)). Supports `EXPIRE … NX`, which the rate limiter relies on ([EXPIRE](https://upstash.com/docs/redis/commands/generic/expire)).                                                                                                                                                            |
 
 ## Why deploy before the app is finished
 
@@ -67,8 +67,6 @@ a reason:
 | `startCommand: node … dist/server.js`      | No `pnpm start` wrapper: one process fewer on a 512 MB machine, and Render's `SIGTERM` reaches the API, which then shuts down gracefully.                |
 | `healthCheckPath: /api/v1/health`          | Liveness, not readiness: Render restarts instances that fail it, and restarting the API doesn't fix a database outage.                                   |
 | `autoDeployTrigger: 'off'`                 | Migrations are applied by hand until Phase 16, so deploys are too: code must never go live before the schema it expects.                                 |
-| `TRUST_PROXY_HOPS: '4'`                    | Measured in check E: Render's internal proxy, Cloudflare, Vercel's proxy, then the visitor ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).       |
-| `WEB_ORIGIN`                               | The Vercel production URL. Not a secret, so it is reviewed here like any other setting instead of living only in the Dashboard.                          |
 | `JWT_ACCESS_SECRET: generateValue: true`   | Render generates a random 256-bit value: the secret is created where it is used, and nobody needs to see it.                                             |
 | `DATABASE_URL`, `REDIS_URL`: `sync: false` | Secrets: typed into the Render Dashboard once, when the Blueprint is first applied. Never in Git.                                                        |
 | `SKIP_INSTALL_DEPS: 'true'`                | Our build command is the only installer; Render must not run `npm install` first (npm doesn't understand pnpm's `workspace:` dependencies).              |
@@ -87,25 +85,22 @@ Vercel's settings live in its dashboard for now:
 
 ### Environment variables
 
-| Variable                       | Service | Value                                                      | Secret |
-| ------------------------------ | ------- | ---------------------------------------------------------- | ------ |
-| `NODE_ENV`                     | API     | `production` (render.yaml)                                 | no     |
-| `LOG_LEVEL`                    | API     | `info` (render.yaml)                                       | no     |
-| `TRUST_PROXY_HOPS`             | API     | `4` (render.yaml; measured in check E)                     | no     |
-| `DATABASE_POOL_MAX`            | API     | `10` (render.yaml)                                         | no     |
-| `WEB_ORIGIN`                   | API     | `https://dev-connect.vercel.app` (render.yaml)             | no     |
-| `JWT_ACCESS_SECRET`            | API     | generated by Render                                        | yes    |
-| `DATABASE_URL`                 | API     | Neon, direct connection, `?sslmode=verify-full`            | yes    |
-| `REDIS_URL`                    | API     | Upstash, `rediss://…`                                      | yes    |
-| `PORT`                         | API     | set by Render                                              | no     |
-| `API_ORIGIN`                   | web     | the Render URL, e.g. `https://devconnect-api.onrender.com` | no     |
-| `ENABLE_EXPERIMENTAL_COREPACK` | web     | `1`                                                        | no     |
+| Variable                       | Service | Value                                                           | Secret |
+| ------------------------------ | ------- | --------------------------------------------------------------- | ------ |
+| `NODE_ENV`                     | API     | `production` (render.yaml)                                      | no     |
+| `LOG_LEVEL`                    | API     | `info` (render.yaml)                                            | no     |
+| `TRUST_PROXY_HOPS`             | API     | measured (check E), then written into render.yaml               | no     |
+| `DATABASE_POOL_MAX`            | API     | `10` (render.yaml)                                              | no     |
+| `WEB_ORIGIN`                   | API     | the Vercel production URL, e.g. `https://devconnect.vercel.app` | no     |
+| `JWT_ACCESS_SECRET`            | API     | generated by Render                                             | yes    |
+| `DATABASE_URL`                 | API     | Neon, direct connection, `?sslmode=verify-full`                 | yes    |
+| `REDIS_URL`                    | API     | Upstash, `rediss://…`                                           | yes    |
+| `PORT`                         | API     | set by Render                                                   | no     |
+| `API_ORIGIN`                   | web     | the Render URL, e.g. `https://devconnect-api.onrender.com`      | no     |
+| `ENABLE_EXPERIMENTAL_COREPACK` | web     | `1`                                                             | no     |
 
 In production the API refuses to start without `NODE_ENV`, `WEB_ORIGIN` (https:// only) and
-`TRUST_PROXY_HOPS`: their local defaults would be wrong there. It also refuses a `DATABASE_URL`
-that doesn't use `sslmode=verify-full` and a `REDIS_URL` that isn't `rediss://`, so a connection
-string without verified TLS stops the deploy instead of failing at the first query. The error names
-the variable, never its value (`apps/api/src/config/env.ts`).
+`TRUST_PROXY_HOPS`: their local defaults would be wrong there (`apps/api/src/config/env.ts`).
 
 **Secrets** go from the provider's dashboard straight into Render's (the database URL also once
 into the migration prompt, step 3), and nowhere else: not in Git, not in chat, not in a file. Each
@@ -131,66 +126,43 @@ sends `statement_timeout` at connect time, which a transaction-mode pooler may n
 Do these in order: each step needs a value from the one before. Sign in to every service with
 GitHub.
 
-**1. Neon.** Create a project: Postgres **18**, region **AWS Asia Pacific (Singapore)**. Neon offers
-add-ons and an "agent prompt": choose **Just Postgres**, and never paste that prompt into Claude
-Code (it writes the connection string into `.env`). In **Connect**, turn connection pooling off and
-copy the connection string. Replace everything after `?` with `sslmode=verify-full` (the API
-refuses to start in production without it):
+**1. Neon.** Create a project: Postgres **18**, region **AWS Asia Pacific (Singapore)**. In
+**Connect**, turn connection pooling off and copy the connection string. Replace everything after
+`?` with `sslmode=verify-full`:
 
 ```
 postgresql://<role>:<password>@<endpoint>.ap-southeast-1.aws.neon.tech/<database>?sslmode=verify-full
 ```
 
 **2. Upstash.** Create a Redis database: primary region **AWS ap-southeast-1 (Singapore)**, no read
-regions, free plan. Copy its `rediss://default:<password>@<name>.upstash.io:6379` URL. Upstash
-also shows `redis-cli --tls -u redis://…`: the API needs the URL alone, as `rediss://` (it refuses
-`redis://` in production).
+regions, free plan. Copy its `rediss://default:<password>@<name>.upstash.io:6379` URL.
 
 **3. Apply the migrations to Neon**, from your machine (PowerShell, repository root, on an
-up-to-date `main` or `develop`: right after a release both hold the same migrations). Paste Neon's
-connection string as it is: the input is hidden and stays out of your command history, the script
-replaces everything after `?` with `sslmode=verify-full` (no hand editing), and `Remove-Variable`
-plus `finally` remove it from the terminal even if the migration fails, so a later `pnpm dev` in
-that window can't touch production:
+up-to-date `main` or `develop`: right after a release both hold the same migrations). `Read-Host`
+keeps the connection string out of your command history, and `finally` removes it from the
+terminal even if the migration fails, so a later `pnpm dev` in that window can't touch production:
 
 ```powershell
-$neon = [Net.NetworkCredential]::new('', (Read-Host 'Neon connection string' -AsSecureString)).Password
-$env:DATABASE_URL = ($neon -replace '\?.*$', '') + '?sslmode=verify-full'
-Remove-Variable neon
+$env:DATABASE_URL = Read-Host 'Neon connection string'
 try { pnpm db:migrate } finally { Remove-Item Env:DATABASE_URL }
 ```
 
 Expected: `Applied 4 new migration(s); 4 in total.` Never seed production: the seed scripts refuse
 any database that isn't on your machine, by design.
 
-**4. Render.** **New → Blueprint** (not the individual service cards), pick the repository and
-branch `main`. Render reads `render.yaml` and asks for `DATABASE_URL` and `REDIS_URL`: paste the
-values from steps 1 and 2. `render.yaml` already carries `WEB_ORIGIN` and `TRUST_PROXY_HOPS`, so
-the first deploy starts the API. Note the service's URL, `https://<api>.onrender.com`.
-
-> **Check A, the first time.** On 2026-12-17 `render.yaml` didn't hold `WEB_ORIGIN` yet, so the
-> first deploy failed on purpose and its log named the variable: that was check A. A fresh setup
-> no longer repeats it. The startup validation behind it stays covered by
-> `apps/api/src/config/env.test.ts`, which runs on every CI run, so check A's evidence doesn't
-> depend on a first deploy failing.
+**4. Render.** **New → Blueprint**, pick the repository and branch `main`. Render reads
+`render.yaml` and asks for `DATABASE_URL` and `REDIS_URL`: paste the values from steps 1 and 2. The
+first deploy then **fails on purpose** (check A): `WEB_ORIGIN` doesn't exist yet. Note the
+service's URL, `https://<api>.onrender.com`.
 
 **5. Vercel.** **Add New → Project**, import the repository, set Root Directory to `apps/web` and
-add `API_ORIGIN` and `ENABLE_EXPERIMENTAL_COREPACK` (table above). The project's name becomes the
-production domain (`<name>.vercel.app`), so choose it with that in mind. Deploy, then check the
-Node.js version under **Settings → Build and Deployment**. Under **Domains**, note the production
-URL, `https://<web>.vercel.app`, and always test on that one: the per-deployment URLs aren't the
-origin the API trusts (and may ask for a Vercel login).
+add `API_ORIGIN` and `ENABLE_EXPERIMENTAL_COREPACK` (table above). Deploy, then check the Node.js
+version under **Settings → Build and Deployment**. Under **Domains**, note the production URL,
+`https://<web>.vercel.app`, and always test on that one: the per-deployment URLs aren't the origin
+the API trusts (and may ask for a Vercel login).
 
-**6. Only if the Vercel domain differs from `render.yaml`.** Change `WEB_ORIGIN` in `render.yaml`
-(exactly `https://…`, no trailing slash) in a pull request; Render re-applies the file once it is
-on `main`. Changing it only in the Dashboard would be undone the next time `render.yaml` changes.
-
-Notes on Render's Dashboard (also used by check E):
-
-- The **Environment** page is in the service's menu; a promo card can hide it.
-- **Save and deploy** is behind the arrow next to **Save only**. Environment Groups aren't needed.
-- In masked value fields Ctrl+A may not select the old value: reveal the value and check its
-  ending before saving.
+**6. Render again.** **Environment → Add** `WEB_ORIGIN` = the Vercel production URL (exactly
+`https://…`, no trailing slash), then **Save and deploy**. The API starts.
 
 ## Deploying a change (until Phase 16)
 
@@ -214,7 +186,7 @@ Set-Content "$env:TEMP\probe.json" '{"email":"probe@example.com","password":"wro
 
 | #   | What it proves                       | Expected                                                                                         |
 | --- | ------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| A   | Production config is validated       | A deploy without `WEB_ORIGIN` fails and its log names it, no secrets printed (see step 4's note) |
+| A   | Production config is validated       | Render's first deploy (step 4) fails, and its log names `WEB_ORIGIN` (no secret values printed)  |
 | B   | HTTPS cookies survive the proxy      | `dc_rt`: HttpOnly, Secure, SameSite=Strict, Path=/api/v1/auth; `dc_has_session` next to it       |
 | C   | `Origin` arrives unchanged           | Signing in on `$web` works; the same request without `Origin` gets `403`                         |
 | D   | Vercel doesn't cache API answers     | `cache-control: no-store`; `x-vercel-cache` is not `HIT`                                         |
@@ -247,11 +219,7 @@ How to run each:
 
 - **H.** `curl.exe -s -X POST "$web/api/v1/auth/login" -H "Origin: $web" -H "Content-Type: application/json" --data '{'`
   (malformed JSON), then `curl.exe -s "$web/api/v1/nope"`.
-- **I and J.** Render → **Logs**, after C, G and any redeploy. A deploy's own log panel only
-  covers that deploy: to see the old instance shutting down, use **Logs** with "Last 24 hours".
-
-DevTools labels (Chrome): "Preserve log" is labelled **Keep log**, and a request's **Timing** tab
-can hide behind `>>` next to **Initiator**.
+- **I and J.** Render → **Logs**, after C, G and any redeploy.
 
 **Check E: finding `TRUST_PROXY_HOPS`.** Express picks the client from `X-Forwarded-For`, counting
 `TRUST_PROXY_HOPS` proxies back from the API. Too few, and every visitor shares a proxy's IP (one
@@ -267,8 +235,7 @@ that shows your IP.
    holds the address the API used.
 4. Not your IP? Render → **Environment** → `TRUST_PROXY_HOPS` + 1 → **Save and deploy**, then
    repeat from step 2. The first value that shows your IP is the answer; it then goes into
-   `render.yaml` (on 2026-12-17: `4`, see [ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).
-   Re-measure whenever the hosting path changes.
+   `render.yaml`.
 
 **Check F: calling Render directly.** The API is also public at `$api`, without Vercel in front.
 Send a made-up address (203.0.113.50 is reserved for documentation) and see what the limiter keys
@@ -280,89 +247,38 @@ curl.exe -s -o NUL -w "%{http_code}" -X POST "$api/api/v1/auth/login" -H "Origin
 
 A key `rl:login-ip:ip:203.0.113.50:…` means anyone calling Render directly can pick the IP they're
 counted under, so per-IP limits can be bypassed. The per-account limit still holds (it is keyed on
-the email). Fixing it means proving that requests come through our proxy. On 2026-12-17 this
-happened (see the results below); [ADR 0013](adr/0013-client-ip-behind-proxy-chain.md) weighs the
-options and accepts the bypass until rate limiting is reworked (Phase 12) or deployment is
-(Phase 16).
+the email). Fixing it means proving that requests come through our proxy; the options are weighed
+when rate limiting is reworked (Phase 12) or at deployment (Phase 16).
 
 ## Measurements
 
-Measured on 2026-12-17/18 (smoke test).
+| Metric                                                                                            | Value          | How                                                                              |
+| ------------------------------------------------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------- |
+| Render build, then deploy (first deploy)                                                          | To be measured | Render → Events                                                                  |
+| `TRUST_PROXY_HOPS`                                                                                | To be measured | Check E                                                                          |
+| Login, as the API sees it (`POST /api/v1/auth/login → 200 (… ms)`), median of 5                   | To be measured | Render logs. On the laptop, one Argon2 hash took 49.6 ms on a full core          |
+| Refresh, as the browser sees it (Waiting for server response), median of 5 reloads                | To be measured | DevTools → Network → `refresh` → Timing. Locally: 25–48 ms                       |
+| Refresh, as the API sees it, median of 5                                                          | To be measured | Render logs                                                                      |
+| Render cold start: page reload after 16+ idle minutes until `refresh` answers                     | To be measured | DevTools, Preserve log on. Also note the status and whether you stayed signed in |
+| Neon wake-up: `Database reachable (… ms)` right after a Render cold start                         | To be measured | Render logs (the API pings the database when it starts)                          |
+| Neon warm: `checks.database.latencyMs` from `curl.exe -s "$web/api/v1/health/ready"`, second call | To be measured | curl                                                                             |
 
-| Metric                                                                                            | Value                                                                                                                                                                                             | How                                                                          |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Render build, then deploy (first deploy)                                                          | 38.8 s (build + refused start, check A); first live deploy: 47.8 s (2026-12-17)                                                                                                                   | Render → Events                                                              |
-| Vercel first deploy                                                                               | 35 s (2026-12-17)                                                                                                                                                                                 | Vercel → Deployments                                                         |
-| `TRUST_PROXY_HOPS`                                                                                | 4 (2026-12-17)                                                                                                                                                                                    | Check E                                                                      |
-| Login, as the API sees it (`POST /api/v1/auth/login → 200 (… ms)`), median (n=4)                  | 193.5 ms (184, 36, 203, 209 ms)                                                                                                                                                                   | Render logs. On the laptop, one Argon2 hash took 49.6 ms on a full core      |
-| Refresh, as the browser sees it (Waiting for server response), median of 5 reloads                | 488.78 ms (528.08, 160.39, 488.78, 202.30, 626.03 ms)                                                                                                                                             | DevTools → Network → `refresh` → Timing. Locally: 25–48 ms                   |
-| Refresh, as the API sees it, median of 5 (the same five requests)                                 | 20 ms (56, 18, 20, 18, 139 ms)                                                                                                                                                                    | Render logs                                                                  |
-| Render cold start: page reload after 16+ idle minutes until `refresh` answers                     | 23.81 s total (23.80 s waiting) after a night idle (2026-12-18); status 200, still signed in; the page showed "Checking your session…". An earlier cold start: about 24 s (read off the timeline) | DevTools, Keep log on. Also note the status and whether you stayed signed in |
-| Neon wake-up: `Database reachable (… ms)` right after a Render cold start                         | median 1374 ms (1275, 1374, 1804 ms)                                                                                                                                                              | Render logs (the API pings the database when it starts)                      |
-| Neon warm: `checks.database.latencyMs` from `curl.exe -s "$web/api/v1/health/ready"`, second call | 4 ms (first call 33 ms: a new pool connection)                                                                                                                                                    | curl                                                                         |
-| Redis warm: `checks.redis.latencyMs`, same call                                                   | 2 ms                                                                                                                                                                                              | curl                                                                         |
-| A refused login (`429`) vs a wrong password (`401`), check G                                      | 3 ms vs 113 ms                                                                                                                                                                                    | Render logs                                                                  |
-
-What check L watches for: Vercel gives up after 120 s, and Render documents about a minute to wake
-(we measured 23.81 s on 2026-12-18, an earlier run about 24 s). Two samples don't set an upper
-bound, so the margin rests on the documented figure: a refresh should succeed, just slowly. If it
-ever failed _after_ the API had rotated the token, the browser would keep the old cookie;
-presenting it again more than 10 s later looks exactly like a stolen token
-(`auth.refresh_token_reused`), and the session would be revoked. Look for that event in the logs
-after every cold start (none so far).
-
-## Smoke-test results (2026-12-17/18)
-
-Production: Vercel `https://dev-connect.vercel.app` → Render `https://devconnect-api-616r.onrender.com`
-→ Neon PostgreSQL 18 and Upstash, all in Singapore. All twelve checks were run.
-
-- **A.** The first deploy, without `WEB_ORIGIN`, refused to start (38.8 s, build + refused start).
-- **B.** `dc_rt` is HttpOnly, Secure, SameSite=Strict, Path=/api/v1/auth, set on
-  `dev-connect.vercel.app`, and expires after 7 days. `dc_has_session` is readable, Secure,
-  SameSite=Lax, Path=/.
-- **C.** Signing in on `dev-connect.vercel.app` works; the same login without an `Origin` header
-  gets `403`.
-- **D.** `/api/v1/auth/refresh` answers with `Cache-Control: no-store` and `X-Vercel-Cache: MISS`.
-- **E.** `TRUST_PROXY_HOPS` = 4 (finding 2); now in `render.yaml`.
-- **F.** A direct call to Render was counted under the address it sent (finding 3).
-- **G.** 10 × `401`, then `429`; a `429` took 3 ms against 113 ms for a wrong password.
-- **H.** Malformed JSON gets `VALIDATION_ERROR` ("The request body is not valid JSON."), an unknown
-  route gets `NOT_FOUND`; both are JSON with a `requestId` and no stack trace.
-- **I.** One JSON object per line with `"env":"production"`; `auth.login_failed` lines carry a
-  `reason` and no email (no `@`).
-- **J.** When Render spun the instance down after 15 idle minutes, it logged
-  `Shutting down gracefully` with `"signal":"SIGTERM"` (2026-12-17, 14:48:48 UTC).
-- **K.** Latencies in the measurements table above.
-- **L.** Cold start 23.81 s, status 200, still signed in; no `auth.refresh_token_reused` after any
-  cold start.
-
-Findings:
-
-1. **A `DATABASE_URL` without `sslmode` was accepted.** The config check passed, and the API failed
-   only at its first query (`connection is insecure`). Fixed: in production the API now refuses to
-   start unless `DATABASE_URL` uses `sslmode=verify-full` and `REDIS_URL` is `rediss://`.
-2. **With `TRUST_PROXY_HOPS=1`, every visitor shared Render's internal address** as their
-   rate-limit key, so one person's failed logins would have limited everyone. Measured value: 4
-   ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).
-3. **Check F: a direct call to `onrender.com` with `X-Forwarded-For: 203.0.113.50` was counted
-   under that address.** Per-IP login and sign-up limits can be bypassed by skipping Vercel; the
-   per-account limit (hashed email) still holds. Accepted for now
-   ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).
+What check L watches for: Vercel gives up after 120 s and Render takes about a minute to wake, so a
+refresh should succeed, just slowly. If it ever failed _after_ the API had rotated the token, the
+browser would keep the old cookie; presenting it again more than 10 s later looks exactly like a
+stolen token (`auth.refresh_token_reused`), and the session would be revoked. Look for that event in
+the logs after every cold start.
 
 ## Known limitations
 
-- **Cold starts.** The first request after 15 idle minutes waits while Render wakes the instance:
-  about a minute according to Render, 23.81 s measured on 2026-12-18 (an earlier run about 24 s).
-  Free tier only; paid instances don't sleep.
-- **Direct access to Render** lets a caller choose the IP its login and sign-up attempts count
-  against: confirmed by check F, and accepted until Phase 12/16
-  ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)). The per-account limit still holds.
+- **Cold starts.** The first request after 15 idle minutes waits about a minute. Free tier only;
+  paid instances don't sleep.
+- **Direct access to Render** may let a caller choose the IP its login attempts count against
+  (check F).
 - **Argon2 on 0.1 CPU.** The hashing parameters were sized for a full core
   ([auth.md](auth.md#what-the-hashing-cost-buys)); on a tenth of one, each login takes longer and
-  fewer fit in a second. Measured: a whole successful login, as the API times it (Argon2 plus the
-  database and Redis calls), took a median of 193.5 ms (n=4); for comparison, one hash alone took
-  49.6 ms on the laptop's full core. The parameters stay: they're the OWASP minimum, and the limits
-  keep load in check.
+  fewer fit in a second. The parameters stay: they're the OWASP minimum, and the limits keep load in
+  check.
 - **Manual migrations and deploys,** run from one person's machine. Phase 16 moves both into CI.
 - **Preview deployments** use the production API, and their sign-ins get `403`: `WEB_ORIGIN` trusts
   one origin. That's the CSRF check working, not a bug.
@@ -374,15 +290,8 @@ Findings:
   `buildCommand`: `npm install -g pnpm@12.11.2 && pnpm install --frozen-lockfile --filter @devconnect/api... && pnpm --filter @devconnect/api build`.
 - **Deploy fails with `Invalid environment configuration`.** The message names each variable at
   fault. Fix it under **Environment**; the previous deploy keeps serving meanwhile.
-- **`SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca'…`.** In production the
-  API now refuses `sslmode=require` at startup, so this warning comes from tools run on your
-  machine, for example the migration in step 3 with a hand-pasted Neon string (there `NODE_ENV` is
-  `development`, so the production rules don't apply). The fix is the same: use
-  `sslmode=verify-full`, or the step 3 snippet, which sets it for you.
-- **`connection is insecure (try using sslmode=require)`.** `DATABASE_URL` has no `sslmode`. Add
-  `?sslmode=verify-full`. The API itself now refuses to start with such a URL (the deploy fails
-  with `Invalid environment configuration`), but other tools given the same URL still fail this
-  way.
+- **`SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca'…` in the logs.**
+  `DATABASE_URL` still ends in `sslmode=require`: change it to `sslmode=verify-full`.
 - **`function uuidv7() does not exist` while migrating.** The Neon project runs Postgres 17 or
   older. Nothing was changed (migrations run in one transaction); create a Postgres 18 project.
 - **`403 FORBIDDEN` when signing in.** `WEB_ORIGIN` must equal the address bar's origin exactly
@@ -398,5 +307,5 @@ Findings:
 - The API ships as the Phase 15 Docker image (`runtime: docker` in `render.yaml`).
 - A GitHub Actions job applies migrations (expand → contract, guarded by an advisory lock), then
   triggers the deploy; `autoDeployTrigger` becomes `checksPass`.
-- Database channel binding, and a decision on direct access to Render (check F,
-  [ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).
+- `WEB_ORIGIN` and the measured `TRUST_PROXY_HOPS` are written into `render.yaml`.
+- Database channel binding, and a decision on direct access to Render (check F).
