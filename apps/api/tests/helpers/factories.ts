@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../src/db/client';
 import { comments, follows, postLikes, posts, profiles, users } from '../../src/db/schema';
+import { signAccessToken } from '../../src/modules/auth/tokens';
 
 // Factories: create valid rows with sensible defaults, so each test only spells out what it cares
 // about. A counter keeps emails and usernames unique within a run.
@@ -78,4 +80,12 @@ export async function unfollow(followerId: string, followeeId: string) {
     .delete(follows)
     .where(and(eq(follows.followerId, followerId), eq(follows.followeeId, followeeId)))
     .returning();
+}
+
+/**
+ * An access token for a user, as login would issue it. The authenticate middleware only checks
+ * the signature and expiry (no database lookup), so any session id will do.
+ */
+export async function accessTokenFor(userId: string): Promise<string> {
+  return signAccessToken({ userId, sessionId: randomUUID() });
 }

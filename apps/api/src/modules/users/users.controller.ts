@@ -1,0 +1,45 @@
+import { type ApiSuccess, isPossibleUsername, type PublicProfile } from '@devconnect/shared';
+import type { Request, Response } from 'express';
+import { AppError } from '../../lib/errors';
+import { authOf } from '../../middleware/authenticate';
+import * as usersService from './users.service';
+
+/**
+ * The HTTP side of profiles: read and validate the request, call the service, shape the response.
+ * Express 5 forwards thrown errors and rejected promises to the error handler.
+ *
+ * Events are logged with ids and field names only: never the values people typed.
+ */
+
+function profileNotFound(): AppError {
+  return new AppError(404, 'NOT_FOUND', 'No developer with this username.');
+}
+
+/** A valid token for an account that no longer exists (deleted within the last 15 minutes). */
+export function sessionEnded(): AppError {
+  return new AppError(401, 'UNAUTHENTICATED', 'Your session has ended. Please sign in again.');
+}
+
+function sendProfile(res: Response, profile: PublicProfile): void {
+  const body: ApiSuccess<PublicProfile> = { success: true, data: profile };
+  res.json(body);
+}
+
+/** GET /api/v1/users/:username (public) */
+export async function getPublicProfile(req: Request, res: Response): Promise<void> {
+  // Usernames are stored in lower case, so /users/Ada finds "ada". Anything that can't be a
+  // username gets the same 404 as an unknown one, without a database query.
+  const username = String(req.params.username).toLowerCase();
+  if (!isPossibleUsername(username)) throw profileNotFound();
+
+  const profile = await usersService.getPublicProfile(username);
+  if (!profile) throw profileNotFound();
+  sendProfile(res, profile);
+}
+
+/** GET /api/v1/users/me/profile (access token) */
+export async function getOwnProfile(req: Request, res: Response): Promise<void> {
+  const profile = await usersService.getOwnProfile(authOf(req).userId);
+  if (!profile) throw sessionEnded();
+  sendProfile(res, profile);
+}
