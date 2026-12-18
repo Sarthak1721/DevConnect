@@ -63,6 +63,19 @@ describe('parseEnv', () => {
     ).not.toThrow();
   });
 
+  it('does not require TLS outside production (local URLs have no sslmode and use redis://)', () => {
+    for (const NODE_ENV of ['development', 'test']) {
+      expect(() =>
+        parseEnv({
+          ...required,
+          NODE_ENV,
+          DATABASE_URL: 'postgresql://u:p@127.0.0.1:5432/app',
+          REDIS_URL: 'redis://127.0.0.1:6379',
+        }),
+      ).not.toThrow();
+    }
+  });
+
   it.each(['NODE_ENV', 'DATABASE_URL', 'REDIS_URL', 'JWT_ACCESS_SECRET'] as const)(
     'refuses to start without %s instead of guessing',
     (name) => {
@@ -95,6 +108,8 @@ describe('parseEnv with NODE_ENV=production', () => {
     NODE_ENV: 'production',
     WEB_ORIGIN: 'https://devconnect.example.com',
     TRUST_PROXY_HOPS: '2',
+    DATABASE_URL: 'postgresql://app:pw@db.example.com/app?sslmode=verify-full',
+    REDIS_URL: 'rediss://default:pw@cache.example.com:6379',
   };
 
   it('accepts a complete production configuration', () => {
@@ -122,6 +137,56 @@ describe('parseEnv with NODE_ENV=production', () => {
     expect(() => parseEnv({ ...production, WEB_ORIGIN: 'http://devconnect.example.com' })).toThrow(
       'must be an https:// origin',
     );
+  });
+
+  it.each([
+    ['no sslmode', 'postgresql://app:pw@db.example.com/app'],
+    ['sslmode=require', 'postgresql://app:pw@db.example.com/app?sslmode=require'],
+    // pg applies the last sslmode it reads, so a later one must not slip past the check.
+    [
+      'a second sslmode after verify-full',
+      'postgresql://app:pw@db.example.com/app?sslmode=verify-full&sslmode=disable',
+    ],
+  ])('refuses a DATABASE_URL with %s', (_, DATABASE_URL) => {
+    expect(() => parseEnv({ ...production, DATABASE_URL })).toThrow(
+      'DATABASE_URL must end in ?sslmode=verify-full',
+    );
+  });
+
+  it('accepts sslmode=verify-full next to other parameters', () => {
+    expect(() =>
+      parseEnv({
+        ...production,
+        DATABASE_URL:
+          'postgres://app:pw@db.example.com/app?application_name=api&sslmode=verify-full',
+      }),
+    ).not.toThrow();
+  });
+
+  it('refuses a REDIS_URL without TLS (redis://)', () => {
+    expect(() =>
+      parseEnv({ ...production, REDIS_URL: 'redis://default:pw@cache.example.com:6379' }),
+    ).toThrow('REDIS_URL must be a rediss:// (TLS) URL');
+  });
+
+  it('never puts a connection string or its password into the error message', () => {
+    const password = 'S3cretPassw0rd-xyz';
+    const DATABASE_URL = `postgresql://app:${password}@db.example.com/app`;
+    const REDIS_URL = `redis://default:${password}@cache.example.com:6379`;
+
+    let message = '';
+    try {
+      parseEnv({ ...production, DATABASE_URL, REDIS_URL });
+    } catch (error) {
+      if (error instanceof Error) message = error.message;
+    }
+
+    // Both problems are reported, in one error...
+    expect(message).toMatch(/DATABASE_URL[\s\S]*REDIS_URL/);
+    // ...without the values themselves.
+    expect(message).not.toContain(password);
+    expect(message).not.toContain('db.example.com');
+    expect(message).not.toContain('cache.example.com');
   });
 
   it('reports schema and production problems together, in one error', () => {
