@@ -1,6 +1,7 @@
 import { createClient } from '@redis/client';
 import { env } from '../config/env';
 import { logger } from './logger';
+import { redisUnreachableHint } from './startup-hints';
 
 /**
  * The API's shared Redis connection (node-redis). Phase 3 keeps rate-limit counters in it; later
@@ -36,10 +37,7 @@ redis.on('ready', () => {
 redis.on('error', (error) => {
   if (reachable === false) return;
   reachable = false;
-  logger.warn(
-    { err: error },
-    'Redis unreachable: rate limiting is off until it is back. Locally: `pnpm infra:up`.',
-  );
+  logger.warn({ err: error }, redisUnreachableHint(env.NODE_ENV));
 });
 
 /**
