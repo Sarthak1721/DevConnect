@@ -32,6 +32,12 @@ const nextConfig: NextConfig = {
 
   poweredByHeader: false,
 
+  logging: {
+    // `next dev` logs every Server Function call with its arguments by default. refreshPublicProfile
+    // takes the access token as its argument, so that log line would print a live token. Off.
+    serverFunctions: false,
+  },
+
   // Tailwind CSS v4 compiled natively by Turbopack.
   turbopack: {
     rules: {
