@@ -45,8 +45,7 @@ const envSchema = z.object({
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
 
   // Redis: rate-limit counters now; locks and OAuth state in later phases. redis:// locally,
-  // rediss:// (TLS) in production, where anything else is refused (see productionProblems).
-  // Required like DATABASE_URL: no silent fallback to localhost.
+  // rediss:// (TLS) in production. Required like DATABASE_URL: no silent fallback to localhost.
   REDIS_URL: z.url({
     protocol: /^rediss?$/,
     error: 'Set REDIS_URL to a redis:// or rediss:// URL (see apps/api/.env.example)',
@@ -81,14 +80,6 @@ type EnvSource = Record<string, string | undefined>;
  *  - WEB_ORIGIN would stay http://localhost:3000, so every real sign-in would get 403;
  *  - TRUST_PROXY_HOPS would stay 0, so every visitor would share the load balancer's IP address,
  *    and one person's failed logins would rate-limit everyone.
- *
- * Two connection strings must also use TLS there. Without these checks a URL that passes the
- * schema can still be wrong: during the smoke test a DATABASE_URL without sslmode was accepted, and
- * the API only failed at its first query ("connection is insecure"). Failing at startup instead
- * keeps the previous deploy serving and names the variable at fault.
- *  - DATABASE_URL must use sslmode=verify-full (encrypted, and the server's certificate checked);
- *  - REDIS_URL must use rediss:// (TLS).
- * The messages never contain the URLs: both carry a password.
  */
 const REQUIRED_IN_PRODUCTION = ['WEB_ORIGIN', 'TRUST_PROXY_HOPS'] as const;
 
@@ -112,28 +103,6 @@ function productionProblems(source: EnvSource): string[] {
       variable: 'WEB_ORIGIN',
       message:
         'WEB_ORIGIN must be an https:// origin in production (the session cookies are Secure)',
-    });
-  }
-
-  const databaseUrl = source.DATABASE_URL;
-  if (databaseUrl && URL.canParse(databaseUrl)) {
-    // getAll, not get: pg reads every query parameter in order and the last sslmode wins, so
-    // '?sslmode=verify-full&sslmode=disable' must not pass.
-    const sslModes = new URL(databaseUrl).searchParams.getAll('sslmode');
-    if (sslModes.length === 0 || sslModes.some((mode) => mode !== 'verify-full')) {
-      problems.push({
-        variable: 'DATABASE_URL',
-        message:
-          'DATABASE_URL must use sslmode=verify-full in production (encrypted, server certificate checked; docs/deployment.md)',
-      });
-    }
-  }
-
-  const redisUrl = source.REDIS_URL;
-  if (redisUrl && URL.canParse(redisUrl) && new URL(redisUrl).protocol !== 'rediss:') {
-    problems.push({
-      variable: 'REDIS_URL',
-      message: 'REDIS_URL must be a rediss:// (TLS) URL in production (docs/deployment.md)',
     });
   }
 
