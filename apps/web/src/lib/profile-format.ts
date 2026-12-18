@@ -34,6 +34,22 @@ export function formatJoined(date: string): string {
   return name ? `${name} ${match[1]}` : date;
 }
 
+/** "2026-12-01" (a UTC day from the API) → "Dec 1, 2026". String work only, so no time zone. */
+export function formatUtcDay(day: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  const month = match ? MONTHS[Number(match[2]) - 1] : undefined;
+  return match && month ? `${month} ${Number(match[3])}, ${match[1]}` : day;
+}
+
+/**
+ * "2026-12-18T09:30:00.000Z" → "Dec 18, 2026, 09:30 UTC". Said in UTC on purpose: the same text on
+ * the server and in every browser, and no hydration mismatch.
+ */
+export function formatUtcDateTime(iso: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
+  return match?.[1] && match[2] ? `${formatUtcDay(match[1])}, ${match[2]} UTC` : iso;
+}
+
 /**
  * The link to put in href, or null. The API already refuses anything but http(s), and the
  * database refuses it for social links; this is the last check before a link reaches a page, so a

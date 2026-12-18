@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { nameSchema } from './auth';
+import { publicGithubSchema } from './github';
 import { EARLIEST_YEAR, latestMonth, latestYear, YEAR_MONTH_PATTERN, yearOf } from './dates';
 import { nullableText, requiredText } from './text';
 import { isDomainOrSubdomain, normalizeUrl, type UrlRules } from './urls';
@@ -292,6 +293,12 @@ export const publicProfileSchema = z.object({
   ),
   /** In the order the owner chose. */
   skills: z.array(skillSchema),
+  /**
+   * The linked GitHub account ("Verified via GitHub"), or null. The API always sends this key; the
+   * default only matters while a release rolls out, when the new web app can briefly meet the
+   * previous API, which doesn't send it yet (docs/deployment.md, Phase 5 release).
+   */
+  github: publicGithubSchema.nullable().default(null),
 });
 
 export type PublicProfile = z.infer<typeof publicProfileSchema>;

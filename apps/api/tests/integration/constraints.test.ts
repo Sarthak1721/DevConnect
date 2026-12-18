@@ -299,6 +299,60 @@ describe('refresh_tokens', () => {
   });
 });
 
+describe('github snapshot texts (migration 0005)', () => {
+  async function linkedUser() {
+    const user = await createUser();
+    await db.insert(githubAccounts).values({ userId: user.id, githubUserId: 7, login: 'ada' });
+    return user;
+  }
+
+  function repo(userId: string, overrides: Partial<typeof githubRepositories.$inferInsert> = {}) {
+    return db.insert(githubRepositories).values({
+      userId,
+      githubRepoId: 1,
+      name: 'engine',
+      htmlUrl: 'https://github.com/ada/engine',
+      ...overrides,
+    });
+  }
+
+  it('accepts texts at their caps, counted in code points', async () => {
+    const user = await linkedUser();
+    // 300 emoji are 600 UTF-16 units but 300 characters for char_length.
+    await repo(user.id, {
+      name: 'n'.repeat(100),
+      description: '😀'.repeat(300),
+      language: 'l'.repeat(50),
+    });
+    expect(await countRows(githubRepositories)).toBe(1);
+  });
+
+  it.each([
+    ['an empty name', { name: '' }, 'github_repositories_name_length'],
+    ['a name over 100', { name: 'n'.repeat(101) }, 'github_repositories_name_length'],
+    [
+      'a description over 300',
+      { description: 'd'.repeat(301) },
+      'github_repositories_description_length',
+    ],
+    ['a language over 50', { language: 'l'.repeat(51) }, 'github_repositories_language_length'],
+  ])('rejects %s', async (_label, overrides, constraint) => {
+    const user = await linkedUser();
+    await expectDbError(repo(user.id, overrides), { code: CHECK_VIOLATION, constraint });
+  });
+
+  it('rejects an ETag over 200 characters', async () => {
+    const user = await linkedUser();
+    await expectDbError(
+      db
+        .update(githubAccounts)
+        .set({ reposEtag: 'e'.repeat(201) })
+        .where(eq(githubAccounts.userId, user.id)),
+      { code: CHECK_VIOLATION, constraint: 'github_accounts_repos_etag_length' },
+    );
+  });
+});
+
 describe('cascading deletes', () => {
   it('deleting a user deletes everything that belongs to them', async () => {
     const ada = await createUser();

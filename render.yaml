@@ -59,3 +59,14 @@ services:
       # (https://, no trailing slash), or every sign-in gets 403.
       - key: WEB_ORIGIN
         value: https://dev-connect.vercel.app
+      # GitHub linking (Phase 5, ADR 0017). The production OAuth App's client ID: public, it appears
+      # in every authorize URL. Its one Redirect URI (wildcard matching off) is
+      # https://dev-connect.vercel.app/api/v1/github/callback, so it belongs to WEB_ORIGIN above.
+      - key: GITHUB_CLIENT_ID
+        value: Ov23linTJ6wFngKQ2rrn
+      # The OAuth App's client secret. sync: false values are only prompted for when a Blueprint
+      # first creates a service, so on this existing service it is added by hand in the Dashboard
+      # (Environment → Save only) before the merge that deploys this file (docs/deployment.md,
+      # Phase 5 release). Without it, production startup fails and the previous deploy keeps serving.
+      - key: GITHUB_CLIENT_SECRET
+        sync: false

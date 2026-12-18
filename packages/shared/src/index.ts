@@ -3,6 +3,7 @@ export * from './api';
 export * from './auth';
 export * from './dates';
 export * from './errors';
+export * from './github';
 export * from './health';
 export * from './password-policy';
 export * from './profile';

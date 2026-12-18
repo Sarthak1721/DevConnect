@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { apiErrorSchema, apiSuccessSchema, healthStatusSchema } from '@devconnect/shared';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from './app';
+import { signAccessToken } from './modules/auth/tokens';
 
 // Supertest sends real HTTP requests to the app in memory: no port, no running server.
 const app = createApp();
@@ -97,5 +99,28 @@ describe('CORS', () => {
 
     expect(response.status).toBe(204);
     expect(response.headers['access-control-allow-methods']).toContain('POST');
+  });
+});
+
+describe('GitHub linking without an OAuth App', () => {
+  // The unit-test environment sets no GITHUB_CLIENT_ID/SECRET, like a fresh local setup.
+  it('answers 503 SERVICE_UNAVAILABLE to a link attempt', async () => {
+    const token = await signAccessToken({ userId: randomUUID(), sessionId: randomUUID() });
+    const response = await request(app)
+      .post('/api/v1/github/link')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Origin', 'http://localhost:3000');
+
+    expect(response.status).toBe(503);
+    const body = apiErrorSchema.parse(response.body);
+    expect(body.error.code).toBe('SERVICE_UNAVAILABLE');
+    expect(body.message).toBe("GitHub linking isn't configured.");
+  });
+
+  it('sends a browser arriving at the callback back to the editor with "error"', async () => {
+    const response = await request(app).get('/api/v1/github/callback?code=x&state=y');
+
+    expect(response.status).toBe(303);
+    expect(response.headers.location).toBe('http://localhost:3000/settings/profile?github=error');
   });
 });

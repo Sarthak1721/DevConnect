@@ -103,6 +103,104 @@ Next.js also rejects a Server Action call whose `Origin` names another host; a c
 `Origin` at all (curl, a script) is let through. Either way the action needs a valid access token
 and can only flush its owner's own cache entry, so a forged call gains nothing.
 
+## GitHub account linking
+
+Phase 5 lets a developer prove a GitHub account is theirs: GitHub itself tells DevConnect which
+account approved it. This isn't a way to sign in, and DevConnect keeps no GitHub credential of the
+user's. Decisions: [ADR 0017](adr/0017-github-account-linking.md) (linking) and
+[ADR 0018](adr/0018-github-repo-snapshot-refresh.md) (the repository snapshot). Endpoints:
+[api.md](api.md#github).
+
+### The OAuth App
+
+One GitHub OAuth App per environment, created by Sarthak at github.com/settings/developers. GitHub's
+form lists **Redirect URIs** (up to 10, each with its own wildcard-matching option). Each of our
+apps has exactly **one** Redirect URI, with **wildcard matching off**, so GitHub accepts only our
+callback, character for character:
+
+| App         | Redirect URI                                            |
+| ----------- | ------------------------------------------------------- |
+| Development | `http://localhost:3000/api/v1/github/callback`          |
+| Production  | `https://dev-connect.vercel.app/api/v1/github/callback` |
+
+The callback goes through the web app's `/api` rewrite, like every API call, so the binding cookie
+stays first-party. Device flow is off. The app asks for **no scope**: GitHub then grants read-only
+access to public information only.
+
+`GITHUB_CLIENT_ID` (public) and `GITHUB_CLIENT_SECRET` configure the API
+(`apps/api/src/config/env.ts`): both or neither; required in production. Without them, the
+endpoints that call GitHub answer `503` and the rest still work.
+
+### The flow
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant N as Next.js (same origin)
+  participant A as Express API
+  participant R as Redis
+  participant G as GitHub
+  participant P as PostgreSQL
+  B->>N: POST /api/v1/github/link (Bearer, Origin)
+  N->>A: forwards the request (rewrite)
+  A->>A: state, PKCE verifier, binding-cookie value: random
+  A->>R: SET gh:link:SHA-256(state) {userId, verifier, SHA-256(cookie)} EX 600
+  A-->>B: {authorizeUrl}; Set-Cookie dc_gh_link (Path=/api/v1/github/callback)
+  B->>G: authorize page (client_id, redirect_uri, state, code_challenge S256, no scope)
+  G-->>B: 302 to the Redirect URI ?code&state
+  B->>N: GET /api/v1/github/callback?code&state + dc_gh_link cookie
+  N->>A: forwards the request (rewrite)
+  A->>R: GETDEL gh:link:SHA-256(state) (one use)
+  A->>A: SHA-256(cookie) = stored hash? (timingSafeEqual)
+  A->>G: POST /login/oauth/access_token (code, code_verifier, client secret)
+  A->>G: GET /user (Bearer user token): id, login
+  A->>G: DELETE /applications/{client_id}/grant (best effort)
+  A->>P: lock the user; replace any other linked account; upsert github_accounts
+  A->>G: first snapshot sync (app credentials)
+  A-->>B: 303 /settings/profile?github=linked; clear dc_gh_link
+```
+
+Every GitHub call is serial, with its own 5-second timeout. The callback always ends in a `303` to
+the editor with one of five outcomes (`linked`, `cancelled`, `expired`, `taken`, `error`), whatever
+went wrong; the editor shows our sentence for it and removes the parameter from the address.
+
+### Why the browser-binding cookie
+
+`state` stops a forged callback, but not this attack (account-linking CSRF; RFC 6749 §10.12,
+RFC 9700 §4.7): the attacker starts a link for **their own** DevConnect account and sends the
+resulting GitHub authorize address to a victim. The victim, signed in to GitHub, approves; GitHub
+sends the **victim's** browser to our callback, and the state there is valid and points at the
+attacker's user. With `state` alone, the victim's GitHub account would be linked to the attacker's
+profile, and the attacker's profile would show it as verified. The `dc_gh_link` cookie exists only
+in the browser that started the attempt, and Redis keeps its hash next to the state: the victim's
+browser has no matching cookie, so the callback ends as `expired` before the code is even
+exchanged.
+
+The cookie is HttpOnly, Secure, SameSite=**Lax** (Strict would not be sent on GitHub's cross-site
+redirect back to us), scoped to the callback path, and lives 10 minutes, as long as GitHub's code.
+It is cleared on every callback.
+
+### What is stored, and what isn't
+
+- **No token.** The user's access token is used for exactly one call (`GET /user`), then the grant
+  is deleted at GitHub (`DELETE /applications/{client_id}/grant`), which also ends the token. It is
+  never written to the database, Redis or a log. A database leak exposes no GitHub access.
+- After linking, DevConnect no longer appears under the user's **Authorized OAuth Apps**
+  (github.com/settings/applications); checked during the Phase 5 live check. If the deletion fails,
+  the link still succeeds and `github.grant_revoke_failed` is logged; the user can revoke it there.
+- Stored: GitHub's numeric user id (stable across renames), the login, and the public repository
+  snapshot. The snapshot is refreshed with the **app's** credentials (client ID and secret), which
+  read public data only.
+- Redis keeps the attempt for 10 minutes under the SHA-256 of `state`, so the raw state never sits
+  in Redis.
+- The callback's query string (code and state) is never logged: the request logger writes the path
+  only.
+
+### Unlinking
+
+`DELETE /users/me/github` deletes the account row; the foreign key cascades to the snapshot, and the
+public section disappears. There is nothing to revoke at GitHub: the grant is already gone.
+
 ## Passwords
 
 - **Rules** (`packages/shared/src/password-policy.ts`, NIST SP 800-63B-4): 15 to 128 characters,
@@ -139,33 +237,51 @@ useless to an attacker. That's why the strength rules and Argon2id work together
 
 ## Threats and defences
 
-| Threat                                                 | Defence                                                                         | Where                                           | Tested in                                                |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------- |
-| Stolen database backup used to sign in                 | passwords: Argon2id; refresh tokens: only SHA-256 stored                        | `password.ts`, `tokens.ts`                      | `password.test.ts`, `auth.test.ts`                       |
-| XSS script steals the session                          | refresh token in an HttpOnly cookie; access token in memory, 15 min             | `refresh-cookie.ts`, `web/src/lib/session.ts`   | browser walkthrough (`document.cookie` shows no `dc_rt`) |
-| CSRF: another site triggers a request with your cookie | SameSite=Strict + `Origin` check on the cookie endpoints; JSON-only bodies      | `require-trusted-origin.ts`                     | `auth.test.ts` (403 cases)                               |
-| Forged or tampered JWT, `alg: none`, wrong algorithm   | `algorithms: ['HS256']`, issuer, audience and `typ` checked                     | `tokens.ts`                                     | `tokens.test.ts`                                         |
-| Replayed (stolen) refresh token                        | rotation + reuse detection revokes the family                                   | `auth.service.ts`, `auth.repository.ts`         | `auth.test.ts` (reuse)                                   |
-| Logout racing a refresh                                | revocation checked per family, at use time                                      | `auth.repository.ts`                            | `auth.test.ts` (straggler token)                         |
-| Password guessing, credential stuffing                 | 10 attempts / 15 min per account, 50 per IP                                     | `lib/rate-limit.ts`                             | `auth.test.ts`, `rate-limit.test.ts`                     |
-| Account enumeration through login                      | same message, same status, same Argon2 work                                     | `auth.service.ts`                               | `auth.service.test.ts`, `auth.test.ts`                   |
-| Open redirect via `/login?next=`                       | URL resolved, then its origin compared                                          | `web/src/lib/auth.ts`                           | `web/src/lib/auth.test.ts`                               |
-| Secrets in logs                                        | events carry ids only; pino redacts auth headers and cookies                    | `auth.controller.ts`, `lib/logger.ts`           | review                                                   |
-| Flushing someone else's cached profile                 | the Server Action asks `GET /auth/me` whose token it is and tags only that user | `web/src/lib/actions/refresh-public-profile.ts` | read-your-own-writes check (Phase 4 report)              |
-| User data in error logs (a failed query's parameters)  | the error serializer keeps the SQL, drops parameters and Postgres `detail`      | `lib/logger.ts`                                 | `logger.test.ts`                                         |
+| Threat                                                        | Defence                                                                         | Where                                            | Tested in                                                |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------- |
+| Stolen database backup used to sign in                        | passwords: Argon2id; refresh tokens: only SHA-256 stored                        | `password.ts`, `tokens.ts`                       | `password.test.ts`, `auth.test.ts`                       |
+| XSS script steals the session                                 | refresh token in an HttpOnly cookie; access token in memory, 15 min             | `refresh-cookie.ts`, `web/src/lib/session.ts`    | browser walkthrough (`document.cookie` shows no `dc_rt`) |
+| CSRF: another site triggers a request with your cookie        | SameSite=Strict + `Origin` check on the cookie endpoints; JSON-only bodies      | `require-trusted-origin.ts`                      | `auth.test.ts` (403 cases)                               |
+| Forged or tampered JWT, `alg: none`, wrong algorithm          | `algorithms: ['HS256']`, issuer, audience and `typ` checked                     | `tokens.ts`                                      | `tokens.test.ts`                                         |
+| Replayed (stolen) refresh token                               | rotation + reuse detection revokes the family                                   | `auth.service.ts`, `auth.repository.ts`          | `auth.test.ts` (reuse)                                   |
+| Logout racing a refresh                                       | revocation checked per family, at use time                                      | `auth.repository.ts`                             | `auth.test.ts` (straggler token)                         |
+| Password guessing, credential stuffing                        | 10 attempts / 15 min per account, 50 per IP                                     | `lib/rate-limit.ts`                              | `auth.test.ts`, `rate-limit.test.ts`                     |
+| Account enumeration through login                             | same message, same status, same Argon2 work                                     | `auth.service.ts`                                | `auth.service.test.ts`, `auth.test.ts`                   |
+| Open redirect via `/login?next=`                              | URL resolved, then its origin compared                                          | `web/src/lib/auth.ts`                            | `web/src/lib/auth.test.ts`                               |
+| Secrets in logs                                               | events carry ids only; pino redacts auth headers and cookies                    | `auth.controller.ts`, `lib/logger.ts`            | review                                                   |
+| Flushing someone else's cached profile                        | the Server Action asks `GET /auth/me` whose token it is and tags only that user | `web/src/lib/actions/refresh-public-profile.ts`  | read-your-own-writes check (Phase 4 report)              |
+| User data in error logs (a failed query's parameters)         | the error serializer keeps the SQL, drops parameters and Postgres `detail`      | `lib/logger.ts`                                  | `logger.test.ts`                                         |
+| GitHub account-linking CSRF (a callback from another browser) | `state` (one use, 10 min) + the `dc_gh_link` binding cookie, hash compared      | `modules/github/link-state.ts`, `link-cookie.ts` | `github-link.test.ts` (CSRF scenario)                    |
+| Stolen OAuth code used elsewhere                              | PKCE S256: the code is useless without our verifier                             | `modules/github/pkce.ts`                         | `pkce.test.ts`, fake GitHub checks the verifier          |
+| GitHub token leaked from our storage                          | none stored: used once, then the grant is deleted                               | `modules/github/github.service.ts`               | `github-link.test.ts` (grant deleted)                    |
+| OAuth code or state in logs                                   | the request logger writes paths without query strings; redaction as backstop    | `middleware/http-logger.ts`, `lib/logger.ts`     | `http-logger.test.ts`, `github-logs.test.ts`             |
+| A GitHub redirect carrying our credentials elsewhere          | a response whose final URL isn't on the called origin is refused                | `modules/github/github.client.ts`                | `github-client.test.ts`                                  |
+| Someone else's repos under "Verified" (reclaimed login)       | repos whose `owner.id` isn't the linked id trigger a lookup by numeric id       | `modules/github/github.service.ts`               | `github-sync.test.ts`                                    |
+| A live access token in development logs                       | `next dev` doesn't log Server Function arguments (`logging.serverFunctions`)    | `apps/web/next.config.ts`                        | Phase 5 live check (log read)                            |
 
 ## Security events in the logs
 
-| Event                        | Level | Fields                                                             |
-| ---------------------------- | ----- | ------------------------------------------------------------------ |
-| `auth.registered`            | info  | `userId`                                                           |
-| `auth.logged_in`             | info  | `userId`                                                           |
-| `auth.login_failed`          | warn  | `reason` (`unknown_email` / `wrong_password`), `userId` when known |
-| `auth.refresh_grace`         | info  | `userId` (a token refreshed twice within 10 s)                     |
-| `auth.refresh_token_reused`  | warn  | `userId`, `sessionId`: possible theft, the session was revoked     |
-| `auth.logged_out_everywhere` | info  | `userId`, number of tokens revoked                                 |
+| Event                        | Level               | Fields                                                                                                                                                                   |
+| ---------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `auth.registered`            | info                | `userId`                                                                                                                                                                 |
+| `auth.logged_in`             | info                | `userId`                                                                                                                                                                 |
+| `auth.login_failed`          | warn                | `reason` (`unknown_email` / `wrong_password`), `userId` when known                                                                                                       |
+| `auth.refresh_grace`         | info                | `userId` (a token refreshed twice within 10 s)                                                                                                                           |
+| `auth.refresh_token_reused`  | warn                | `userId`, `sessionId`: possible theft, the session was revoked                                                                                                           |
+| `auth.logged_out_everywhere` | info                | `userId`, number of tokens revoked                                                                                                                                       |
+| `github.link_started`        | info                | `userId`                                                                                                                                                                 |
+| `github.linked`              | info                | `userId`, `githubUserId`, `replaced`, `durationMs`                                                                                                                       |
+| `github.link_rejected`       | warn                | `reason` (`denied`, `unknown_state`, `cookie_mismatch`, `token_exchange_failed`, `user_fetch_failed`, `already_linked`, `user_gone`, `unavailable`), `userId` when known |
+| `github.link_failed`         | error               | the error (an unexpected failure; the browser still gets `?github=error`)                                                                                                |
+| `github.grant_revoke_failed` | warn                | `userId`                                                                                                                                                                 |
+| `github.sync`                | info / warn / error | `userId`, `trigger` (`link`, `manual`), `result`, `durationMs`, `reason`, `repos`, `deleted`, `rateLimitRemaining`                                                       |
+| `github.featured_updated`    | info                | `userId`, `count`                                                                                                                                                        |
+| `github.unlinked`            | info                | `userId`                                                                                                                                                                 |
 
-Never logged: emails, passwords, tokens, cookies, IP addresses. That includes the errors behind a 500:
+Never logged: emails, passwords, tokens, cookies, IP addresses, and for GitHub the authorization
+code, `state`, PKCE verifier, binding cookie, user token and client secret
+(`tests/integration/github-logs.test.ts` runs whole link flows at `trace` level and searches every
+line for each of them). That includes the errors behind a 500:
 Drizzle writes a failed query's parameters (an email, a password hash) into its error message, so
 `lib/logger.ts` cuts them out before the error is written (found during the deployment smoke test,
 see [docs/deployment.md](deployment.md)).
@@ -178,6 +294,8 @@ see [docs/deployment.md](deployment.md)).
 - Leaked-password checking (Pwned Passwords range API) and IPv6 /64 grouping for the per-IP limit
   come in Phase 12.
 - No email verification or password reset yet (both need an email service).
+- GitHub's callback has no per-IP rate limit. Attempts are bounded by the per-user limit on starting
+  a link (10 per 15 minutes); Phase 12 adds per-IP limits.
 
 ## Measurements
 
@@ -195,6 +313,11 @@ watch: Node runs Argon2 on a pool of 4 threads, so the ideal would be 4 / 0.0487
 verifications per second. 52 is 63% of that, because four hashes running at once each need their own
 19 MiB and compete for memory bandwidth. Login is by far the API's most expensive request, so this
 caps the logins one instance can handle per second: one more reason for the login rate limits.
+
+GitHub linking, measured once in the Phase 5 live check (2026-12-18, development OAuth App, local API,
+real GitHub), from the `github.linked` log line: the whole callback took **4,189 ms** (token
+exchange, `GET /user`, grant deletion, the database transaction, and the first sync's 668 ms). One
+run, not a median: it depends mostly on round trips to GitHub.
 
 In the dev server's log, `POST /auth/refresh` took 25–48 ms when the API had just been used and
 267–507 ms after more than 30 seconds without requests. The likely cause: the connection pool closes

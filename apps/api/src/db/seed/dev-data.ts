@@ -278,3 +278,65 @@ export const CONVERSATIONS: {
     ],
   },
 ];
+
+/**
+ * A linked GitHub account (Phase 5) for one seeded developer, so the GitHub parts of the editor
+ * and the public profile work locally without an OAuth App.
+ *
+ * Clearly fake: GitHub doesn't allow two hyphens in a row in a login, so `devconnect--seed-…` can
+ * never be a real account, and its links (which must point at https://github.com/, as the
+ * database checks) lead to a 404 instead of a real person. The numeric id is made up too.
+ */
+export const SEED_GITHUB = {
+  username: 'aarav-mehta',
+  githubUserId: 900_000_001,
+  login: 'devconnect--seed-aarav',
+  repositories: [
+    // [name, description, language, stars, forks, flags, days since last push]
+    [
+      'ledger-sql',
+      'Double-entry ledger schema with PostgreSQL constraints.',
+      'PLpgSQL',
+      41,
+      6,
+      'featured',
+      3,
+    ],
+    ['slow-query-notes', 'Write-ups of slow queries and how they got fast.', null, 28, 2, '', 12],
+    [
+      'node-rate-limiter',
+      'Fixed-window and token-bucket limiters on Redis.',
+      'TypeScript',
+      19,
+      4,
+      'featured',
+      30,
+    ],
+    [
+      'pg-explain-viewer',
+      'Renders EXPLAIN (ANALYZE, BUFFERS) output as a tree.',
+      'TypeScript',
+      12,
+      1,
+      '',
+      45,
+    ],
+    ['dotfiles', 'Terminal and editor settings.', 'Shell', 3, 0, '', 2],
+    ['express', 'Fork of the web framework, for a bug report.', 'JavaScript', 0, 0, 'fork', 200],
+    ['old-blog', 'The previous version of my blog.', 'HTML', 7, 0, 'archived', 800],
+    ['advent-of-code', null, 'Go', 1, 0, '', 20],
+  ],
+} as const satisfies {
+  username: string;
+  githubUserId: number;
+  login: string;
+  repositories: readonly (readonly [
+    string,
+    string | null,
+    string | null,
+    number,
+    number,
+    '' | 'featured' | 'fork' | 'archived',
+    number,
+  ])[];
+};

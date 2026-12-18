@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { parseEnv } from './env';
+import { githubOAuthConfig, parseEnv } from './env';
+
+// A made-up value in GitHub's format (40 hex characters): not a real secret.
+const GITHUB_SECRET = '0123456789abcdef0123456789abcdef01234567';
 
 // The variables without a default. Every test starts from them.
 const required = {
@@ -23,6 +26,10 @@ describe('parseEnv', () => {
       JWT_ACCESS_SECRET: required.JWT_ACCESS_SECRET,
       JWT_ACCESS_TTL_SECONDS: 900,
       REFRESH_TOKEN_TTL_DAYS: 7,
+      GITHUB_CLIENT_ID: undefined,
+      GITHUB_CLIENT_SECRET: undefined,
+      GITHUB_OAUTH_URL: 'https://github.com',
+      GITHUB_API_URL: 'https://api.github.com',
     });
   });
 
@@ -110,6 +117,8 @@ describe('parseEnv with NODE_ENV=production', () => {
     TRUST_PROXY_HOPS: '2',
     DATABASE_URL: 'postgresql://app:pw@db.example.com/app?sslmode=verify-full',
     REDIS_URL: 'rediss://default:pw@cache.example.com:6379',
+    GITHUB_CLIENT_ID: 'Ov23liExampleClientId',
+    GITHUB_CLIENT_SECRET: GITHUB_SECRET,
   };
 
   it('accepts a complete production configuration', () => {
@@ -195,5 +204,97 @@ describe('parseEnv with NODE_ENV=production', () => {
     delete source.WEB_ORIGIN;
 
     expect(() => parseEnv(source)).toThrow(/JWT_ACCESS_SECRET[\s\S]*WEB_ORIGIN/);
+  });
+});
+
+describe('GitHub OAuth settings', () => {
+  const production = {
+    ...required,
+    NODE_ENV: 'production',
+    WEB_ORIGIN: 'https://devconnect.example.com',
+    TRUST_PROXY_HOPS: '2',
+    DATABASE_URL: 'postgresql://app:pw@db.example.com/app?sslmode=verify-full',
+    REDIS_URL: 'rediss://default:pw@cache.example.com:6379',
+    GITHUB_CLIENT_ID: 'Ov23liExampleClientId',
+    GITHUB_CLIENT_SECRET: GITHUB_SECRET,
+  };
+
+  it('is optional outside production: linking is then unavailable', () => {
+    expect(githubOAuthConfig(parseEnv(required))).toBeNull();
+    // An empty line copied from .env.example counts as unset.
+    expect(
+      githubOAuthConfig(parseEnv({ ...required, GITHUB_CLIENT_ID: '', GITHUB_CLIENT_SECRET: '' })),
+    ).toBeNull();
+  });
+
+  it('returns both credentials when both are set', () => {
+    const env = parseEnv({
+      ...required,
+      GITHUB_CLIENT_ID: 'Ov23liExampleClientId',
+      GITHUB_CLIENT_SECRET: GITHUB_SECRET,
+    });
+    expect(githubOAuthConfig(env)).toEqual({
+      clientId: 'Ov23liExampleClientId',
+      clientSecret: GITHUB_SECRET,
+    });
+  });
+
+  it('refuses one credential without the other, naming the missing one', () => {
+    expect(() => parseEnv({ ...required, GITHUB_CLIENT_ID: 'Ov23liExampleClientId' })).toThrow(
+      'Set GITHUB_CLIENT_SECRET too',
+    );
+    expect(() => parseEnv({ ...required, GITHUB_CLIENT_SECRET: GITHUB_SECRET })).toThrow(
+      'Set GITHUB_CLIENT_ID too',
+    );
+  });
+
+  it('never puts the client secret into an error message', () => {
+    const malformed = `${GITHUB_SECRET}!`;
+    let message = '';
+    try {
+      parseEnv({
+        ...required,
+        GITHUB_CLIENT_ID: 'bad id with spaces',
+        GITHUB_CLIENT_SECRET: malformed,
+      });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain('GITHUB_CLIENT_SECRET');
+    expect(message).not.toContain(GITHUB_SECRET);
+  });
+
+  it('lets tests point GitHub at another server, outside production', () => {
+    const env = parseEnv({
+      ...required,
+      GITHUB_OAUTH_URL: 'http://127.0.0.1:4011/',
+      GITHUB_API_URL: 'http://127.0.0.1:4011',
+    });
+    expect(env.GITHUB_OAUTH_URL).toBe('http://127.0.0.1:4011');
+    expect(env.GITHUB_API_URL).toBe('http://127.0.0.1:4011');
+  });
+
+  it('requires both credentials in production', () => {
+    for (const name of ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET']) {
+      const source: Record<string, string | undefined> = { ...production };
+      delete source[name];
+      expect(() => parseEnv(source)).toThrow(`Set ${name} in production`);
+    }
+  });
+
+  it('refuses other GitHub addresses in production, but accepts the real ones written out', () => {
+    expect(() => parseEnv({ ...production, GITHUB_API_URL: 'http://127.0.0.1:4011' })).toThrow(
+      "GITHUB_API_URL can't be overridden in production",
+    );
+    expect(() =>
+      parseEnv({ ...production, GITHUB_OAUTH_URL: 'https://github.example.com' }),
+    ).toThrow("GITHUB_OAUTH_URL can't be overridden in production");
+    expect(() =>
+      parseEnv({
+        ...production,
+        GITHUB_OAUTH_URL: 'https://github.com',
+        GITHUB_API_URL: 'https://api.github.com/',
+      }),
+    ).not.toThrow();
   });
 });

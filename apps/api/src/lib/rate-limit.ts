@@ -32,6 +32,10 @@ export const RATE_LIMITS = {
   loginPerIp: { name: 'login-ip', limit: 50, windowSeconds: 15 * 60 },
   /** Mass sign-ups; each registration also costs an Argon2 hash. */
   registerPerIp: { name: 'register-ip', limit: 10, windowSeconds: 60 * 60 },
+  /** GitHub link attempts per user: each stores a state in Redis for 10 minutes. */
+  githubLinkPerUser: { name: 'github-link', limit: 10, windowSeconds: 15 * 60 },
+  /** GitHub refreshes per user: each costs up to three calls from the app's 5,000 an hour. */
+  githubSyncPerUser: { name: 'github-sync', limit: 10, windowSeconds: 60 * 60 },
 } satisfies Record<string, RateLimitRule>;
 
 export type RateLimitCheck = { rule: RateLimitRule; key: string };

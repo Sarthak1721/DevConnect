@@ -51,45 +51,69 @@ export function serializeError(value: unknown): unknown {
   return safe;
 }
 
+export type LoggerOptions = {
+  /** Defaults to LOG_LEVEL. */
+  level?: string;
+  /** Where lines go. Defaults to standard output; tests pass a stream to capture real lines. */
+  destination?: pino.DestinationStream;
+};
+
 /**
  * Structured logger. Every log line is one JSON object, e.g.
  *   {"level":30,"time":"2026-10-10T10:00:00.000Z","req":{"id":"…","method":"GET"},"msg":"…"}
  * so a log platform can filter by field (requestId, statusCode, …) instead of grepping text.
+ *
+ * A factory, so a test can build a logger with exactly the production options (serializers,
+ * redaction) but its own destination, and check what really gets written.
  */
-export const logger = pino({
-  level: env.LOG_LEVEL,
-  base: { service: 'devconnect-api', env: env.NODE_ENV },
-  timestamp: pino.stdTimeFunctions.isoTime,
+export function createLogger(options: LoggerOptions = {}) {
+  const pinoOptions: pino.LoggerOptions = {
+    level: options.level ?? env.LOG_LEVEL,
+    base: { service: 'devconnect-api', env: env.NODE_ENV },
+    timestamp: pino.stdTimeFunctions.isoTime,
 
-  // `logger.error({ err }, '…')` writes the error through serializeError (above).
-  serializers: { err: serializeError },
+    // `logger.error({ err }, '…')` writes the error through serializeError (above).
+    serializers: { err: serializeError },
 
-  // Defence in depth: even if a header or object containing secrets reaches the logger,
-  // these fields are replaced before anything is written.
-  redact: {
-    paths: [
-      'req.headers.authorization',
-      'req.headers.cookie',
-      'res.headers["set-cookie"]',
-      '*.password',
-      '*.passwordHash',
-      '*.token',
-      '*.accessToken',
-      '*.refreshToken',
-    ],
-    censor: '[REDACTED]',
-  },
-
-  // Readable, coloured one-liners while developing; full JSON everywhere else (tests, production).
-  ...(env.NODE_ENV === 'development' && {
-    transport: {
-      target: 'pino-pretty',
-      options: {
-        colorize: true,
-        translateTime: 'SYS:HH:MM:ss',
-        // The message already says "GET /path → 200 (3 ms)"; hide the repeated fields.
-        ignore: 'pid,hostname,service,env,req,res,responseTime',
-      },
+    // Defence in depth: even if a header or object containing secrets reaches the logger,
+    // these fields are replaced before anything is written. The snake_case names are the ones
+    // GitHub's OAuth requests and responses use (Phase 5).
+    redact: {
+      paths: [
+        'req.headers.authorization',
+        'req.headers.cookie',
+        'res.headers["set-cookie"]',
+        '*.password',
+        '*.passwordHash',
+        '*.token',
+        '*.accessToken',
+        '*.refreshToken',
+        '*.access_token',
+        '*.client_secret',
+        '*.code_verifier',
+      ],
+      censor: '[REDACTED]',
     },
-  }),
-});
+
+    // Readable, coloured one-liners while developing; full JSON everywhere else (tests,
+    // production). A custom destination always gets JSON.
+    ...(env.NODE_ENV === 'development' &&
+      options.destination === undefined && {
+        transport: {
+          target: 'pino-pretty',
+          options: {
+            colorize: true,
+            translateTime: 'SYS:HH:MM:ss',
+            // The message already says "GET /path → 200 (3 ms)"; hide the repeated fields.
+            ignore: 'pid,hostname,service,env,req,res,responseTime',
+          },
+        },
+      }),
+  };
+  return options.destination === undefined
+    ? pino(pinoOptions)
+    : pino(pinoOptions, options.destination);
+}
+
+/** The API's logger. */
+export const logger = createLogger();

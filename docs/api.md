@@ -33,10 +33,12 @@ Base URL: `/api/v1`. Locally the API listens on <http://localhost:4000>; the web
 | `FORBIDDEN`                     | 403    | Not allowed, e.g. a cookie request from another origin                   |
 | `NOT_FOUND`                     | 404    | No such route or resource                                                |
 | `EMAIL_TAKEN`, `USERNAME_TAKEN` | 409    | Already registered; `details` names the field                            |
+| `SYNC_IN_PROGRESS`              | 409    | A GitHub refresh for this user is already running                        |
 | `PAYLOAD_TOO_LARGE`             | 413    | Body over 100 kB                                                         |
 | `RATE_LIMITED`                  | 429    | Too many attempts; see the `Retry-After` header (seconds)                |
 | `INTERNAL_ERROR`                | 500    | A bug; the response never includes internals                             |
-| `SERVICE_UNAVAILABLE`           | 503    | The database is unreachable                                              |
+| `UPSTREAM_ERROR`                | 502    | GitHub failed or couldn't be reached (never GitHub's own error text)     |
+| `SERVICE_UNAVAILABLE`           | 503    | The database or Redis is unreachable, or GitHub is unavailable to us     |
 
 **Authentication.** Protected endpoints need `Authorization: Bearer <accessToken>`. A 401 carries a
 `WWW-Authenticate: Bearer …` header (RFC 6750). The refresh token travels only in the `dc_rt`
@@ -188,7 +190,23 @@ all three endpoints:
       "endYear": 2022
     }
   ],
-  "skills": [{ "name": "PostgreSQL", "slug": "postgresql" }]
+  "skills": [{ "name": "PostgreSQL", "slug": "postgresql" }],
+  "github": {
+    "login": "ada-gh",
+    "profileUrl": "https://github.com/ada-gh",
+    "lastSyncedAt": "2026-12-18T09:30:00.123Z",
+    "repositories": [
+      {
+        "name": "engine",
+        "description": "An analytical engine in Rust.",
+        "htmlUrl": "https://github.com/ada-gh/engine",
+        "language": "Rust",
+        "stars": 41,
+        "forks": 6,
+        "pushedOn": "2026-12-15"
+      }
+    ]
+  }
 }
 ```
 
@@ -197,7 +215,14 @@ all three endpoints:
   empty profile, not an error.
 - `experience` comes back current roles first, then newest start, then newest end; `education`
   ongoing first, then newest start. `skills` in the owner's order.
-- Adding a field later is backward compatible; removing or renaming one is not.
+- `github` (Phase 5) is the account the owner proved with GitHub OAuth, or `null`. It is different
+  from `socialLinks.github`, which is a link the owner typed and nobody checked. At most 6
+  `repositories`, chosen and ordered by the API: featured first, then repositories that are neither
+  forks nor archived, by stars, then by last push, then by GitHub's id. Forks and archived ones
+  appear only when featured. `pushedOn` is a UTC day (or `null`); `lastSyncedAt` is when the
+  snapshot was last confirmed (or `null`). No ids and no fork or featured flags are public.
+- Adding a field later is backward compatible; removing or renaming one is not. (The shared schema
+  defaults `github` to `null`, so a web app released before the API still reads the old shape.)
 
 The `/users/me/…` and `/skills` routes take Bearer tokens, never cookies, so they need no `Origin`
 check: a cross-site page can't make a browser attach a Bearer token.
@@ -277,6 +302,123 @@ Credential: none. Autocomplete over the vocabulary: `query` is trimmed, 1–40 c
 otherwise). Matches names containing the query, case-insensitively (`%` and `_` match themselves);
 exact match first, then names starting with it, then by similarity, then alphabetically; at most 10.
 `200 { "skills": [{ "name", "slug" }] }`.
+
+## GitHub
+
+How linking works, and why no GitHub token is ever stored: [auth.md](auth.md#github-account-linking),
+[ADR 0017](adr/0017-github-account-linking.md). How the snapshot is refreshed:
+[ADR 0018](adr/0018-github-repo-snapshot-refresh.md).
+
+The editor's status shape (`githubStatusSchema` in `packages/shared/src/github.ts`), returned by
+`GET`, `PUT …/featured` and `POST …/sync`:
+
+```json
+{
+  "linkingAvailable": true,
+  "account": {
+    "login": "ada-gh",
+    "profileUrl": "https://github.com/ada-gh",
+    "syncStatus": "ok",
+    "lastSyncedAt": "2026-12-18T09:30:00.123Z",
+    "lastSyncError": null,
+    "repositories": [
+      {
+        "id": 1296269,
+        "name": "engine",
+        "description": null,
+        "htmlUrl": "https://github.com/ada-gh/engine",
+        "language": "Rust",
+        "stars": 41,
+        "forks": 6,
+        "isFork": false,
+        "isArchived": false,
+        "isFeatured": true,
+        "pushedOn": "2026-12-15"
+      }
+    ]
+  }
+}
+```
+
+- `linkingAvailable` is `false` when the server has no OAuth App configured (locally, when
+  `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are empty). The endpoints that only read or write
+  the database still work then; the two that call GitHub answer `503`.
+- `account` is `null` when nothing is linked. `repositories` is the whole snapshot (at most 100,
+  the most recently pushed), ordered by last push, newest first. `id` is GitHub's repository id.
+- `syncStatus` is `pending`, `ok` or `error`; `lastSyncError` is one of our own sentences, never
+  GitHub's text.
+
+### `POST /github/link`
+
+Credential: access token, and the `Origin` check (it sets a cookie). Rate limit: 10 per user per 15
+minutes. `200 { "authorizeUrl": "https://github.com/login/oauth/authorize?…" }`: the address of
+GitHub's approval page, with `client_id`, `redirect_uri`, `state` and a PKCE `code_challenge`
+(S256), and no `scope`. It also sets the `dc_gh_link` cookie (HttpOnly, Secure, SameSite=Lax, Path
+`/api/v1/github/callback`, 10 minutes), which ties the attempt to this browser. The web app then
+sends the browser to `authorizeUrl`.
+
+| Response                  | When                                                      |
+| ------------------------- | --------------------------------------------------------- |
+| `401`, `403`              | no valid token; `Origin` missing or not the web app's     |
+| `429 RATE_LIMITED`        | over the limit; `Retry-After`                             |
+| `503 SERVICE_UNAVAILABLE` | no OAuth App configured, or Redis can't store the attempt |
+
+### `GET /github/callback`
+
+Credential: the `dc_gh_link` cookie (no token: GitHub's redirect brings the browser here). Not
+called by code: it is the OAuth App's Redirect URI. It always answers `303` to
+`<WEB_ORIGIN>/settings/profile?github=<outcome>` and clears the cookie:
+
+| `outcome`   | Meaning                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------ |
+| `linked`    | linked (or the same account re-linked); the first snapshot sync ran, successful or not     |
+| `cancelled` | the person declined on GitHub                                                              |
+| `expired`   | unknown, used or expired `state`, or the cookie is missing or belongs to another attempt   |
+| `taken`     | that GitHub account is already linked to another DevConnect user                           |
+| `error`     | GitHub failed (token exchange, `GET /user`), Redis was down, or no OAuth App is configured |
+
+Linking another GitHub account replaces the previous one and its snapshot. The request is logged
+without its query string, so the code and state never reach a log.
+
+### `GET /users/me/github`
+
+Credential: access token. `200` the status above.
+
+### `POST /users/me/github/sync`
+
+Credential: access token. Rate limit: 10 per user per hour. Refreshes the snapshot from GitHub now
+(with the stored ETag, so an unchanged list costs GitHub a `304`), then answers `200` with the
+status.
+
+| Response                  | When                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `200` status              | refreshed, or unchanged; also when the GitHub account no longer exists (`syncStatus: "error"` says so) |
+| `404 NOT_FOUND`           | no GitHub account linked                                                                               |
+| `409 SYNC_IN_PROGRESS`    | another refresh for this user is running                                                               |
+| `429 RATE_LIMITED`        | over the limit; `Retry-After`                                                                          |
+| `502 UPSTREAM_ERROR`      | GitHub failed or timed out; the snapshot is unchanged and `lastSyncError` records it                   |
+| `503 SERVICE_UNAVAILABLE` | GitHub rate-limited us (`Retry-After`), Redis is down, or no OAuth App is configured                   |
+
+### `PUT /users/me/github/featured`
+
+Credential: access token. The complete set of featured repositories replaces the stored one; `[]`
+clears it.
+
+```json
+{ "repoIds": [1296269, 1300192] }
+```
+
+At most 6 ids (`MAX_FEATURED_REPOS`), no duplicates, each a positive integer, each one of the
+caller's own snapshot (`id` in the status). `200` the status. `400 VALIDATION_ERROR` for a broken
+rule; for an id that isn't in the caller's snapshot, `details` is `[{ "path": "repoIds", "message":
+"One or more repositories aren't in your GitHub list. Refresh and try again." }]` and nothing
+changes. `404 NOT_FOUND` when no account is linked. A refresh keeps the featured choice.
+
+### `DELETE /users/me/github`
+
+Credential: access token. Unlinks: the account and its snapshot are deleted, and the public profile
+loses its GitHub section. `204`, also when nothing was linked. Nothing needs revoking at GitHub: the
+grant was already deleted when the account was linked.
 
 ## Trying it from a terminal
 

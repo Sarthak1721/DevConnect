@@ -15,6 +15,7 @@ const row: ProfileRow = {
   experience: [],
   education: [],
   skills: [{ name: 'Go', slug: 'go' }],
+  github: null,
 };
 
 describe('toPublicProfile', () => {
@@ -32,6 +33,42 @@ describe('toPublicProfile', () => {
       experience: [],
       education: [],
       skills: [{ name: 'Go', slug: 'go' }],
+      github: null,
+    });
+  });
+
+  it('maps the GitHub part field by field, adding the profile URL', () => {
+    const github = {
+      login: 'ada-gh',
+      last_synced_at: '2026-12-18T09:30:00.000Z',
+      repositories: [
+        {
+          name: 'engine',
+          description: null,
+          html_url: 'https://github.com/ada-gh/engine',
+          language: 'Rust',
+          stars: 5,
+          forks: 1,
+          pushed_on: '2026-12-01',
+          github_repo_id: 42, // never copied, even if the query returned it
+        },
+      ],
+    };
+    expect(toPublicProfile({ ...row, github }).github).toEqual({
+      login: 'ada-gh',
+      profileUrl: 'https://github.com/ada-gh',
+      lastSyncedAt: '2026-12-18T09:30:00.000Z',
+      repositories: [
+        {
+          name: 'engine',
+          description: null,
+          htmlUrl: 'https://github.com/ada-gh/engine',
+          language: 'Rust',
+          stars: 5,
+          forks: 1,
+          pushedOn: '2026-12-01',
+        },
+      ],
     });
   });
 
