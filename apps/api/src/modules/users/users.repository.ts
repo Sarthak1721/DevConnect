@@ -1,6 +1,7 @@
 import type { EducationEntry, ExperienceEntry, Skill, SocialLinks } from '@devconnect/shared';
-import { sql, type SQL } from 'drizzle-orm';
-import { db, type Executor } from '../../db/client';
+import { eq, sql, type SQL } from 'drizzle-orm';
+import { db, type Executor, type Transaction } from '../../db/client';
+import { profiles, users } from '../../db/schema';
 
 /**
  * Every SQL statement of the users module: profiles and each user's list of skills. The skills
@@ -71,4 +72,51 @@ export async function findProfileByUserId(
 ): Promise<ProfileRow | undefined> {
   const { rows } = await executor.execute<ProfileRow>(selectProfile(sql`u.id = ${userId}`));
   return rows[0];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Writes (always inside the caller's transaction)
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Locks the caller's users row until the transaction ends, and says whether it exists.
+ *
+ * Two writes by the same person (two tabs saving at once) then run one after the other instead of
+ * interleaving: without it, two concurrent "replace my skills" could both delete the old rows and
+ * then collide on the (user_id, position) index. FOR NO KEY UPDATE rather than FOR UPDATE: it
+ * still lets other tables insert rows that reference this user (their foreign key check takes a
+ * KEY SHARE lock, which FOR UPDATE would block).
+ */
+export async function lockUser(tx: Transaction, userId: string): Promise<boolean> {
+  const { rows } = await tx.execute(
+    sql`select id from users where id = ${userId} for no key update`,
+  );
+  return rows.length > 0;
+}
+
+export async function updateName(tx: Transaction, userId: string, name: string): Promise<void> {
+  await tx.update(users).set({ name }).where(eq(users.id, userId));
+}
+
+export type ProfileFields = Partial<
+  Pick<
+    typeof profiles.$inferInsert,
+    'headline' | 'bio' | 'location' | 'portfolioUrl' | 'socialLinks' | 'experience' | 'education'
+  >
+>;
+
+/**
+ * Writes the given profile fields, and only those. An upsert: if the profile row is missing
+ * (registration always creates it, but nothing else guarantees that), it is created with these
+ * fields and the defaults, instead of the request failing with a confusing 404.
+ */
+export async function upsertProfile(
+  tx: Transaction,
+  userId: string,
+  fields: ProfileFields,
+): Promise<void> {
+  await tx
+    .insert(profiles)
+    .values({ userId, ...fields })
+    .onConflictDoUpdate({ target: profiles.userId, set: { ...fields, updatedAt: sql`now()` } });
 }

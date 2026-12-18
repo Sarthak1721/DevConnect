@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProfileRow } from './users.repository';
-import { toPublicProfile } from './users.service';
+import { sortEducation, sortExperience, toPublicProfile } from './users.service';
 
 const row: ProfileRow = {
   username: 'ada',
@@ -39,5 +39,49 @@ describe('toPublicProfile', () => {
     const leaky = { ...row, email: 'ada@example.com', password_hash: 'x' } as ProfileRow;
     expect(Object.keys(toPublicProfile(leaky))).not.toContain('email');
     expect(JSON.stringify(toPublicProfile(leaky))).not.toContain('ada@example.com');
+  });
+});
+
+describe('sortExperience', () => {
+  const entry = (title: string, startDate: string, endDate: string | null) => ({
+    title,
+    company: 'Acme',
+    startDate,
+    endDate,
+  });
+
+  it('puts current roles first, then the newest start, then the newest end', () => {
+    const sorted = sortExperience([
+      entry('old', '2015-01', '2016-01'),
+      entry('current, older start', '2020-01', null),
+      entry('recent', '2022-01', '2023-01'),
+      entry('current, newer start', '2024-01', null),
+      entry('recent, longer', '2022-01', '2024-01'),
+    ]);
+    expect(sorted.map((e) => e.title)).toEqual([
+      'current, newer start',
+      'current, older start',
+      'recent, longer',
+      'recent',
+      'old',
+    ]);
+  });
+
+  it('keeps the given order for exact ties, and does not modify its input', () => {
+    const input = [entry('first', '2020-01', null), entry('second', '2020-01', null)];
+    expect(sortExperience(input).map((e) => e.title)).toEqual(['first', 'second']);
+    expect(sortExperience([...input].reverse()).map((e) => e.title)).toEqual(['second', 'first']);
+    expect(input.map((e) => e.title)).toEqual(['first', 'second']);
+  });
+});
+
+describe('sortEducation', () => {
+  it('puts ongoing studies first, then the newest start', () => {
+    const sorted = sortEducation([
+      { school: 'A', degree: 'x', startYear: 2010, endYear: 2014 },
+      { school: 'B', degree: 'x', startYear: 2020, endYear: null },
+      { school: 'C', degree: 'x', startYear: 2016, endYear: 2018 },
+    ]);
+    expect(sorted.map((e) => e.school)).toEqual(['B', 'C', 'A']);
   });
 });

@@ -13,4 +13,5 @@ import * as users from './users.controller';
 export const usersRouter = Router();
 
 usersRouter.get('/me/profile', authenticate, users.getOwnProfile);
+usersRouter.patch('/me/profile', authenticate, users.updateOwnProfile);
 usersRouter.get('/:username', users.getPublicProfile);

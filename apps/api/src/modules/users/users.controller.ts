@@ -1,4 +1,9 @@
-import { type ApiSuccess, isPossibleUsername, type PublicProfile } from '@devconnect/shared';
+import {
+  type ApiSuccess,
+  isPossibleUsername,
+  profileUpdateSchema,
+  type PublicProfile,
+} from '@devconnect/shared';
 import type { Request, Response } from 'express';
 import { AppError } from '../../lib/errors';
 import { authOf } from '../../middleware/authenticate';
@@ -41,5 +46,21 @@ export async function getPublicProfile(req: Request, res: Response): Promise<voi
 export async function getOwnProfile(req: Request, res: Response): Promise<void> {
   const profile = await usersService.getOwnProfile(authOf(req).userId);
   if (!profile) throw sessionEnded();
+  sendProfile(res, profile);
+}
+
+/** PATCH /api/v1/users/me/profile (access token) */
+export async function updateOwnProfile(req: Request, res: Response): Promise<void> {
+  const update = profileUpdateSchema.parse(req.body);
+  const { userId } = authOf(req);
+
+  const profile = await usersService.updateOwnProfile(userId, update);
+  if (!profile) throw sessionEnded();
+
+  // Which fields changed, never what they contain.
+  req.log.info(
+    { event: 'users.profile_updated', userId, fields: Object.keys(update) },
+    'Profile updated',
+  );
   sendProfile(res, profile);
 }

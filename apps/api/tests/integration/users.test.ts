@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { createApp } from '../../src/app';
 import { db } from '../../src/db/client';
 import { profiles, skills, userSkills, users } from '../../src/db/schema';
-import { resetDatabase } from '../helpers/db';
+import { resetDatabase, withFailingWrites } from '../helpers/db';
 import { accessTokenFor, createUser } from '../helpers/factories';
 
 const app = createApp();
@@ -184,6 +184,176 @@ describe('GET /api/v1/users/me/profile', () => {
     const response = await request(app)
       .get('/api/v1/users/me/profile')
       .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(401);
+  });
+});
+
+describe('PATCH /api/v1/users/me/profile', () => {
+  async function patch(userId: string, body: unknown) {
+    return request(app)
+      .patch('/api/v1/users/me/profile')
+      .set('Authorization', `Bearer ${await accessTokenFor(userId)}`)
+      .send(body as object);
+  }
+
+  async function profileRow(userId: string) {
+    const [row] = await db.select().from(profiles).where(eq(profiles.userId, userId));
+    return row;
+  }
+
+  it('needs an access token: 401 without one', async () => {
+    const response = await request(app).patch('/api/v1/users/me/profile').send({ bio: 'x' });
+
+    expect(response.status).toBe(401);
+  });
+
+  it('changes only the fields sent, and returns the updated profile', async () => {
+    const ada = await createAda();
+
+    const response = await patch(ada.id, { headline: '  Poet of numbers  ' });
+
+    expect(response.status).toBe(200);
+    const profile = profileResponse.parse(response.body).data;
+    expect(profile.headline).toBe('Poet of numbers');
+    expect(profile.bio).toBe('Notes on the\nAnalytical Engine.'); // untouched
+    expect(profile.location).toBe('London'); // untouched
+  });
+
+  it('clears nullable fields with null or empty text', async () => {
+    const ada = await createAda();
+
+    const response = await patch(ada.id, { bio: null, location: '   ', portfolioUrl: '' });
+
+    expect(response.status).toBe(200);
+    expect(await profileRow(ada.id)).toMatchObject({
+      bio: null,
+      location: null,
+      portfolioUrl: null,
+    });
+  });
+
+  it('replaces arrays and objects, storing experience and education sorted', async () => {
+    const ada = await createAda();
+    const experience = [
+      { title: 'Intern', company: 'A', startDate: '2019-06', endDate: '2019-09' },
+      { title: 'Engineer', company: 'B', startDate: '2021-01', endDate: '2023-05' },
+      { title: 'Lead', company: 'C', startDate: '2023-06', endDate: null },
+    ];
+    const education = [
+      { school: 'School', degree: 'Diploma', startYear: 2010, endYear: 2014 },
+      { school: 'University', degree: 'MSc', startYear: 2024, endYear: null },
+    ];
+
+    const response = await patch(ada.id, {
+      experience,
+      education,
+      socialLinks: { linkedin: 'HTTPS://www.LinkedIn.com/in/ada', github: '' },
+    });
+
+    expect(response.status).toBe(200);
+    const row = await profileRow(ada.id);
+    expect(row?.experience.map((entry) => entry.title)).toEqual(['Lead', 'Engineer', 'Intern']);
+    expect(row?.education.map((entry) => entry.school)).toEqual(['University', 'School']);
+    // The whole object is replaced (github is gone), and links are stored in canonical form.
+    expect(row?.socialLinks).toEqual({ linkedin: 'https://www.linkedin.com/in/ada' });
+  });
+
+  it('updates the name on users', async () => {
+    const ada = await createAda();
+
+    const response = await patch(ada.id, { name: '  Augusta Ada King  ' });
+
+    expect(response.status).toBe(200);
+    const [user] = await db.select({ name: users.name }).from(users).where(eq(users.id, ada.id));
+    expect(user?.name).toBe('Augusta Ada King');
+  });
+
+  it('answers 400 with a dotted path per problem', async () => {
+    const ada = await createAda();
+
+    const response = await patch(ada.id, {
+      experience: [{ title: 'A', company: 'B', startDate: '2024-05', endDate: '2024-01' }],
+      socialLinks: { github: 'https://evil.example/ada' },
+    });
+
+    expect(response.status).toBe(400);
+    const { error } = apiErrorSchema.parse(response.body);
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.details).toEqual([
+      { path: 'socialLinks.github', message: expect.any(String) as string },
+      { path: 'experience.0.endDate', message: "The end can't be before the start." },
+    ]);
+  });
+
+  it('refuses a lone surrogate in an experience title at its path, instead of failing in Postgres', async () => {
+    const ada = await createAda();
+
+    const response = await patch(ada.id, {
+      experience: [{ title: 'Bad \ud800', company: 'B', startDate: '2024-01', endDate: null }],
+    });
+
+    expect(response.status).toBe(400);
+    expect(apiErrorSchema.parse(response.body).error.details).toEqual([
+      { path: 'experience.0.title', message: 'Remove the invalid characters.' },
+    ]);
+  });
+
+  it.each([
+    ['an empty body', {}],
+    ['an unknown key', { socialLink: {} }],
+    ['null for a required field', { name: null }],
+  ])('answers 400 for %s', async (_reason, body) => {
+    const ada = await createAda();
+
+    const response = await patch(ada.id, body);
+
+    expect(response.status).toBe(400);
+  });
+
+  it('writes the name and the profile in one transaction: all or nothing', async () => {
+    const ada = await createAda();
+
+    await withFailingWrites('profiles', ada.id, async () => {
+      const response = await patch(ada.id, { name: 'Changed', headline: 'Changed too' });
+      expect(response.status).toBe(500);
+    });
+
+    const [user] = await db.select({ name: users.name }).from(users).where(eq(users.id, ada.id));
+    expect(user?.name).toBe('Ada Lovelace');
+    expect((await profileRow(ada.id))?.headline).toBe('First programmer');
+  });
+
+  it('creates the profile row when it is missing (upsert), instead of a 404', async () => {
+    const user = await createUser();
+    await db.delete(profiles).where(eq(profiles.userId, user.id));
+
+    const response = await patch(user.id, { headline: 'Back again' });
+
+    expect(response.status).toBe(200);
+    expect((await profileRow(user.id))?.headline).toBe('Back again');
+  });
+
+  it("changes only the caller's rows", async () => {
+    const ada = await createAda();
+    const other = await createUser({ name: 'Charles Babbage' });
+
+    await patch(ada.id, { name: 'Ada', headline: 'Mine' });
+
+    const [user] = await db.select({ name: users.name }).from(users).where(eq(users.id, other.id));
+    expect(user?.name).toBe('Charles Babbage');
+    expect((await profileRow(other.id))?.headline).toBeNull();
+  });
+
+  it('answers 401 when the account behind a valid token no longer exists', async () => {
+    const user = await createUser();
+    const token = await accessTokenFor(user.id);
+    await db.delete(users).where(eq(users.id, user.id));
+
+    const response = await request(app)
+      .patch('/api/v1/users/me/profile')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ headline: 'Ghost' });
 
     expect(response.status).toBe(401);
   });

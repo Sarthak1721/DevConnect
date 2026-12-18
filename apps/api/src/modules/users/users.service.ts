@@ -1,4 +1,9 @@
-import type { PublicProfile } from '@devconnect/shared';
+import type {
+  EducationEntry,
+  ExperienceEntry,
+  ProfileUpdate,
+  PublicProfile,
+} from '@devconnect/shared';
 import { db } from '../../db/client';
 import * as repo from './users.repository';
 
@@ -38,4 +43,62 @@ export async function getPublicProfile(username: string): Promise<PublicProfile 
 export async function getOwnProfile(userId: string): Promise<PublicProfile | undefined> {
   const row = await repo.findProfileByUserId(db, userId);
   return row && toPublicProfile(row);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Updates
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Experience as stored: current roles (no end date) first, then the most recent start, then the
+ * most recent end. 'YYYY-MM' strings compare like the months they name. Array.prototype.sort is
+ * stable, so entries that tie keep the order the person gave them.
+ */
+export function sortExperience(entries: readonly ExperienceEntry[]): ExperienceEntry[] {
+  return [...entries].sort(
+    (a, b) =>
+      Number(a.endDate !== null) - Number(b.endDate !== null) ||
+      compareDescending(a.startDate, b.startDate) ||
+      compareDescending(a.endDate ?? '', b.endDate ?? ''),
+  );
+}
+
+/** Education as stored: ongoing studies (no end year) first, then the most recent start, then end. */
+export function sortEducation(entries: readonly EducationEntry[]): EducationEntry[] {
+  return [...entries].sort(
+    (a, b) =>
+      Number(a.endYear !== null) - Number(b.endYear !== null) ||
+      b.startYear - a.startYear ||
+      (b.endYear ?? 0) - (a.endYear ?? 0),
+  );
+}
+
+function compareDescending(a: string, b: string): number {
+  return a < b ? 1 : a > b ? -1 : 0;
+}
+
+/**
+ * PATCH semantics: every field present in `update` is written, every absent one is left alone.
+ * The name (users) and the profile fields (profiles) change in one transaction: both or neither.
+ * Returns the updated profile, or undefined if the account no longer exists.
+ */
+export async function updateOwnProfile(
+  userId: string,
+  update: ProfileUpdate,
+): Promise<PublicProfile | undefined> {
+  const { name, experience, education, ...rest } = update;
+  const fields: repo.ProfileFields = {
+    ...rest,
+    ...(experience !== undefined && { experience: sortExperience(experience) }),
+    ...(education !== undefined && { education: sortEducation(education) }),
+  };
+
+  return db.transaction(async (tx) => {
+    if (!(await repo.lockUser(tx, userId))) return undefined;
+    if (name !== undefined) await repo.updateName(tx, userId, name);
+    if (Object.keys(fields).length > 0) await repo.upsertProfile(tx, userId, fields);
+
+    const row = await repo.findProfileByUserId(tx, userId);
+    return row && toPublicProfile(row);
+  });
 }
