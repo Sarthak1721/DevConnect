@@ -176,8 +176,9 @@ describe('GET /api/v1/github/callback', () => {
   it("stops the account-linking CSRF: a victim can't finish an attacker's link", async () => {
     const attacker = await createUser();
     const victim = await createUser();
-    // The attacker starts a link and approves at GitHub... but sends the callback URL to the
-    // victim, whose browser has no (or another) binding cookie.
+    // The attacker starts a link and sends the authorize address to the victim, who approves at
+    // GitHub as GitHub user 202. The callback arrives in the victim's browser, which has no binding
+    // cookie for this attempt (here: the one from a link of the victim's own).
     const { authorizeUrl } = await startLink(attacker.id);
     const params = await github.authorize(authorizeUrl, 202);
     const victimsOwn = await startLink(victim.id);

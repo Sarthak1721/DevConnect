@@ -4,10 +4,11 @@ import { LINK_STATE_TTL_SECONDS } from './link-state';
 /**
  * The cookie that binds a GitHub link attempt to the browser that started it.
  *
- * Why the state alone isn't enough: an attacker can start a link for THEIR DevConnect account,
- * stop at GitHub's redirect, and get a victim's browser to open that callback URL. If the victim
- * is signed in to GitHub, the victim's GitHub account would be linked to the attacker's profile
- * (account-linking CSRF; RFC 6749 §10.12, RFC 9700 §4.7). The callback therefore also requires
+ * Why the state alone isn't enough: an attacker can start a link for THEIR DevConnect account and
+ * send the GitHub authorize address to a victim. If the victim approves, GitHub sends the victim's
+ * browser to our callback with a valid state that points at the attacker's user, and the victim's
+ * GitHub account would be linked to the attacker's profile (account-linking CSRF; RFC 6749
+ * §10.12, RFC 9700 §4.7). The callback therefore also requires
  * this cookie, which only the browser that called POST /github/link has.
  *
  *   HttpOnly                       JavaScript can't read it
