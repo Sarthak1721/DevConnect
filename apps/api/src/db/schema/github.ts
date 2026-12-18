@@ -46,6 +46,9 @@ export const githubAccounts = pgTable(
     check('github_accounts_sync_status_valid', sql`${t.syncStatus} in ('pending', 'ok', 'error')`),
     check('github_accounts_avatar_url_https', sql`${t.avatarUrl} ~ '^https://'`),
     check('github_accounts_last_sync_error_length', sql`char_length(${t.lastSyncError}) <= 500`),
+    // GitHub's ETags are short quoted hashes; the cap stops an odd upstream value from growing
+    // the row (Phase 5).
+    check('github_accounts_repos_etag_length', sql`char_length(${t.reposEtag}) <= 200`),
   ],
 );
 
@@ -81,5 +84,10 @@ export const githubRepositories = pgTable(
       'github_repositories_counts_non_negative',
       sql`${t.stargazersCount} >= 0 and ${t.forksCount} >= 0`,
     ),
+    // The caps the API applies to GitHub's texts (Phase 5, packages/shared/src/github.ts), repeated
+    // here like every other text limit. Counted in code points, as char_length does.
+    check('github_repositories_name_length', sql`char_length(${t.name}) between 1 and 100`),
+    check('github_repositories_description_length', sql`char_length(${t.description}) <= 300`),
+    check('github_repositories_language_length', sql`char_length(${t.language}) <= 50`),
   ],
 );
