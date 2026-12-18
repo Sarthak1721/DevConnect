@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authRouter } from './modules/auth/auth.routes';
+import { githubRouter } from './modules/github/github.routes';
 import { healthRouter } from './modules/health/health.routes';
 import { skillsRouter } from './modules/skills/skills.routes';
 import { usersRouter } from './modules/users/users.routes';
@@ -14,3 +15,4 @@ apiRouter.use('/health', healthRouter);
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/users', usersRouter);
 apiRouter.use('/skills', skillsRouter);
+apiRouter.use('/github', githubRouter);
