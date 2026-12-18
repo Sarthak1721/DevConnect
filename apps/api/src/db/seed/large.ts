@@ -178,6 +178,30 @@ try {
     `),
   );
 
+  // Linked GitHub accounts (Phase 5), for EXPLAIN of the profile read with its GitHub part:
+  // every 10th user, 30 repositories each, some featured, forks and archived among them. Logins use
+  // a double hyphen, which GitHub never allows, so no link can point at a real person.
+  await step('GitHub accounts (every 10th user) + 30 repos each', async () => {
+    await db.execute(sql`
+      WITH ${numberedUsers}
+      INSERT INTO github_accounts (user_id, github_user_id, login, sync_status, last_synced_at)
+      SELECT id, 900000000 + n, 'devconnect--load-' || n, 'ok', now() - random() * interval '7 days'
+      FROM numbered WHERE n % 10 = 0
+    `);
+    await db.execute(sql`
+      INSERT INTO github_repositories
+        (user_id, github_repo_id, name, description, html_url, language, stargazers_count,
+         forks_count, is_fork, is_archived, is_pinned, pushed_at)
+      SELECT a.user_id, a.github_user_id::bigint * 100 + r, 'repo-' || r,
+             'Generated repository ' || r || ' for load tests.',
+             'https://github.com/' || a.login || '/repo-' || r,
+             (ARRAY['TypeScript', 'Go', 'Rust', 'Python', 'SQL'])[1 + r % 5],
+             floor(power(random(), 3) * 500)::int, floor(random() * 20)::int,
+             r % 7 = 0, r % 11 = 0, r <= 2, now() - random() * interval '700 days'
+      FROM github_accounts a CROSS JOIN generate_series(1, 30) AS r
+    `);
+  });
+
   // Every counter update above wrote a new version of a post/user row (that's how Postgres's MVCC
   // works: the old version stays until VACUUM removes it). VACUUM cleans those up and marks pages
   // all-visible (which index-only scans need); ANALYZE refreshes the planner's statistics. Without

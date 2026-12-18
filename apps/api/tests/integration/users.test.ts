@@ -18,6 +18,7 @@ const PUBLIC_KEYS = [
   'bio',
   'education',
   'experience',
+  'github',
   'headline',
   'joinedAt',
   'location',
@@ -104,6 +105,8 @@ describe('GET /api/v1/users/:username', () => {
         { name: 'C', slug: 'c' },
         { name: 'Rust', slug: 'rust' },
       ],
+      // The free-text socialLinks.github above is unverified; this is the linked account.
+      github: null,
     });
   });
 

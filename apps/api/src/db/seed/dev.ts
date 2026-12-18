@@ -1,5 +1,6 @@
 // `pnpm db:seed`: replaces ALL data in your local database with a small, realistic dataset
-// (8 fictional developers with profiles, skills, posts, likes, comments and follows).
+// (8 fictional developers with profiles, skills, posts, likes, comments and follows, and one
+// fake linked GitHub account with 8 repositories).
 //
 // Everything happens in one transaction: if any insert fails, nothing changes.
 import { sql } from 'drizzle-orm';
@@ -9,6 +10,8 @@ import { findCounterDrift } from '../counter-drift';
 import {
   comments,
   follows,
+  githubAccounts,
+  githubRepositories,
   postLikes,
   posts,
   profiles,
@@ -16,7 +19,7 @@ import {
   userSkills,
   users,
 } from '../schema';
-import { CONVERSATIONS, DEVELOPERS, FOLLOWS, SKILLS } from './dev-data';
+import { CONVERSATIONS, DEVELOPERS, FOLLOWS, SEED_GITHUB, SKILLS } from './dev-data';
 import { SEED_PASSWORD_HASH, assertLocalDevelopmentDatabase } from './guard';
 
 function lookup<K, V>(map: Map<K, V>, key: K): V {
@@ -131,6 +134,34 @@ try {
         });
       }
     }
+
+    // 7. One linked GitHub account with its snapshot (clearly fake, see SEED_GITHUB).
+    const githubUserId = lookup(userIds, SEED_GITHUB.username);
+    await tx.insert(githubAccounts).values({
+      userId: githubUserId,
+      githubUserId: SEED_GITHUB.githubUserId,
+      login: SEED_GITHUB.login,
+      syncStatus: 'ok',
+      lastSyncedAt: new Date(now - 3_600_000),
+    });
+    await tx.insert(githubRepositories).values(
+      SEED_GITHUB.repositories.map(
+        ([name, description, language, stars, forks, flag, daysAgo], index) => ({
+          userId: githubUserId,
+          githubRepoId: SEED_GITHUB.githubUserId * 10 + index,
+          name,
+          description,
+          htmlUrl: `https://github.com/${SEED_GITHUB.login}/${name}`,
+          language,
+          stargazersCount: stars,
+          forksCount: forks,
+          isFork: flag === 'fork',
+          isArchived: flag === 'archived',
+          isPinned: flag === 'featured',
+          pushedAt: new Date(now - daysAgo * 86_400_000),
+        }),
+      ),
+    );
   });
 
   // The triggers maintained every counter during the inserts above; prove it.
@@ -143,7 +174,8 @@ try {
            (SELECT count(*)::int FROM post_likes) AS likes,
            (SELECT count(*)::int FROM comments) AS comments,
            (SELECT count(*)::int FROM follows) AS follows,
-           (SELECT count(*)::int FROM skills) AS skills
+           (SELECT count(*)::int FROM skills) AS skills,
+           (SELECT count(*)::int FROM github_repositories) AS github_repositories
   `);
   logger.info({ counts: counts.rows[0] }, `Seeded ${target}. Counters verified.`);
   logger.info('Every seeded account uses the password: seed-password-for-local-dev');
