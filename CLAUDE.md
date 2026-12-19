@@ -40,7 +40,8 @@ Next.js 16 differs from older versions: read `apps/web/AGENTS.md` before changin
 - `pnpm infra:up`, then `pnpm test:integration` (Docker Desktop must be running: if it isn't, ask
   Sarthak to start it)
 - `pnpm build` · `pnpm audit`
-- `pnpm db:generate` after a schema change · `pnpm db:migrate` · `pnpm db:seed` (local only)
+- `pnpm db:generate` after a schema change · `pnpm db:migrate` · `pnpm db:seed` (local only;
+  replaces all local data)
 
 A task is done only when `pnpm check`, `pnpm test:integration`, `pnpm build` and `pnpm audit` all
 pass. A change limited to Markdown files and `.claude/` needs only `pnpm check`. Read the full
@@ -69,7 +70,7 @@ output: warnings count too.
 8. Never invent numbers. A measurement comes from a command you ran (quote its output); anything
    else is "To be measured".
 9. Never delete files, discard changes or reset state (`git reset --hard`, `git clean`,
-   `git checkout --`, `pnpm infra:reset`) without asking.
+   `git checkout --`, `pnpm infra:reset`, `pnpm db:seed`, `pnpm db:seed:large`) without asking.
 10. Never change `.github/`, `render.yaml` or deployment settings unless the brief asks for it.
 11. Never leave background processes (dev servers, watchers) running when you finish.
 
