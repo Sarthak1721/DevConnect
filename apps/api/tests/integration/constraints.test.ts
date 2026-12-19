@@ -246,6 +246,68 @@ describe('posts', () => {
   });
 });
 
+describe('post content characters (migration 0006)', () => {
+  const hex = (character: string) =>
+    `U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`;
+
+  // The edges of every refused range: the C0 controls around \t and \n (\r included), DEL and the
+  // C1 controls, then the bidi embeddings/overrides and isolates.
+  it.each(
+    [
+      '\u0001',
+      '\u0008',
+      '\u000b',
+      '\u000d',
+      '\u001f',
+      '\u007f',
+      '\u009f',
+      '\u202a',
+      '\u202e',
+      '\u2066',
+      '\u2069',
+    ].map((character) => [hex(character), character]),
+  )('refuses %s', async (_label, character) => {
+    const author = await createUser();
+
+    await expectDbError(createPost(author.id, { content: `a${character}b` }), {
+      code: CHECK_VIOLATION,
+      constraint: 'posts_content_characters',
+    });
+  });
+
+  // Their neighbours, which must stay allowed, and the right-to-left marks.
+  it.each(
+    [
+      '\t',
+      '\n',
+      ' ',
+      '\u00a0',
+      '\u2029',
+      '\u202f',
+      '\u2065',
+      '\u206a',
+      '\u061c',
+      '\u200e',
+      '\u200f',
+    ].map((character) => [hex(character), character]),
+  )('accepts %s', async (_label, character) => {
+    const author = await createUser();
+
+    await expect(createPost(author.id, { content: `a${character}b` })).resolves.toBeDefined();
+  });
+
+  it('accepts escapes written out as plain text, which proves the regex got real \\u escapes', async () => {
+    // A backslash followed by "u202E" is six ordinary characters, as in pasted code. Had the
+    // migration's backslashes come out wrong, the class would contain "\", "u", "2", ... instead.
+    const author = await createUser();
+    const pasted = String.raw`const rlo = '\u202E'; path = 'C:\Users\dev'; print("a\nb")`;
+
+    const post = await createPost(author.id, { content: pasted });
+
+    expect(post.content).toBe(pasted);
+  });
+});
+
 describe('comments', () => {
   it('accepts a reply to a top-level comment', async () => {
     const author = await createUser();
