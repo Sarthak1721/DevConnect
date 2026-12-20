@@ -3,6 +3,7 @@
 // fake linked GitHub account with 8 repositories).
 //
 // Everything happens in one transaction: if any insert fails, nothing changes.
+import { postContentSchema } from '@devconnect/shared';
 import { sql } from 'drizzle-orm';
 import { logger } from '../../lib/logger';
 import { createDatabase } from '../client';
@@ -85,11 +86,23 @@ try {
       .insert(posts)
       .values(
         DEVELOPERS.flatMap((dev) =>
-          dev.posts.map((post) => ({
-            authorId: lookup(userIds, dev.username),
-            content: post.content,
-            createdAt: new Date(now - post.hoursAgo * 3_600_000),
-          })),
+          dev.posts.map((post) => {
+            // The API's rule, so a seed can never store a post the composer would refuse.
+            if (postContentSchema.parse(post.content) !== post.content) {
+              throw new Error(`Seed post of ${dev.username} isn't stored as written (trim it)`);
+            }
+            const editedAt =
+              post.editedHoursAgo === undefined
+                ? null
+                : new Date(now - post.editedHoursAgo * 3_600_000);
+            return {
+              authorId: lookup(userIds, dev.username),
+              content: post.content,
+              createdAt: new Date(now - post.hoursAgo * 3_600_000),
+              editedAt,
+              ...(editedAt && { updatedAt: editedAt }),
+            };
+          }),
         ),
       )
       .returning({ id: posts.id, content: posts.content });
