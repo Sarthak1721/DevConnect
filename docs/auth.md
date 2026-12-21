@@ -103,6 +103,20 @@ Next.js also rejects a Server Action call whose `Origin` names another host; a c
 `Origin` at all (curl, a script) is let through. Either way the action needs a valid access token
 and can only flush its owner's own cache entry, so a forged call gains nothing.
 
+**Phase 6** adds a second action, `refreshPostPages(token, postId)`
+(`apps/web/src/lib/actions/refresh-post-pages.ts`), called after the author creates, edits or
+deletes a post. Same rules (the shared check lives in `apps/web/src/lib/server/access-token.ts`),
+plus two more:
+
+- the post id must look like one (a lower-case UUID) before it goes into a tag or a URL;
+- it asks the API whose post this is (`GET /posts/:id`, no cache). Someone else's post: refused.
+  A post that no longer exists is accepted (it was just deleted, and expiring its page shows "not
+  found"), which can't hurt anyone: a missing post has no page to flush. Then it expires
+  `post:<id>`, the caller's own `user-posts:<username>` and `latest-posts`.
+
+`refreshPublicProfile` now also expires `author:<username>` and `latest-posts`, so a renamed
+author's posts show the new name. Both actions answer only `true` or `false`.
+
 ## GitHub account linking
 
 Phase 5 lets a developer prove a GitHub account is theirs: GitHub itself tells DevConnect which

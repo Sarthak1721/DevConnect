@@ -42,8 +42,7 @@ export function AccountPanel({ user }: { user: AuthUser }) {
       </nav>
 
       <p className="text-sm leading-relaxed text-muted">
-        Your feed arrives in Phase 9. For now this page proves the session works: reload it and you
-        stay signed in, thanks to the refresh cookie.
+        For now your feed shows the latest posts from everyone.
       </p>
 
       {error && (

@@ -210,7 +210,7 @@ Run from the repository root.
   - [x] Deployment smoke test (auth only, free tiers)
 - [x] Phase 4: User profile
 - [x] Phase 5: GitHub integration
-- [ ] Phase 6: Posts
+- [x] Phase 6: Posts
 - [ ] Phase 7: Comments and likes
 - [ ] Phase 8: Follow system
 - [ ] Phase 9: Personalized feed

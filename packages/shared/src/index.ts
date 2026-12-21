@@ -6,6 +6,7 @@ export * from './errors';
 export * from './github';
 export * from './health';
 export * from './password-policy';
+export * from './posts';
 export * from './profile';
 export * from './skills';
 export * from './text';

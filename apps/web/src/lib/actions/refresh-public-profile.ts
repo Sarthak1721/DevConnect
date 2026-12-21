@@ -1,10 +1,9 @@
 'use server';
 
-import { apiSuccessSchema, currentUserSchema } from '@devconnect/shared';
 import { updateTag } from 'next/cache';
-import { z } from 'zod';
+import { authorTag, LATEST_POSTS_TAG } from '@/lib/post-tags';
 import { profileTag } from '@/lib/profile-tag';
-import { apiOrigin } from '@/lib/server/api-origin';
+import { usernameOfToken } from '@/lib/server/access-token';
 
 /**
  * Read-your-own-writes for the public profile (docs/adr/0014). The editor calls this right after a
@@ -13,36 +12,22 @@ import { apiOrigin } from '@/lib/server/api-origin';
  *
  * A Server Action is a public HTTP endpoint: anyone can call it with any argument. So it trusts
  * nothing it's given. It asks the API whose access token this is (GET /auth/me) and expires that
- * user's cache entry only: nobody can flush someone else's profile. The token is never logged and
+ * user's cache entries only: nobody can flush someone else's profile. The token is never logged and
  * no error detail is returned: the answer is just "done" or "not done".
+ *
+ * Besides the profile, it expires everything that shows the owner's name (Phase 6): their post
+ * pages and post list (author:<username>) and /explore's first page. A rename then shows
+ * everywhere at once.
  *
  * Returns false when the token isn't valid or the API can't be reached: the save itself has
  * already succeeded, and the cached page catches up on its own (cacheLife).
  */
-
-// A JWT: three base64url parts joined by dots. Anything else isn't worth sending to the API.
-const accessTokenSchema = z
-  .string()
-  .max(4096)
-  .regex(/^[\w-]+\.[\w-]+\.[\w-]+$/);
-
 export async function refreshPublicProfile(accessToken: unknown): Promise<boolean> {
-  const token = accessTokenSchema.safeParse(accessToken);
-  if (!token.success) return false;
+  const username = await usernameOfToken(accessToken);
+  if (username === null) return false;
 
-  try {
-    const response = await fetch(`${apiOrigin}/api/v1/auth/me`, {
-      headers: { Authorization: `Bearer ${token.data}` },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) return false;
-    const me = apiSuccessSchema(currentUserSchema).safeParse(await response.json());
-    if (!me.success) return false;
-
-    updateTag(profileTag(me.data.data.user.username));
-    return true;
-  } catch {
-    return false; // network error or timeout: nothing to report beyond "not done"
-  }
+  updateTag(profileTag(username));
+  updateTag(authorTag(username));
+  updateTag(LATEST_POSTS_TAG);
+  return true;
 }

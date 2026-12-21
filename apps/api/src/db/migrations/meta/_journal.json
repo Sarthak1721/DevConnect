@@ -43,6 +43,13 @@
       "when": 1797594109817,
       "tag": "0005_github_text_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797674947898,
+      "tag": "0006_post_content_characters",
+      "breakpoints": true
     }
   ]
 }

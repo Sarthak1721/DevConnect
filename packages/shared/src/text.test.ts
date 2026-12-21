@@ -5,7 +5,32 @@ import {
   normalizeText,
   nullableText,
   requiredText,
+  truncateCodePoints,
 } from './text';
+
+describe('truncateCodePoints', () => {
+  it('leaves short texts alone', () => {
+    expect(truncateCodePoints('hello', 5, true)).toBe('hello');
+  });
+
+  it('cuts by code points, with the ellipsis counted in the limit', () => {
+    expect(truncateCodePoints('abcdef', 4, true)).toBe('abc…');
+    expect(truncateCodePoints('abcdef', 4)).toBe('abcd');
+  });
+
+  it('never splits an emoji, even when the cut falls exactly on it', () => {
+    // "ab😀d": the emoji is code point 3 but UTF-16 units 3 and 4. A .slice(0, 3) on units would
+    // keep half of it.
+    const cut = truncateCodePoints('ab😀de', 3);
+    expect(cut).toBe('ab😀');
+    expect(isWellFormedUtf16(cut)).toBe(true);
+
+    const withEllipsis = truncateCodePoints(`${'x'.repeat(298)}😀😀😀`, 300, true);
+    expect(Array.from(withEllipsis)).toHaveLength(300);
+    expect(withEllipsis.endsWith('😀…')).toBe(true);
+    expect(isWellFormedUtf16(withEllipsis)).toBe(true);
+  });
+});
 
 describe('isWellFormedUtf16', () => {
   it.each(['', 'plain', 'café', '😀 emoji pairs are fine', '日本語'])('accepts %j', (value) => {

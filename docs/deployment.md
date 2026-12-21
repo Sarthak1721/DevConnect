@@ -325,6 +325,32 @@ Record the numbers in [Measurements](#measurements).
   address. Harmless today: `GET /users/:username` and `GET /auth/me` aren't rate-limited and
   nothing else keys on that IP ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).
 
+### How the post pages are served
+
+`/p/<id>`, `/explore` and `/feed` work like the profile page: a static shell from the CDN, with the
+posts streamed in by the `sin1` function from the remote cache (Runtime Cache on Vercel). Only
+first pages are cached; "Load more" asks the API from the browser. `/u/<username>` streams its
+Posts section separately, so a new post never expires the profile.
+
+| Cached read (`apps/web/src/lib/server/posts.ts`) | Tags                                                     | Lifetime                                                                    |
+| ------------------------------------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------- |
+| One post (`/p/<id>`)                             | `post:<id>`, then `author:<username>` once it is fetched | days (`'days'`); a missing post 'minutes'                                   |
+| An author's first page (`/u/<username>`)         | `user-posts:<username>`, `author:<username>`             | days; an unknown name 'minutes'                                             |
+| Latest posts (`/explore`, `/feed`)               | `latest-posts`                                           | refreshed in the background after 60 s, served stale up to a week if unused |
+
+Two Server Actions expire tags right after the author's own change, after checking with the API
+whose token it is ([auth.md](auth.md#the-access-token-in-a-server-action-phase-4)):
+
+- `refreshPostPages(token, postId)`, after a create, edit or delete: refuses someone else's post
+  (it asks `GET /posts/:id`), then expires `post:<id>`, `user-posts:<me>` and `latest-posts`.
+- `refreshPublicProfile(token)`, after a profile save: also expires `author:<me>` (every cached
+  post page and list that shows the author's name) and `latest-posts`, so a new name shows
+  everywhere at once.
+
+`/explore` and `/feed` have no URL parameter, so without care Next would render them at build
+time, calling the API from the build. `await io()` before the cached read keeps the posts out of
+the build: the shell holds the loading text, and the read runs per request.
+
 ## Phase 5 release
 
 Phase 5 adds GitHub account linking ([auth.md](auth.md#github-account-linking),
@@ -421,6 +447,55 @@ Render before checking anything.
 | Redis             | Starting a link answers `503` (the attempt can't be stored); a callback ends in `?github=error`; Refresh answers `503` (the lock can't be taken: fail closed, no duplicate GitHub calls). Rate limits fail open as before. |
 | GitHub            | Linking ends in `?github=error`; Refresh answers `502` and records the failure on the account; profiles keep showing the last snapshot.                                                                                    |
 | GitHub rate limit | Refresh answers `503` with `Retry-After`. The app has 5,000 requests an hour; a `304` doesn't use one (measured locally, below).                                                                                           |
+
+## Phase 6 release
+
+Phase 6 adds posts ([api.md](api.md#posts), [ADR 0019](adr/0019-post-content-format-and-rendering.md),
+[ADR 0020](adr/0020-post-editing-with-a-version-precondition.md)) and migration 0006. No new
+variable, and `render.yaml` doesn't change, so **the merge doesn't deploy the API by itself**:
+Render needs a Manual Deploy. In this order:
+
+**1. Pre-check Neon** (SQL Editor, production branch, read-only). Migration 0006 adds a `CHECK` on
+`posts.content`; an existing row that broke it would fail the migration:
+
+```sql
+SELECT count(*) AS posts,
+       count(*) FILTER (WHERE content ~ '[\u0001-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]') AS breaking_rows
+  FROM posts;
+```
+
+Expected: `0 | 0` (no API wrote posts before Phase 6). Anything else: stop; don't migrate.
+
+**2. Migrate Neon** from an up-to-date `develop` checkout, as in
+[First-time setup, step 3](#first-time-setup). Expected: `Applied 1 new migration(s); 7 in total.`
+The running Phase 5 API never writes posts.
+
+**3. Release:** pull request `develop` → `main`, **Create a merge commit**.
+
+**4. Render: Manual Deploy**, only after GitHub shows the merge. Check that the deploy log's
+`Checking out commit …` names the merge commit.
+
+**5. Vercel** deploys `main` by itself. **Open no `/explore`, `/p/…` or `/u/…` page until Render's
+new deploy is live:** the old API answers `404` to the new routes, and the web app would cache that
+as "not found" or an empty Posts section for minutes (a new Vercel deployment starts with an
+empty cache, so only visits after it count).
+
+**6. Check, on production:**
+
+1. `/feed` → write a post with a code block: "Posted.", and it is at the top at once; open
+   `/explore`, `/u/<you>` and the post's `/p/<id>`: it is there on each, without waiting.
+2. Edit it: the "edited" marker appears. Open the same post in a second tab, edit and save in the
+   first, then save in the second: "This post was changed in another tab" with **Reload post**.
+3. Delete it (two steps) on its `/p/<id>` page: you land on your profile with "Post deleted.", the
+   post isn't listed, and the address has no `?deleted=`. Opening the old `/p/<id>` shows "This post
+   doesn't exist".
+4. Render logs: `post.created`, `post.edited`, `post.edit_conflict`, `post.deleted` with ids and
+   lengths, and no post text.
+5. In the browser's network panel, the Server Action's response carries `X-Action-Revalidated: 1`.
+6. Change your display name in `/settings/profile`, then reload one of your `/p/<id>` pages: the
+   new name shows at once.
+
+Record what you saw, and any timings, in [Measurements](#measurements).
 
 ## Smoke-test checks
 
@@ -641,6 +716,15 @@ Findings:
 - **Relative canonical link.** `alternates.canonical` is `/u/<username>`, relative, because no site
   URL is configured (`metadataBase`). Phase 14 sets `metadataBase` from Vercel's system variable
   `VERCEL_PROJECT_PRODUCTION_URL`, with no new variable.
+
+- **Any signed-in user can expire `latest-posts`** (through either Server Action), at most once per
+  call; that only makes the next `/explore` visit fetch from the API. Rate limits for actions:
+  Phase 12.
+- **Random post ids fill the cache with misses** for minutes each, like unknown profile names.
+- **`/explore` can be up to 60 s behind** other people's posts (the author's own change shows at
+  once). After a week with no visit, the first visit waits for the API.
+- **No rate limit on reading posts** (Phase 12); creating (10) and editing (30) are limited per user
+  per 15 minutes.
 
 ## Troubleshooting
 

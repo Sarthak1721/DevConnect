@@ -52,5 +52,11 @@ export default defineConfig([
       next: { rootDir: 'apps/web/' },
       react: { version: '19.3' },
     },
+    rules: {
+      // User text (posts, profiles) is rendered as React elements only, which escape it. Inserting
+      // HTML would make our own parser the only thing between a post and running script
+      // (docs/adr/0019).
+      'react/no-danger': 'error',
+    },
   },
 ]);
