@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { PostListSection } from '@/components/posts/feed-view';
+import { PostDeletedNotice } from '@/components/posts/post-deleted-notice';
 import { PostSkeleton } from '@/components/posts/post-skeleton';
 import { ProfileSkeleton } from '@/components/public-profile/profile-skeleton';
 import { ProfileView } from '@/components/public-profile/profile-view';
@@ -26,6 +27,8 @@ export default function PublicProfilePage({ params }: PageProps<'/u/[username]'>
       <Link href="/" className="font-mono text-sm text-muted hover:text-ink">
         ~/devconnect
       </Link>
+      {/* Empty in the shared HTML; "Post deleted." after a delete on /p/<id> (?deleted=1). */}
+      <PostDeletedNotice />
       <Suspense fallback={<ProfileSkeleton />}>
         <ProfileContent params={params} />
       </Suspense>

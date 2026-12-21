@@ -486,7 +486,9 @@ empty cache, so only visits after it count).
    `/explore`, `/u/<you>` and the post's `/p/<id>`: it is there on each, without waiting.
 2. Edit it: the "edited" marker appears. Open the same post in a second tab, edit and save in the
    first, then save in the second: "This post was changed in another tab" with **Reload post**.
-3. Delete it (two steps): `/p/<id>` then shows "This post doesn't exist".
+3. Delete it (two steps) on its `/p/<id>` page: you land on your profile with "Post deleted.", the
+   post isn't listed, and the address has no `?deleted=`. Opening the old `/p/<id>` shows "This post
+   doesn't exist".
 4. Render logs: `post.created`, `post.edited`, `post.edit_conflict`, `post.deleted` with ids and
    lengths, and no post text.
 5. In the browser's network panel, the Server Action's response carries `X-Action-Revalidated: 1`.

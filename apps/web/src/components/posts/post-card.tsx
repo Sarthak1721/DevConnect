@@ -26,13 +26,20 @@ export function PostCard({
   post,
   onSaved,
   onDeleted,
+  onDeleteFinished,
   articleRef,
 }: {
   post: Post;
   /** Called with the saved post after an edit (or a reload after a conflict). */
   onSaved?: (post: Post) => void;
-  /** Called once the post is deleted, so the parent can remove it and move focus. */
-  onDeleted: (id: string) => void;
+  /** Called as soon as the API has deleted the post: a list chooses where focus goes next. */
+  onDeleted?: (id: string) => void;
+  /**
+   * Called after the caches have caught up too (the tab's lists, then the server's pages through
+   * refreshPostPages): /p/<id> leaves for the author's profile only then, so the profile can't
+   * show the deleted post.
+   */
+  onDeleteFinished?: (id: string) => void;
   articleRef?: Ref<HTMLElement>;
 }) {
   const session = useSession();
@@ -79,7 +86,12 @@ export function PostCard({
       )}
 
       {isOwner && !editing && (
-        <OwnerActions post={post} onEdit={() => setEditing(true)} onDeleted={onDeleted} />
+        <OwnerActions
+          post={post}
+          onEdit={() => setEditing(true)}
+          onDeleted={onDeleted}
+          onDeleteFinished={onDeleteFinished}
+        />
       )}
     </article>
   );
@@ -89,10 +101,12 @@ function OwnerActions({
   post,
   onEdit,
   onDeleted,
+  onDeleteFinished,
 }: {
   post: Post;
   onEdit: () => void;
-  onDeleted: (id: string) => void;
+  onDeleted?: (id: string) => void;
+  onDeleteFinished?: (id: string) => void;
 }) {
   const { afterDelete } = usePostCache();
   const [confirming, setConfirming] = useState(false);
@@ -112,8 +126,9 @@ function OwnerActions({
         return;
       }
     }
-    onDeleted(post.id);
-    await afterDelete(post.id);
+    onDeleted?.(post.id);
+    await afterDelete(post.id); // the tab's lists, then (awaited) the server's cached pages
+    onDeleteFinished?.(post.id);
   }
 
   return (
