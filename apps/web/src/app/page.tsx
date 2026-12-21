@@ -6,7 +6,7 @@ import { HomeActions } from '@/components/home-actions';
 export default function HomePage() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-8 px-6 py-16">
-      <p className="font-mono text-sm text-muted">~/devconnect · phase 3 of 18</p>
+      <p className="font-mono text-sm text-muted">~/devconnect · in active development</p>
 
       <div className="space-y-4">
         <h1 className="text-4xl font-semibold tracking-tight">DevConnect</h1>
