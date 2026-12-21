@@ -1,0 +1,29 @@
+/**
+ * Cache tags of the post pages (docs/deployment.md, "How the post pages are served"). The cached
+ * fetches set them; the Server Actions expire them after the author's own change.
+ *
+ * Every tag has a prefix that ends in ":", and neither post ids nor usernames can contain ":", so
+ * no tag can collide with another: a user called "latest" gets "user-posts:latest", never
+ * "latest-posts". Tags are stored in plain text by the cache, so they hold only public data.
+ */
+
+/** One post's page, /p/<id>. */
+export function postTag(id: string): string {
+  return `post:${id}`;
+}
+
+/** The first page of an author's posts, on /u/<username>. */
+export function userPostsTag(username: string): string {
+  return `user-posts:${username.toLowerCase()}`;
+}
+
+/**
+ * Everything that shows this author's name: their post pages and their list. A rename in the
+ * profile editor expires it, so the new name shows everywhere at once.
+ */
+export function authorTag(username: string): string {
+  return `author:${username.toLowerCase()}`;
+}
+
+/** The first page of /explore (and /feed): the latest posts from everyone. */
+export const LATEST_POSTS_TAG = 'latest-posts';
