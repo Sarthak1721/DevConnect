@@ -34,6 +34,7 @@ Base URL: `/api/v1`. Locally the API listens on <http://localhost:4000>; the web
 | `NOT_FOUND`                     | 404    | No such route or resource                                                |
 | `EMAIL_TAKEN`, `USERNAME_TAKEN` | 409    | Already registered; `details` names the field                            |
 | `SYNC_IN_PROGRESS`              | 409    | A GitHub refresh for this user is already running                        |
+| `EDIT_CONFLICT`                 | 409    | The post changed since the version being edited: reload it, then save    |
 | `PAYLOAD_TOO_LARGE`             | 413    | Body over 100 kB                                                         |
 | `RATE_LIMITED`                  | 429    | Too many attempts; see the `Retry-After` header (seconds)                |
 | `INTERNAL_ERROR`                | 500    | A bug; the response never includes internals                             |
@@ -420,6 +421,107 @@ Credential: access token. Unlinks: the account and its snapshot are deleted, and
 loses its GitHub section. `204`, also when nothing was linked. Nothing needs revoking at GitHub: the
 grant was already deleted when the account was linked.
 
+## Posts
+
+Posts are plain text with code: a line ` ```ts ` (a language tag is optional) opens a code
+block, a line ` ``` ` closes it, and a pair of backticks on one line makes inline code. The
+API stores the text as written; the web app renders it ([ADR 0019](adr/0019-post-content-format-and-rendering.md)).
+
+The post shape (`postSchema` in `packages/shared/src/posts.ts`), returned by every endpoint below:
+
+````json
+{
+  "id": "01953f2a-7c1e-7b40-9a11-3c5d2e8f4a10",
+  "author": { "username": "aarav-mehta", "name": "Aarav Mehta" },
+  "content": "Fixed it:\n```ts\nconst x = 1;\n```",
+  "createdAt": "2026-12-19T09:30:00.123Z",
+  "editedAt": null,
+  "likeCount": 0,
+  "commentCount": 0
+}
+````
+
+- `id` is a lower-case UUID. Any other spelling (upper case, braces, no hyphens) answers `404`
+  without a query.
+- Times are UTC with milliseconds. `editedAt` is `null` until the first edit that changes the text;
+  it is also the post's version for editing (below).
+- **Content rules** (`postContentSchema`): 1–3,000 code points after trimming (an emoji counts as
+  one); `\r\n` and `\r` are stored as `\n`; control characters other than tab and newline are
+  refused, and so are the invisible text-direction controls U+202A–U+202E and U+2066–U+2069
+  ("Remove invisible text-direction characters."). The database refuses the same characters
+  (migration 0006).
+- Deleting a post deletes its likes and comments.
+
+### `GET /posts`
+
+Credential: none. The latest posts from everyone, newest first, one page (see Pagination below).
+
+```json
+{ "success": true, "data": [/* up to `limit` posts */], "meta": { "nextCursor": "MjAyNi0xMi0x…" } }
+```
+
+### `GET /users/:username/posts`
+
+Credential: none. One developer's posts, newest first, paged the same way. The username is
+matched case-insensitively. An unknown username answers `404`; a developer with no posts gets
+`data: []`.
+
+**Pagination** (both lists). Pages are cut with a keyset, not an offset, so a deep page costs the
+same as the first and a new post never shifts a page you are reading.
+
+| Query parameter | Rules                                                                                                                      |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `limit`         | 1–50, default 20; digits only (`limit=abc`, `0`, `51` or a repeated `limit` answer `400 VALIDATION_ERROR`)                 |
+| `cursor`        | Opaque: pass back `meta.nextCursor` from the previous page unchanged. A cursor that wasn't issued by the API answers `400` |
+
+`meta.nextCursor` is `null` on the last page. Ties between posts created in the same millisecond
+are broken by id, so no post is skipped or repeated.
+
+### `GET /posts/:id`
+
+Credential: none. `200 { data: Post }`, or `404`.
+
+### `POST /posts`
+
+Credential: access token. Rate limit: 10 per user per 15 minutes. Body `{ "content": "…" }` (only
+that field). `201` with `Location: /api/v1/posts/<id>` and the post.
+
+| Answer                 | When                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `400 VALIDATION_ERROR` | the content breaks a rule above; `details` is `[{ path: "content", message }]` |
+| `401 UNAUTHENTICATED`  | no token, or the account was deleted while the token was still valid           |
+| `429 RATE_LIMITED`     | the 11th post within the window (`Retry-After`)                                |
+
+### `PATCH /posts/:id`
+
+Credential: access token, author only. Rate limit: 30 per user per 15 minutes. Body
+`{ "content": "…", "expectedEditedAt": "2026-12-19T09:31:00.123Z" | null }`: the `editedAt` of the
+version being edited. The save happens only if the post is still at that version
+([ADR 0020](adr/0020-post-editing-with-a-version-precondition.md)):
+
+```jsonc
+// someone saved a newer edit in another tab
+// → 409
+{
+  "success": false,
+  "message": "This post was changed somewhere else. Reload it before saving.",
+  "error": { "code": "EDIT_CONFLICT", "requestId": "…" },
+}
+```
+
+| Answer               | When                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| `200 { data: Post }` | saved. `editedAt` is set to the save time (and always grows); unchanged text keeps it      |
+| `400`                | the body breaks a rule (`expectedEditedAt` must be an ISO time with milliseconds, or null) |
+| `404 NOT_FOUND`      | no such post, or it is someone else's (the answer doesn't say which)                       |
+| `409 EDIT_CONFLICT`  | the post changed since that version: fetch it again (`GET /posts/:id`) before saving       |
+| `429 RATE_LIMITED`   | the 31st edit within the window                                                            |
+
+### `DELETE /posts/:id`
+
+Credential: access token, author only. `204`; `404` for no such post or someone else's (a second
+delete of the same post is also `404`).
+
 ## Trying it from a terminal
 
 The browser handles cookies and headers for you; from a terminal you set them yourself. PowerShell
@@ -441,4 +543,10 @@ Invoke-RestMethod -Uri "$api/me" -Headers @{ Authorization = "Bearer $token" }
 Invoke-RestMethod -Method Patch -Uri 'http://localhost:4000/api/v1/users/me/profile' `
   -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' `
   -Body (@{ headline = 'Backend engineer' } | ConvertTo-Json)
+
+# Write a post, then read the latest two
+Invoke-RestMethod -Method Post -Uri 'http://localhost:4000/api/v1/posts' `
+  -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' `
+  -Body (@{ content = 'Hello from PowerShell' } | ConvertTo-Json)
+Invoke-RestMethod -Uri 'http://localhost:4000/api/v1/posts?limit=2'
 ```

@@ -86,6 +86,8 @@ Conventions (ADR 0009): `uuid DEFAULT uuidv7()` keys, `timestamptz(3)` timestamp
 | Reserved usernames (admin, support, ...) | `RESERVED_USERNAMES` in `packages/shared`             | — (`me` is impossible anyway: 3-char minimum)     |
 | A session is revoked                     | checks the whole family at use time (ADR 0011)        | partial index `refresh_tokens_revoked_family_idx` |
 | At most 6 featured GitHub repositories   | `MAX_FEATURED_REPOS`; one `UPDATE` sets the whole set | — (one statement, so no race; see below)          |
+| Post text characters (Phase 6)           | `postContentSchema`: friendly messages                | `posts_content_characters` (0006)                 |
+| An edit is based on the current version  | `edited_at IS NOT DISTINCT FROM $v` in the `UPDATE`   | — (one statement; see Posts below)                |
 
 ## Indexes and the queries they serve
 
@@ -94,19 +96,21 @@ posts generated with `pnpm db:seed:large`; the development machine's numbers are
 [Measurements](#measurements). "Buffers" counts the 8 kB pages read: it shows how much work a
 query does, independent of how fast the machine is.
 
-| Query                                                              | Index                                                                  | Plan                                                                | Buffers |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------- | ------- |
-| Explore, first page (`ORDER BY created_at DESC, id DESC LIMIT 21`) | `posts_created_idx`                                                    | Index Only Scan                                                     | 4       |
-| Explore, next page (keyset: `WHERE (created_at, id) < (…)`)        | `posts_created_idx`                                                    | Index Only Scan                                                     | 4       |
-| Explore, page 2,000 with `OFFSET 40000`                            | `posts_created_idx`                                                    | Index Only Scan, 40,021 rows read and thrown away                   | 426     |
-| Profile timeline (`WHERE author_id = …`)                           | `posts_author_created_idx`                                             | Index Only Scan                                                     | 4       |
-| Comment thread (`WHERE post_id = … AND parent_id IS NULL`)         | `comments_post_created_idx`                                            | Index Scan + filter                                                 | 4       |
-| Followers list of the most-followed user                           | `follows_followee_created_idx`                                         | Index Only Scan                                                     | 4       |
-| "Which of these 20 posts did I like?"                              | `post_likes_pkey`                                                      | Index Only Scan                                                     | 3       |
-| Full-text search (`search_vector @@ websearch_to_tsquery(…)`)      | `posts_search_vector_idx` (GIN)                                        | Bitmap Index Scan                                                   | 54      |
-| "Has this session been revoked?" (every refresh, lesson 4)         | `refresh_tokens_revoked_family_idx` (partial)                          | Index Only Scan                                                     | 2       |
-| Public profile by username (users + profiles + skills, Phase 4)    | `users_username_key`, `profiles_pkey`, `user_skills_user_position_key` | Index Scans (dev machine, 2026-12-18)                               | 13      |
-| …plus the GitHub section (30 repos, Phase 5)                       | + `github_accounts_pkey`, `github_repositories_user_repo_key`          | Index Scan + Bitmap Heap Scan, top-N sort (dev machine, 2026-12-18) | 62      |
+| Query                                                               | Index                                                                  | Plan                                                                | Buffers |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------- | ------- |
+| Explore, first page (`ORDER BY created_at DESC, id DESC LIMIT 21`)  | `posts_created_idx`                                                    | Index Only Scan                                                     | 4       |
+| Explore, next page (keyset: `WHERE (created_at, id) < (…)`)         | `posts_created_idx`                                                    | Index Only Scan                                                     | 4       |
+| Explore, page 2,000 with `OFFSET 40000`                             | `posts_created_idx`                                                    | Index Only Scan, 40,021 rows read and thrown away                   | 426     |
+| Profile timeline (`WHERE author_id = …`)                            | `posts_author_created_idx`                                             | Index Only Scan                                                     | 4       |
+| Comment thread (`WHERE post_id = … AND parent_id IS NULL`)          | `comments_post_created_idx`                                            | Index Scan + filter                                                 | 4       |
+| Followers list of the most-followed user                            | `follows_followee_created_idx`                                         | Index Only Scan                                                     | 4       |
+| "Which of these 20 posts did I like?"                               | `post_likes_pkey`                                                      | Index Only Scan                                                     | 3       |
+| Full-text search (`search_vector @@ websearch_to_tsquery(…)`)       | `posts_search_vector_idx` (GIN)                                        | Bitmap Index Scan                                                   | 54      |
+| "Has this session been revoked?" (every refresh, lesson 4)          | `refresh_tokens_revoked_family_idx` (partial)                          | Index Only Scan                                                     | 2       |
+| Public profile by username (users + profiles + skills, Phase 4)     | `users_username_key`, `profiles_pkey`, `user_skills_user_position_key` | Index Scans (dev machine, 2026-12-18)                               | 13      |
+| …plus the GitHub section (30 repos, Phase 5)                        | + `github_accounts_pkey`, `github_repositories_user_repo_key`          | Index Scan + Bitmap Heap Scan, top-N sort (dev machine, 2026-12-18) | 62      |
+| `/posts` as the API sends it, any page (content + authors, Phase 6) | `posts_created_idx`, `users_pkey`                                      | Index Scan + Memoize (dev machine, 2026-12-21)                      | 87      |
+| `/users/:username/posts`, any page (Phase 6)                        | `posts_author_created_idx`                                             | Index Scan (dev machine, 2026-12-21)                                | 24–25   |
 
 Reproduce any of them with `pnpm db:psql` and `EXPLAIN (ANALYZE, BUFFERS) <query>;`.
 
@@ -374,6 +378,117 @@ accounts × `generate_series` wrote the 1,000 users' rows interleaved, so each u
 together. Six runs: 1.473 ms (first, cold), then 0.915, 0.979, 0.832, 0.785, 0.826 ms: **median of
 the five warm runs 0.832 ms**.
 
+## Posts (Phase 6)
+
+`posts` existed since migration 0001 (with its counters from 0002); Phase 6 adds the API that
+writes it. One row per post: `author_id` (cascades from `users`), `content` (1–3,000 code points,
+checked since 0001), `created_at`, `edited_at` (null until the first real edit), `updated_at`, the
+like and comment counters, and a generated `search_vector` for a later phase.
+
+### What the database checks, and what only the API checks
+
+| Rule                                             | API (`postContentSchema`, friendly messages) | Database                                    |
+| ------------------------------------------------ | -------------------------------------------- | ------------------------------------------- |
+| 1–3,000 code points, not blank                   | yes                                          | `posts_content_valid` (0001)                |
+| No control characters but `\t` and `\n`; no `\r` | yes (`\r\n` and `\r` become `\n`)            | `posts_content_characters` (0006)           |
+| No bidi controls U+202A–U+202E, U+2066–U+2069    | yes ("Remove invisible text-direction …")    | `posts_content_characters` (0006)           |
+| Only the author edits or deletes                 | `WHERE id = $id AND author_id = $me`         | —                                           |
+| An edit is based on the current version          | `AND edited_at IS NOT DISTINCT FROM $v`      | — (same statement as the write, so no race) |
+
+### Migration 0006 (`posts_content_characters`)
+
+```sql
+ALTER TABLE "posts" ADD CONSTRAINT "posts_content_characters"
+  CHECK ("posts"."content" !~ '[\u0001-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]');
+```
+
+In a UTF-8 database, Postgres reads `\uXXXX` inside a regular expression as that code point, so the
+class is the real characters. Text that only _spells_ an escape (`\u202E` typed as six characters,
+`C:\Users\dev`) is ordinary text and is accepted; a constraint test checks both, which also proves
+the backslashes survived drizzle-kit. NUL can't be stored in `text` at all, so the class starts at
+U+0001. Right-to-left marks (U+061C, U+200E, U+200F) are allowed. Plain `ADD CONSTRAINT` (no
+`NOT VALID`): production had no posts before Phase 6, and the pre-check in
+[deployment.md](deployment.md#phase-6-release) confirms it. On the large seed (100,000 posts) the
+same pre-check found 0 breaking rows.
+
+### Lists: keyset pagination
+
+Both lists are ordered `created_at DESC, id DESC` and fetch `limit + 1` rows: if the extra row
+comes back, there is a next page, and its cursor is the last row kept. The cursor is
+`base64url("<created_at ISO>|<id>")`, decoded strictly (one spelling per cursor) and passed as
+bound parameters:
+
+```sql
+-- /posts (posts_created_idx); the second condition only with a cursor
+select p.id, p.content, to_char(p.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), …,
+       u.username, u.name
+  from posts as p join users as u on u.id = p.author_id
+ where true and (p.created_at, p.id) < ($1::timestamptz, $2::uuid)
+ order by p.created_at desc, p.id desc
+ limit 21;
+
+-- /users/:username/posts: first the author (users_username_key; none means 404), then
+-- (posts_author_created_idx), without the join
+select … from posts as p
+ where p.author_id = $1 and (p.created_at, p.id) < ($2::timestamptz, $3::uuid)
+ order by p.created_at desc, p.id desc limit 21;
+```
+
+The row comparison continues exactly after the previous page's last post; the id breaks ties
+between posts of the same millisecond. Timestamps are formatted by Postgres in UTC with
+milliseconds, so the ISO string the client sees, the cursor and the `timestamptz(3)` column agree
+to the millisecond (a JavaScript `Date` holds milliseconds exactly too).
+
+Measured on the large seed (dev machine, 2026-12-21; `EXPLAIN (ANALYZE, BUFFERS)`, the first run
+after the seed and the median of the next 5):
+
+| Query (as the API sends it, `limit 21`)        | Plan                                                    | Buffers | First run | Median of 5 |
+| ---------------------------------------------- | ------------------------------------------------------- | ------- | --------- | ----------- |
+| `/posts`, first page                           | Index Scan `posts_created_idx` + Memoize + `users_pkey` | 87      | 1.023 ms  | 0.381 ms    |
+| `/posts`, the page after 40,000 posts (keyset) | same                                                    | 87      | 0.552 ms  | 0.436 ms    |
+| Most prolific author (1,016 posts), first page | Index Scan `posts_author_created_idx`                   | 24      | 0.235 ms  | 0.080 ms    |
+| Same author, the page after 508 posts (keyset) | same                                                    | 25      | 0.226 ms  | 0.087 ms    |
+| One post by id (`/posts/:id`)                  | Index Scan `posts_pkey` + `users_pkey`                  | 7       | 0.072 ms  | 0.064 ms    |
+
+The deep page costs the same as the first: that is what the keyset buys. Why 87 buffers and not
+Phase 2's 4 (table above): Phase 2 measured an index-only query that read no column outside the
+index. The real query also reads each post's content from the table (21 posts on 21 different
+pages, plus 3 index pages: 24) and looks up each author in `users_pkey` (21 lookups of 3 pages:
+63; Memoize had no repeats to reuse on this page). The author list needs no join, hence 24. All
+pages came from the cache (`shared hit`): the seed had just written them.
+
+### Editing: `edited_at` is the version
+
+One statement does the precondition, the no-op rule and the growing version
+([ADR 0020](adr/0020-post-editing-with-a-version-precondition.md)):
+
+```sql
+with upd as (
+  update posts
+     set content    = $content,
+         edited_at  = case when content is distinct from $content       -- old value on the right
+                           then greatest(now(), edited_at + interval '1 millisecond')
+                           else edited_at end,                          -- unchanged text keeps it
+         updated_at = now()
+   where id = $id and author_id = $me
+     and edited_at is not distinct from $expected::timestamptz
+  returning …)
+select … from upd join users u on u.id = upd.author_id;
+```
+
+- `IS NOT DISTINCT FROM` matches two NULLs ("never edited"), which `=` doesn't.
+- `greatest(now(), edited_at + 1 ms)` makes every real edit a new version, even two edits in one
+  millisecond. GREATEST ignores NULLs, so the first edit gets `now()`. A test sets `edited_at`
+  into the future and checks that the next edit gives exactly that plus 1 ms.
+- `updated_at` is set in the SQL: Drizzle's `$onUpdate` only runs in its query builder.
+- No row back: a second query (`select 1 … where id = $id and author_id = $me`) tells a conflict
+  (`409`) from a missing or foreign post (`404`).
+- The counter triggers update `like_count` and `comment_count` but never `edited_at`, so a like
+  never makes an open editor's save fail.
+
+Deleting a post cascades to its likes and comments, and the statement-level trigger lowers the
+author's `post_count` (ADR 0010).
+
 ## Triggers
 
 Migration `0002_counters_and_rules.sql`:
@@ -412,6 +527,10 @@ Both replace all data and refuse to run against anything but a database on this 
 GitHub logins contain two hyphens in a row (`devconnect--seed-aarav`, `devconnect--load-<n>`),
 which GitHub doesn't allow, so no seeded link can lead to a real person's account.
 `db:seed:large` prints each step's duration and the final table sizes.
+
+The dev seed's 17 posts include code blocks (` ```ts `, ` ```sql `), inline code, one
+edited post (`aarav-mehta`) and one long post of 2,939 code points (`diego`); `dev.ts` checks every
+seeded post with `postContentSchema`, so a seed can't store what the API would refuse.
 
 ## Measurements
 
@@ -458,15 +577,19 @@ Postgres restart (cold cache, 99 pages from disk), the keyset query ran warm.
 
 ### Other
 
-| Metric                                                                     | Value                                                                                |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Integration test suite (49 tests, Phase 2)                                 | 10.9 s, 11.1 s (two runs)                                                            |
-| Integration test suite (83 tests, Phase 3)                                 | 23.6 s with the dev server stopped; 36.8 s with the dev server and a browser running |
-| CI pipeline, Phase 2 (PR #1, GitHub Actions)                               | 54 s                                                                                 |
-| CI pipeline, Phase 3 (PR #2, GitHub Actions)                               | about 1 min (as GitHub displays it, rounded)                                         |
-| Revoked-session check (lesson 4), one run                                  | 2 pages, 0.14 ms with the partial index; 4,513 pages, 20.9 ms without it (Seq Scan)  |
-| Integration test suite (137 tests, Phase 4)                                | 36.6 s (one run, 2026-12-18, no servers running)                                     |
-| `db:seed:large` GitHub step (1,000 accounts, 30,000 repositories), one run | 1.2 s (2026-12-18); whole seed 111.4 s that run                                      |
-| `pnpm db:seed:large --posts 1000000` total time                            | To be measured                                                                       |
-| Size of `posts` at 1,000,000 posts                                         | To be measured                                                                       |
-| OFFSET vs keyset time, warm cache, median of 5 runs                        | To be measured (Phase 9)                                                             |
+| Metric                                                                     | Value                                                                                                                                    |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Integration test suite (49 tests, Phase 2)                                 | 10.9 s, 11.1 s (two runs)                                                                                                                |
+| Integration test suite (83 tests, Phase 3)                                 | 23.6 s with the dev server stopped; 36.8 s with the dev server and a browser running                                                     |
+| CI pipeline, Phase 2 (PR #1, GitHub Actions)                               | 54 s                                                                                                                                     |
+| CI pipeline, Phase 3 (PR #2, GitHub Actions)                               | about 1 min (as GitHub displays it, rounded)                                                                                             |
+| Revoked-session check (lesson 4), one run                                  | 2 pages, 0.14 ms with the partial index; 4,513 pages, 20.9 ms without it (Seq Scan)                                                      |
+| Integration test suite (137 tests, Phase 4)                                | 36.6 s (one run, 2026-12-18, no servers running)                                                                                         |
+| `db:seed:large` GitHub step (1,000 accounts, 30,000 repositories), one run | 1.2 s (2026-12-18); whole seed 111.4 s that run                                                                                          |
+| `pnpm db:seed:large --posts 1000000` total time                            | To be measured                                                                                                                           |
+| Size of `posts` at 1,000,000 posts                                         | To be measured                                                                                                                           |
+| OFFSET vs keyset time, warm cache, median of 5 runs                        | To be measured (Phase 9)                                                                                                                 |
+| `db:seed:large`, one run (2026-12-21)                                      | 105.8 s in total; posts step 6.9 s                                                                                                       |
+| API time per request, dev seed, `pnpm dev:api` (2026-12-21)                | median of runs 2–6 (first run): `POST /posts` 10 ms (20), `GET /posts` 3 ms (5), `GET /posts/:id` 2 ms (3), `DELETE /posts/:id` 5 ms (8) |
+| `GET /posts?limit=20` response size, dev seed (17 posts, uncompressed)     | 8,964 bytes                                                                                                                              |
+| `GET /posts` worst case, computed (3,000 four-byte code points per post)   | 249,132 bytes for 20 posts; 622,632 bytes for 50 (uncompressed)                                                                          |
