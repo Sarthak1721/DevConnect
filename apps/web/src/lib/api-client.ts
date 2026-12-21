@@ -1,5 +1,5 @@
 import { apiErrorSchema, apiSuccessSchema, type ErrorCode } from '@devconnect/shared';
-import type { ZodType } from 'zod';
+import { z, type ZodType } from 'zod';
 import { getAccessToken, refreshSession } from './session';
 
 /**
@@ -48,8 +48,31 @@ type RequestOptions<TData> = {
 
 export async function apiFetch<TData = undefined>(
   path: string,
-  { method = 'GET', body, schema, auth = false, signal }: RequestOptions<TData> = {},
+  options: RequestOptions<TData> = {},
 ): Promise<TData> {
+  const response = await request(path, options);
+  if (response.status === 204 || options.schema === undefined) return undefined as TData;
+  // No meta expected: z.unknown() accepts its absence and ignores anything there.
+  return (await parseEnvelope(response, options.schema, z.unknown())).data;
+}
+
+/**
+ * Like apiFetch, for responses whose envelope also carries `meta` (the post lists' nextCursor):
+ * returns both, each checked against its schema.
+ */
+export async function apiFetchWithMeta<TData, TMeta>(
+  path: string,
+  options: RequestOptions<TData> & { schema: ZodType<TData>; metaSchema: ZodType<TMeta> },
+): Promise<{ data: TData; meta: TMeta }> {
+  const response = await request(path, options);
+  return parseEnvelope(response, options.schema, options.metaSchema);
+}
+
+/** Sends the request (refreshing an expired token once) and throws for any non-2xx answer. */
+async function request<TData>(
+  path: string,
+  { method = 'GET', body, auth = false, signal }: RequestOptions<TData>,
+): Promise<Response> {
   // First authenticated call after a page load: get an access token before sending anything.
   if (auth && getAccessToken() === null) await refreshSession();
 
@@ -83,9 +106,16 @@ export async function apiFetch<TData = undefined>(
   }
 
   if (!response.ok) throw await toApiRequestError(response);
-  if (response.status === 204 || schema === undefined) return undefined as TData;
+  return response;
+}
 
-  const parsed = apiSuccessSchema(schema).safeParse(await response.json());
+async function parseEnvelope<TData, TMeta>(
+  response: Response,
+  schema: ZodType<TData>,
+  metaSchema: ZodType<TMeta>,
+): Promise<{ data: TData; meta: TMeta }> {
+  const envelope = apiSuccessSchema(schema).extend({ meta: metaSchema });
+  const parsed = envelope.safeParse(await response.json());
   if (!parsed.success) {
     throw new ApiRequestError(
       response.status,
@@ -93,7 +123,7 @@ export async function apiFetch<TData = undefined>(
       'The server sent an unexpected response.',
     );
   }
-  return parsed.data.data;
+  return { data: parsed.data.data, meta: parsed.data.meta };
 }
 
 /** Reads the error code without consuming the body (a clone is read instead). */

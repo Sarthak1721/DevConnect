@@ -1,0 +1,246 @@
+'use client';
+
+import type { Post } from '@devconnect/shared';
+import Link from 'next/link';
+import { type Ref, useState } from 'react';
+import { useSession } from '@/hooks/use-session';
+import { ApiRequestError } from '@/lib/api-client';
+import { deletePost, fetchPost, updatePost } from '@/lib/posts-api';
+import { formatUtcDateTime } from '@/lib/profile-format';
+import { PostContent } from './post-content';
+import { PostTextField } from './post-text-field';
+import { contentProblem, postErrorMessage, usePostCache } from './use-post-mutations';
+
+const BUTTON =
+  'rounded-md border border-line px-3 py-1 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60';
+
+/**
+ * One post. The page around it is the same cached HTML for everyone: Edit and Delete are decided
+ * here, in the browser, from the session. On the server (and while the session loads) useSession
+ * reports "loading", so the cached HTML never contains them.
+ *
+ * Times are shown in UTC (formatUtcDateTime): the same text on the server and in every browser,
+ * and nothing relative ("2 hours ago") that a cached page would get wrong.
+ */
+export function PostCard({
+  post,
+  onSaved,
+  onDeleted,
+  articleRef,
+}: {
+  post: Post;
+  /** Called with the saved post after an edit (or a reload after a conflict). */
+  onSaved?: (post: Post) => void;
+  /** Called once the post is deleted, so the parent can remove it and move focus. */
+  onDeleted: (id: string) => void;
+  articleRef?: Ref<HTMLElement>;
+}) {
+  const session = useSession();
+  const isOwner =
+    session.status === 'authenticated' && session.user.username === post.author.username;
+  const [editing, setEditing] = useState(false);
+
+  return (
+    <article
+      ref={articleRef}
+      tabIndex={-1}
+      aria-labelledby={`post-${post.id}-author`}
+      className="space-y-3 rounded-lg border border-line bg-surface p-4 focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      <header className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+        <Link
+          id={`post-${post.id}-author`}
+          href={`/u/${post.author.username}`}
+          className="font-medium break-words hover:underline"
+        >
+          {post.author.name} <span className="font-mono text-muted">@{post.author.username}</span>
+        </Link>
+        <Link href={`/p/${post.id}`} className="text-muted hover:underline">
+          <time dateTime={post.createdAt}>{formatUtcDateTime(post.createdAt)}</time>
+        </Link>
+        {post.editedAt && (
+          <span className="text-muted">
+            · edited <time dateTime={post.editedAt}>{formatUtcDateTime(post.editedAt)}</time>
+          </span>
+        )}
+      </header>
+
+      {editing ? (
+        <PostEditor
+          post={post}
+          onDone={(saved) => {
+            setEditing(false);
+            if (saved) onSaved?.(saved);
+          }}
+        />
+      ) : (
+        <PostContent content={post.content} />
+      )}
+
+      {isOwner && !editing && (
+        <OwnerActions post={post} onEdit={() => setEditing(true)} onDeleted={onDeleted} />
+      )}
+    </article>
+  );
+}
+
+function OwnerActions({
+  post,
+  onEdit,
+  onDeleted,
+}: {
+  post: Post;
+  onEdit: () => void;
+  onDeleted: (id: string) => void;
+}) {
+  const { afterDelete } = usePostCache();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  async function confirmDelete() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await deletePost(post.id);
+    } catch (caught) {
+      // Already gone (deleted in another tab): the outcome the author wanted.
+      if (!(caught instanceof ApiRequestError && caught.status === 404)) {
+        setError(postErrorMessage(caught));
+        setBusy(false);
+        return;
+      }
+    }
+    onDeleted(post.id);
+    await afterDelete(post.id);
+  }
+
+  return (
+    <div className="space-y-2">
+      {confirming ? (
+        <div role="group" aria-label="Confirm delete" className="flex flex-wrap items-center gap-2">
+          <span className="text-sm">Delete permanently? Its likes and comments go too.</span>
+          <button
+            type="button"
+            onClick={confirmDelete}
+            disabled={busy}
+            autoFocus
+            className={`${BUTTON} border-danger text-danger`}
+          >
+            {busy ? 'Deleting…' : 'Delete permanently'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirming(false)}
+            disabled={busy}
+            className={BUTTON}
+          >
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <button type="button" onClick={onEdit} className={BUTTON}>
+            Edit
+          </button>
+          <button type="button" onClick={() => setConfirming(true)} className={BUTTON}>
+            Delete
+          </button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Inline editing. The save sends back the editedAt this editor loaded: if the post changed in
+ * another tab since, the API answers 409 EDIT_CONFLICT instead of overwriting that newer edit
+ * (docs/adr/0020). The draft is kept until the author chooses to reload.
+ */
+function PostEditor({ post, onDone }: { post: Post; onDone: (saved?: Post) => void }) {
+  const { afterEdit } = usePostCache();
+  const [base, setBase] = useState(post);
+  const [draft, setDraft] = useState(post.content);
+  const [error, setError] = useState<string>();
+  const [conflict, setConflict] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    const problem = contentProblem(draft);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    try {
+      const saved = await updatePost(base.id, draft, base.editedAt);
+      onDone(saved);
+      await afterEdit(saved);
+    } catch (caught) {
+      if (caught instanceof ApiRequestError && caught.code === 'EDIT_CONFLICT') {
+        setConflict(true);
+      } else {
+        setError(postErrorMessage(caught));
+      }
+      setBusy(false);
+    }
+  }
+
+  async function reload() {
+    setBusy(true);
+    try {
+      const latest = await fetchPost(base.id);
+      setBase(latest);
+      setDraft(latest.content);
+      setConflict(false);
+      setError(undefined);
+      await afterEdit(latest); // the lists show the newer version too
+    } catch (caught) {
+      setError(postErrorMessage(caught));
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="space-y-3">
+      <PostTextField
+        label="Edit post"
+        value={draft}
+        onChange={setDraft}
+        error={error}
+        disabled={busy}
+        autoFocus
+      />
+      {conflict && (
+        <div role="alert" className="space-y-2 rounded-md border border-danger p-3 text-sm">
+          <p>
+            This post was changed in another tab. Reload it to see that version; your text here will
+            be replaced.
+          </p>
+          <button type="button" onClick={reload} disabled={busy} className={BUTTON}>
+            Reload post
+          </button>
+        </div>
+      )}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={save}
+          disabled={busy || conflict}
+          className="rounded-md bg-accent px-3 py-1 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
+        >
+          {busy && !conflict ? 'Saving…' : 'Save'}
+        </button>
+        <button type="button" onClick={() => onDone()} disabled={busy} className={BUTTON}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}

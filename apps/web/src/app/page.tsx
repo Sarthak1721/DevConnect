@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { ApiStatus } from '@/components/api-status';
 import { HomeActions } from '@/components/home-actions';
 
@@ -16,6 +17,10 @@ export default function HomePage() {
       </div>
 
       <HomeActions />
+
+      <Link href="/explore" className="self-start font-medium underline underline-offset-4">
+        Read the latest posts
+      </Link>
 
       <ApiStatus />
 
