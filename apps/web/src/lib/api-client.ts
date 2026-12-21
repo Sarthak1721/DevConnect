@@ -52,8 +52,9 @@ export async function apiFetch<TData = undefined>(
 ): Promise<TData> {
   const response = await request(path, options);
   if (response.status === 204 || options.schema === undefined) return undefined as TData;
-  // No meta expected: z.unknown() accepts its absence and ignores anything there.
-  return (await parseEnvelope(response, options.schema, z.unknown())).data;
+  // No meta expected. .optional() matters: in Zod 4 a key typed z.unknown() is still required,
+  // so without it every response without `meta` would be refused.
+  return (await parseEnvelope(response, options.schema, z.unknown().optional())).data;
 }
 
 /**

@@ -72,6 +72,7 @@ export function PostCard({
             setEditing(false);
             if (saved) onSaved?.(saved);
           }}
+          onReloaded={(latest) => onSaved?.(latest)}
         />
       ) : (
         <PostContent content={post.content} />
@@ -162,7 +163,16 @@ function OwnerActions({
  * another tab since, the API answers 409 EDIT_CONFLICT instead of overwriting that newer edit
  * (docs/adr/0020). The draft is kept until the author chooses to reload.
  */
-function PostEditor({ post, onDone }: { post: Post; onDone: (saved?: Post) => void }) {
+function PostEditor({
+  post,
+  onDone,
+  onReloaded,
+}: {
+  post: Post;
+  onDone: (saved?: Post) => void;
+  /** The newer version fetched after a conflict: the card shows it too, even if editing is cancelled. */
+  onReloaded: (latest: Post) => void;
+}) {
   const { afterEdit } = usePostCache();
   const [base, setBase] = useState(post);
   const [draft, setDraft] = useState(post.content);
@@ -200,7 +210,8 @@ function PostEditor({ post, onDone }: { post: Post; onDone: (saved?: Post) => vo
       setDraft(latest.content);
       setConflict(false);
       setError(undefined);
-      await afterEdit(latest); // the lists show the newer version too
+      onReloaded(latest); // this page's own copy (/p/<id>)
+      await afterEdit(latest); // and every cached list
     } catch (caught) {
       setError(postErrorMessage(caught));
     }

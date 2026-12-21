@@ -50,7 +50,8 @@ export async function generateMetadata({ params }: PageProps<'/p/[id]'>): Promis
   if (post === undefined) return { title: 'Post' };
 
   return {
-    title: `${post.author.name} on DevConnect`,
+    // absolute: the layout's "%s · DevConnect" template would repeat the name of the site.
+    title: { absolute: `${post.author.name} on DevConnect` },
     description: postExcerpt(post.content) || `A post by @${post.author.username} on DevConnect`,
     alternates: { canonical: `/p/${post.id}` },
   };

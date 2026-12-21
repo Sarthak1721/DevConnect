@@ -1,0 +1,60 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { apiFetch, apiFetchWithMeta, ApiRequestError } from './api-client';
+
+/** Answers every fetch with this JSON body and status. */
+function answer(body: unknown, status = 200) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() =>
+      Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+    ),
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('apiFetch', () => {
+  // Regression: in Zod 4 an object key typed z.unknown() is required, so an envelope schema with
+  // `meta: z.unknown()` refused every response without meta (sign-in, every save).
+  it('accepts a success envelope without meta', async () => {
+    answer({ success: true, data: { name: 'Ada' } });
+    await expect(apiFetch('/x', { schema: z.object({ name: z.string() }) })).resolves.toEqual({
+      name: 'Ada',
+    });
+  });
+
+  it('refuses data that does not match the schema', async () => {
+    answer({ success: true, data: { name: 42 } });
+    await expect(apiFetch('/x', { schema: z.object({ name: z.string() }) })).rejects.toBeInstanceOf(
+      ApiRequestError,
+    );
+  });
+});
+
+describe('apiFetchWithMeta', () => {
+  const schema = z.array(z.string());
+  const metaSchema = z.object({ nextCursor: z.string().nullable() });
+
+  it('returns the data and the meta', async () => {
+    answer({ success: true, data: ['a'], meta: { nextCursor: null } });
+    await expect(apiFetchWithMeta('/x', { schema, metaSchema })).resolves.toEqual({
+      data: ['a'],
+      meta: { nextCursor: null },
+    });
+  });
+
+  it('refuses a list response without its meta', async () => {
+    answer({ success: true, data: ['a'] });
+    await expect(apiFetchWithMeta('/x', { schema, metaSchema })).rejects.toBeInstanceOf(
+      ApiRequestError,
+    );
+  });
+});
