@@ -1,6 +1,7 @@
-import type { PostCursor } from '@devconnect/shared';
+import type { KeysetCursor } from '@devconnect/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../../db/client';
+import { iso } from '../../db/sql-helpers';
 
 /**
  * Every SQL statement of the posts module, written with Drizzle's `sql` tag: each ${value} is
@@ -23,9 +24,6 @@ export type PostRow = {
   comment_count: number;
 };
 
-const iso = (column: SQL) =>
-  sql`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-
 /** The post columns of a PostRow, for a query whose posts are called `p`. */
 const POST_COLUMNS = sql`p.id, p.content, ${iso(sql`p.created_at`)} as created_at,
   ${iso(sql`p.edited_at`)} as edited_at, p.like_count, p.comment_count`;
@@ -34,7 +32,7 @@ const POST_COLUMNS = sql`p.id, p.content, ${iso(sql`p.created_at`)} as created_a
 const RETURNED = sql`id, author_id, content, created_at, edited_at, like_count, comment_count`;
 
 /** "After this cursor" in the lists' (created_at DESC, id DESC) order, or nothing on page 1. */
-function after(cursor: PostCursor | undefined): SQL {
+function after(cursor: KeysetCursor | undefined): SQL {
   return cursor
     ? sql`and (p.created_at, p.id) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)`
     : sql``;
@@ -60,7 +58,7 @@ export async function findPost(id: string): Promise<PostRow | undefined> {
  * in the same millisecond, so none is skipped or shown twice.
  */
 export async function listLatestPosts(
-  cursor: PostCursor | undefined,
+  cursor: KeysetCursor | undefined,
   limit: number,
 ): Promise<PostRow[]> {
   const { rows } = await db.execute<PostRow>(sql`
@@ -90,7 +88,7 @@ export async function findAuthorByUsername(username: string): Promise<AuthorRow 
  */
 export async function listAuthorPosts(
   author: AuthorRow,
-  cursor: PostCursor | undefined,
+  cursor: KeysetCursor | undefined,
   limit: number,
 ): Promise<PostRow[]> {
   const { rows } = await db.execute<Omit<PostRow, 'username' | 'name'>>(sql`
@@ -182,4 +180,75 @@ export async function deletePost(id: string, userId: string): Promise<boolean> {
     sql`delete from posts where id = ${id} and author_id = ${userId} returning id`,
   );
   return rows.length > 0;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Likes and viewer state (Phase 7, docs/adr/0021)
+// ---------------------------------------------------------------------------------------------
+//
+// A like is two statements, each in autocommit (no transaction), on purpose:
+//
+//  1. INSERT … ON CONFLICT DO NOTHING (or DELETE) … RETURNING says whether this request changed a
+//     row. The statement-level trigger (migration 0002) then locks the post row FOR NO KEY UPDATE
+//     and moves like_count. In autocommit that lock is released when this one statement commits.
+//     Inside a transaction it would be held until COMMIT, so on a busy post every other like would
+//     also wait for our second statement and the round trip in between.
+//  2. SELECT like_count reads the new count. It can't be part of statement 1: a data-modifying
+//     CTE's outer SELECT sees the snapshot from before the statement, and the statement-level
+//     trigger only runs after the whole statement, so a `WITH ins AS (INSERT …) SELECT like_count`
+//     would return the old count.
+//
+// Between the two, someone else's like may land: the count returned is then theirs too, which is
+// the true count at that moment, never a drifted one.
+
+/** Likes the post. True when this call inserted the row; false when it already existed. Fails
+ * with 23503 when the post or the user doesn't exist. */
+export async function insertLike(userId: string, postId: string): Promise<boolean> {
+  const { rows } = await db.execute(sql`
+    insert into post_likes (user_id, post_id) values (${userId}, ${postId})
+    on conflict do nothing
+    returning 1
+  `);
+  return rows.length > 0;
+}
+
+/** Removes the like. True when this call deleted a row. */
+export async function deleteLike(userId: string, postId: string): Promise<boolean> {
+  const { rows } = await db.execute(
+    sql`delete from post_likes where user_id = ${userId} and post_id = ${postId} returning 1`,
+  );
+  return rows.length > 0;
+}
+
+/** The post's stored like_count, or undefined when the post doesn't exist (any more). */
+export async function readLikeCount(postId: string): Promise<number | undefined> {
+  const { rows } = await db.execute<{ like_count: number }>(
+    sql`select like_count from posts where id = ${postId}`,
+  );
+  return rows[0]?.like_count;
+}
+
+export type PostStateRow = {
+  post_id: string;
+  liked: boolean;
+  like_count: number;
+  comment_count: number;
+};
+
+/**
+ * The viewer's state of up to 50 posts in one query. The ids are bound as ONE parameter, a uuid[]
+ * (sql.param: node-postgres sends a JS array as a Postgres array literal), so the statement text
+ * is the same whatever the number of ids; a bare ${ids} would expand to ($1, $2, …), one
+ * parameter per id. Posts are found by posts_pkey, the viewer's likes by post_likes_pkey
+ * (user_id, post_id). Unknown ids simply match no row.
+ */
+export async function findPostStates(userId: string, ids: string[]): Promise<PostStateRow[]> {
+  const { rows } = await db.execute<PostStateRow>(sql`
+    select p.id as post_id, p.like_count, p.comment_count,
+           exists (select 1 from post_likes as l
+                    where l.user_id = ${userId} and l.post_id = p.id) as liked
+      from posts as p
+     where p.id = any(${sql.param(ids)}::uuid[])
+  `);
+  return rows;
 }

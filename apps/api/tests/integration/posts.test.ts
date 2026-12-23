@@ -1,9 +1,9 @@
 import {
   apiErrorSchema,
   apiSuccessSchema,
-  encodePostCursor,
+  encodeCursor,
   type Post,
-  postListMetaSchema,
+  listMetaSchema,
   postSchema,
 } from '@devconnect/shared';
 import { eq, sql } from 'drizzle-orm';
@@ -24,7 +24,7 @@ import {
 
 const app = createApp();
 const postResponse = apiSuccessSchema(postSchema);
-const listResponse = apiSuccessSchema(z.array(postSchema)).extend({ meta: postListMetaSchema });
+const listResponse = apiSuccessSchema(z.array(postSchema)).extend({ meta: listMetaSchema });
 const UNKNOWN_ID = '01953f2a-7c1e-7b40-9a11-3c5d2e8f4a10';
 
 beforeEach(async () => {
@@ -400,9 +400,9 @@ describe('post lists', () => {
   });
 
   it('refuses a malformed cursor with 400', async () => {
-    const good = encodePostCursor({ createdAt: '2026-12-19T09:30:00.123Z', id: UNKNOWN_ID });
-    const wrongDate = encodePostCursor({ createdAt: '2026-12-19', id: UNKNOWN_ID });
-    const wrongId = encodePostCursor({ createdAt: '2026-12-19T09:30:00.123Z', id: 'x' });
+    const good = encodeCursor({ createdAt: '2026-12-19T09:30:00.123Z', id: UNKNOWN_ID });
+    const wrongDate = encodeCursor({ createdAt: '2026-12-19', id: UNKNOWN_ID });
+    const wrongId = encodeCursor({ createdAt: '2026-12-19T09:30:00.123Z', id: 'x' });
 
     expect((await request(app).get(`/api/v1/posts?cursor=${good}`)).status).toBe(200);
     // One character changed (whichever it is), so the cursor is no longer one we issued.

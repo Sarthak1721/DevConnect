@@ -40,6 +40,10 @@ export const RATE_LIMITS = {
   postCreatePerUser: { name: 'post-create', limit: 10, windowSeconds: 15 * 60 },
   /** Post edits per user: fixing typos takes several saves in a row. */
   postEditPerUser: { name: 'post-edit', limit: 30, windowSeconds: 15 * 60 },
+  /** Likes and unlikes per user, together: a lot of reading and liking, but not a script. */
+  likeChangePerUser: { name: 'like-change', limit: 100, windowSeconds: 15 * 60 },
+  /** New comments and replies per user: a lively discussion, not a flood. */
+  commentCreatePerUser: { name: 'comment-create', limit: 30, windowSeconds: 15 * 60 },
 } satisfies Record<string, RateLimitRule>;
 
 export type RateLimitCheck = { rule: RateLimitRule; key: string };

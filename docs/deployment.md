@@ -332,17 +332,35 @@ posts streamed in by the `sin1` function from the remote cache (Runtime Cache on
 first pages are cached; "Load more" asks the API from the browser. `/u/<username>` streams its
 Posts section separately, so a new post never expires the profile.
 
-| Cached read (`apps/web/src/lib/server/posts.ts`) | Tags                                                     | Lifetime                                                                    |
-| ------------------------------------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------- |
-| One post (`/p/<id>`)                             | `post:<id>`, then `author:<username>` once it is fetched | days (`'days'`); a missing post 'minutes'                                   |
-| An author's first page (`/u/<username>`)         | `user-posts:<username>`, `author:<username>`             | days; an unknown name 'minutes'                                             |
-| Latest posts (`/explore`, `/feed`)               | `latest-posts`                                           | refreshed in the background after 60 s, served stale up to a week if unused |
+| Cached read (`apps/web/src/lib/server/`)        | Tags                                                     | Lifetime                                  |
+| ----------------------------------------------- | -------------------------------------------------------- | ----------------------------------------- |
+| One post (`/p/<id>`)                            | `post:<id>`, then `author:<username>` once it is fetched | `'frequent'`; a missing post `'minutes'`  |
+| Its first page of comments (`/p/<id>`, Phase 7) | `comments:<id>`                                          | `'frequent'`; a missing post `'minutes'`  |
+| An author's first page (`/u/<username>`)        | `user-posts:<username>`, `author:<username>`             | `'frequent'`; an unknown name `'minutes'` |
+| Latest posts (`/explore`, `/feed`)              | `latest-posts`                                           | `'frequent'`                              |
+
+`'frequent'` is a named profile in `apps/web/next.config.ts` (Phase 7): refreshed in the background
+once it is 60 s old, served stale for up to 5 minutes, kept a week. Every cached post page now shows
+counts that other people change (likes, comments), so none can be kept for days any more; the week
+means that after a quiet night a cached copy is still served at once while the API wakes up.
+
+**Counts and your own likes on cached pages (Phase 7).** A like changes no cached page and expires
+no tag: the cached counts are up to about a minute old for everyone. A signed-in viewer's browser
+asks `GET /users/me/post-states` for the posts on screen (one request per loaded page of up to 20)
+and lays the live counts and their own likes over the cached ones
+([ADR 0021](adr/0021-likes-and-counts-on-cached-pages.md)). Signed-out visitors see the cached
+counts. The comments section streams separately from the post, with its own error boundary, so a
+failing comments read leaves the post on screen with a Retry button.
 
 Two Server Actions expire tags right after the author's own change, after checking with the API
 whose token it is ([auth.md](auth.md#the-access-token-in-a-server-action-phase-4)):
 
 - `refreshPostPages(token, postId)`, after a create, edit or delete: refuses someone else's post
   (it asks `GET /posts/:id`), then expires `post:<id>`, `user-posts:<me>` and `latest-posts`.
+- `refreshComments(token, postId)`, after the caller's own comment, reply or delete (Phase 7):
+  checks the token is a live account's, then expires `comments:<id>`, so a reload shows the change.
+  It doesn't ask whose comment it was: any signed-in user may expire any post's comments (known
+  limitation below). `refreshPostPages` also expires `comments:<id>` when the post is gone.
 - `refreshPublicProfile(token)`, after a profile save: also expires `author:<me>` (every cached
   post page and list that shows the author's name) and `latest-posts`, so a new name shows
   everywhere at once.
@@ -497,6 +515,73 @@ empty cache, so only visits after it count).
 
 Record what you saw, and any timings, in [Measurements](#measurements).
 
+**Results (2026-12-23).** Source: Render's logs and the browser, read by Sarthak and his reviewer
+(measured, not invented).
+
+- Release: the Neon pre-check gave `0 | 0`; migrated at 14:46:34 IST, "Applied 1 new
+  migration(s); 7 in total."; release #24 merged with a merge commit at 14:55:34 IST; the Render
+  Manual Deploy started after the merge, checked out `0b79394`, logged "Database reachable
+  (602 ms)", and was live at 14:57:22 IST; `dist/server.js` 145.1 kB.
+- Checks 1–3 passed (16:25–16:32 IST, account `riya06`): "Posted.", and the post on `/feed`,
+  `/explore`, `/u/riya06` and `/p/<id>` at once; the "edited" marker; a save from a second, stale
+  tab showed "This post was changed in another tab" with **Reload post**, which loaded the other
+  tab's text; Delete on `/p/<id>` landed on the profile with "Post deleted.", without `?deleted=`
+  in the address; the old `/p/<id>` showed "This post doesn't exist".
+- Check 4, partly: `post.created` and `post.edited` lines carried ids and lengths (`changed: false`
+  for a no-op save), deletes answered `204`, and no log line had post text (earlier test runs that
+  day). The 409 run's log lines weren't read, so `post.edit_conflict` wasn't seen on production.
+- Checks 5 and 6: not done.
+- API durations: [Measurements](#measurements).
+
+## Phase 7 release
+
+Phase 7 adds likes and comments ([api.md](api.md#likes-and-viewer-state),
+[ADR 0021](adr/0021-likes-and-counts-on-cached-pages.md), [ADR 0022](adr/0022-comments.md)) and
+migration 0007. No new variable, and `render.yaml` doesn't change, so **the merge doesn't deploy
+the API by itself**: Render needs a Manual Deploy. In this order:
+
+**1. Pre-check Neon** (SQL Editor, production branch, read-only). Migration 0007 adds a `CHECK` on
+`comments.content`; an existing row that broke it would fail the migration:
+
+```sql
+SELECT count(*) AS comments,
+       count(*) FILTER (WHERE content ~ '[\u0001-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]') AS breaking_rows
+  FROM comments;
+```
+
+Expected: `0 | 0` (no API wrote comments before Phase 7). Anything else: stop; don't migrate.
+
+**2. Migrate Neon** from an up-to-date `develop` checkout, as in
+[First-time setup, step 3](#first-time-setup). Expected: `Applied 1 new migration(s); 8 in total.`
+The running Phase 6 API never writes comments.
+
+**3. Release:** pull request `develop` → `main`, **Create a merge commit**.
+
+**4. Render: Manual Deploy**, only after GitHub shows the merge. Check that the deploy log's
+`Checking out commit …` names the merge commit.
+
+**5. Vercel** deploys `main` by itself. **Open no `/p/…`, `/explore`, `/feed` or `/u/…` page until
+Render's new deploy is live:** the old API answers `404` to the new routes, and a post page would cache its comments as "not found" for minutes.
+
+**6. Check, on production** (account `riya06`, plus a second account for check 4):
+
+1. `/explore`: like a post, then unlike it; double-click Like fast: the button ends where the last
+   click left it. Reload: your like and the count are still right.
+2. Open a post: "Sign in to comment" when signed out; signed in, write a comment with a code block:
+   "Comment posted.", and it is at the top at once. Reload: it is still there.
+3. Reply to it: the replies open and the reply is at the end. Delete the comment: "Its 1 reply goes
+   too.", then "Comment deleted.", and the count drops by 2.
+4. As the second account, comment on `riya06`'s post; as `riya06`, delete that comment (the post's
+   author may).
+5. Render logs: `post.liked`, `post.unliked`, `comment.created`, `comment.deleted` (with
+   `byPostAuthor: true` for check 4), with ids and lengths, and no comment text.
+
+Record what you saw, and any timings, in [Measurements](#measurements).
+
+To reproduce the local numbers: `pnpm db:seed:large`, then the queries in
+[database.md](database.md#comments-and-likes-phase-7); `pnpm bench:likes` with `pnpm dev`
+running (it refuses anything but the local API and database).
+
 ## Smoke-test checks
 
 Run them on the production URLs. In PowerShell, set these first:
@@ -582,7 +667,8 @@ options and accepts the bypass until rate limiting is reworked (Phase 12) or dep
 
 ## Measurements
 
-Measured on 2026-12-17/18 (smoke test) and 2026-12-18 (Phase 4 release).
+Measured on 2026-12-17/18 (smoke test), 2026-12-18 (Phase 4 release) and 2026-12-23 (Phase 6
+release).
 
 | Metric                                                                                                                    | Value                                                                                                                                                                                                                                                             | How                                                                                                                                                                                                   |
 | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -605,6 +691,11 @@ Measured on 2026-12-17/18 (smoke test) and 2026-12-18 (Phase 4 release).
 | GitHub requests left after a 200, then after two 304s (`rateLimitRemaining`), locally                                     | 4,999, then 4,999 and 4,999: the 304s cost nothing                                                                                                                                                                                                                | dev log                                                                                                                                                                                               |
 | The same three on **production**, account `riya06`, 2026-12-18 18:34–18:35 UTC (2026-12-19 00:04–00:05 IST), one run each | Link callback 2,989 ms (`github.linked` `durationMs`; the access log line says 2991 ms). First full sync (`trigger: link`, 200, 2 repositories) 878 ms. Three refreshes with no changes (304): 448, 393 and 433 ms. `rateLimitRemaining` 4,999 after every call   | Render logs                                                                                                                                                                                           |
 | Public profile JSON, **locally** (dev seed, 2026-12-18): `aarav-mehta`, linked GitHub account with 6 repositories shown   | 2,308 bytes, of which the `github` part is 1,440. The same profile without GitHub wasn't measured. (617 bytes for `priya-nair`, a different profile with no GitHub link: not a before/after pair.)                                                                | `curl.exe -s -o NUL -w "%{size_download}" http://localhost:4000/api/v1/users/aarav-mehta`; the GitHub part: `JSON.stringify(data.github).length` of that response (ASCII only, so characters = bytes) |
+| Phase 6 release and deploy, **production** (2026-12-23)                                                                   | Migrated 14:46:34 IST; release #24 merged 14:55:34 IST; Render Manual Deploy of `0b79394` logged "Database reachable (602 ms)" and was live at 14:57:22 IST; `dist/server.js` 145.1 kB                                                                            | Render logs, read by Sarthak and his reviewer                                                                                                                                                         |
+| Post API durations, **production**, account `riya06`, two sessions on 2026-12-23                                          | `POST /posts` 117 ms (first session) and 36 ms (second); `GET /posts` 2–18 ms; `GET /posts/:id` 2–4 ms; `GET /users/riya06/posts` 5–33 ms, median 5.5 ms of 10; `PATCH /posts/:id` 6–14 ms; `DELETE /posts/:id` 12–14 ms                                          | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
+| First requests after a deploy or an idle spell, **production**, 2026-12-23                                                | The first auth refresh after the deploy 925 ms, then 13–23 ms; in the second session the first requests after an idle spell 640–833 ms, then 12–17 ms (likely Neon waking from scale-to-zero; not proven)                                                         | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
+| Like, comment and post-states API durations, **production** (Phase 7 release)                                             | To be measured                                                                                                                                                                                                                                                    |
+| Like burst and comment queries, **locally** (2026-12-23)                                                                  | See [database.md](database.md#comments-and-likes-phase-7): 50 likes of one post 102 ms median per request in the API log vs 50 ms over 50 posts; comment pages 0.46–0.79 ms (median of 5)                                                                         |
 
 What both runs support: **a `304` used none of GitHub's request limit** (`rateLimitRemaining` stayed
 at 4,999 throughout, locally and on production). Whether a `304` also saves time is open: locally
@@ -725,6 +816,16 @@ Findings:
   once). After a week with no visit, the first visit waits for the API.
 - **No rate limit on reading posts** (Phase 12); creating (10) and editing (30) are limited per user
   per 15 minutes.
+- **Any signed-in user can expire any post's comments** (`refreshComments`), at most once per call;
+  that only makes the next visit to that post fetch its comments from the API. Rate limits for
+  actions: Phase 12.
+- **Cached counts can be about a minute old** for signed-out visitors (signed-in viewers get live
+  counts, above), and the comment count in a cached comments heading likewise.
+- **A renamed commenter's old name can show** on a cached comments page for about a minute:
+  comment pages carry no `author:` tags, so a profile save doesn't expire them.
+- **Comments can't be edited,** and deleting a comment deletes its replies (by design, ADR 0022).
+- **No rate limit on reading comments or post states** (Phase 12); likes (100) and comments (30)
+  are limited per user per 15 minutes.
 
 ## Troubleshooting
 

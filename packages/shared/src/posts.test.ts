@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   BIDI_CONTROLS_MESSAGE,
-  decodePostCursor,
-  encodePostCursor,
   isPossiblePostId,
   postContentSchema,
-  postListQuerySchema,
   postUpdateSchema,
 } from './posts';
 
@@ -93,72 +90,5 @@ describe('isPossiblePostId', () => {
     expect(isPossiblePostId(`${ID}0`)).toBe(false);
     expect(isPossiblePostId('../etc/passwd')).toBe(false);
     expect(isPossiblePostId(42)).toBe(false);
-  });
-});
-
-describe('post cursor', () => {
-  const cursor = { createdAt: '2026-12-19T09:30:00.123Z', id: ID };
-
-  it('round-trips, and is base64url without padding', () => {
-    const encoded = encodePostCursor(cursor);
-    expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/);
-    expect(decodePostCursor(encoded)).toEqual(cursor);
-  });
-
-  it.each([
-    ['empty', ''],
-    ['not base64url', 'abc+/def'],
-    ['padded', `${encodePostCursor(cursor)}=`],
-    ['too long', 'A'.repeat(129)],
-    // 82 characters + 3 = 85: a length no byte count produces (85 % 4 === 1).
-    ['a single trailing character', `${encodePostCursor(cursor)}AAA`],
-  ])('refuses a cursor that is %s', (_label, value) => {
-    expect(decodePostCursor(value)).toBeNull();
-  });
-
-  it('refuses a tampered cursor', () => {
-    const encoded = encodePostCursor(cursor);
-    const tampered = `${encoded.slice(0, 10)}${encoded[10] === 'A' ? 'B' : 'A'}${encoded.slice(11)}`;
-    expect(decodePostCursor(tampered)).toBeNull();
-  });
-
-  /** A cursor around any text: encodePostCursor joins the two parts with "|". */
-  function encodeText(text: string): string {
-    const bar = text.indexOf('|');
-    return encodePostCursor({ createdAt: text.slice(0, bar), id: text.slice(bar + 1) });
-  }
-
-  it.each([
-    ['a date without milliseconds', `2026-12-19T09:30:00Z|${ID}`],
-    ['a date that does not exist', `2026-02-30T09:30:00.000Z|${ID}`],
-    ['a local time', `2026-12-19T09:30:00.123+01:00|${ID}`],
-    ['an upper-case id', `2026-12-19T09:30:00.123Z|${ID.toUpperCase()}`],
-    ['no id', '2026-12-19T09:30:00.123Z|'],
-    ['an extra part', `2026-12-19T09:30:00.123Z|${ID}|x`],
-    ['a number', `1734600000000|${ID}`],
-  ])('refuses %s', (_label, text) => {
-    expect(decodePostCursor(encodeText(text))).toBeNull();
-  });
-});
-
-describe('postListQuerySchema', () => {
-  it('defaults to 20 posts and no cursor', () => {
-    expect(postListQuerySchema.parse({})).toEqual({ limit: 20 });
-  });
-
-  it('decodes the cursor', () => {
-    const cursor = { createdAt: '2026-12-19T09:30:00.123Z', id: ID };
-    expect(postListQuerySchema.parse({ cursor: encodePostCursor(cursor), limit: '50' })).toEqual({
-      cursor,
-      limit: 50,
-    });
-  });
-
-  it.each(['0', '51', '-1', '1.5', 'abc', '', '007', ['1', '2']])('refuses limit %j', (limit) => {
-    expect(postListQuerySchema.safeParse({ limit }).success).toBe(false);
-  });
-
-  it('refuses a malformed cursor', () => {
-    expect(postListQuerySchema.safeParse({ cursor: 'nope' }).success).toBe(false);
   });
 });

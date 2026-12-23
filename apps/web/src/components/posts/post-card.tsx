@@ -5,8 +5,10 @@ import Link from 'next/link';
 import { type Ref, useState } from 'react';
 import { useSession } from '@/hooks/use-session';
 import { ApiRequestError } from '@/lib/api-client';
+import { overlayPostState, type Viewer } from '@/lib/post-states-api';
 import { deletePost, fetchPost, updatePost } from '@/lib/posts-api';
 import { formatUtcDateTime } from '@/lib/profile-format';
+import { LikeButton } from './like-button';
 import { PostContent } from './post-content';
 import { PostTextField } from './post-text-field';
 import { contentProblem, postErrorMessage, usePostCache } from './use-post-mutations';
@@ -15,8 +17,8 @@ const BUTTON =
   'rounded-md border border-line px-3 py-1 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60';
 
 /**
- * One post. The page around it is the same cached HTML for everyone: Edit and Delete are decided
- * here, in the browser, from the session. On the server (and while the session loads) useSession
+ * One post. The page around it is the same cached HTML for everyone: Like, Edit and Delete are
+ * decided here, in the browser, from the session. On the server (and while the session loads) useSession
  * reports "loading", so the cached HTML never contains them.
  *
  * Times are shown in UTC (formatUtcDateTime): the same text on the server and in every browser,
@@ -24,12 +26,15 @@ const BUTTON =
  */
 export function PostCard({
   post,
+  viewer,
   onSaved,
   onDeleted,
   onDeleteFinished,
   articleRef,
 }: {
   post: Post;
+  /** The viewer's likes and live counts, laid over the cached ones (hooks/use-post-states.ts). */
+  viewer: Viewer;
   /** Called with the saved post after an edit (or a reload after a conflict). */
   onSaved?: (post: Post) => void;
   /** Called as soon as the API has deleted the post: a list chooses where focus goes next. */
@@ -85,6 +90,11 @@ export function PostCard({
         <PostContent content={post.content} />
       )}
 
+      <footer className="flex flex-wrap items-center gap-3">
+        <LikeButton post={post} viewer={viewer} />
+        <CommentsLink postId={post.id} count={overlayPostState(post, viewer).commentCount} />
+      </footer>
+
       {isOwner && !editing && (
         <OwnerActions
           post={post}
@@ -94,6 +104,18 @@ export function PostCard({
         />
       )}
     </article>
+  );
+}
+
+/** The comment count (replies included), linking to the post's comments. */
+function CommentsLink({ postId, count }: { postId: string; count: number }) {
+  return (
+    <Link
+      href={`/p/${postId}#comments`}
+      className="text-sm text-muted hover:text-ink hover:underline"
+    >
+      {count} {count === 1 ? 'comment' : 'comments'}
+    </Link>
   );
 }
 

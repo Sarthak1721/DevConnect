@@ -27,3 +27,11 @@ export function authorTag(username: string): string {
 
 /** The first page of /explore (and /feed): the latest posts from everyone. */
 export const LATEST_POSTS_TAG = 'latest-posts';
+
+/**
+ * The first page of one post's comments, on /p/<id> (Phase 7). Expired by refreshComments after
+ * the viewer's own comment, reply or delete, and by refreshPostPages when the post is gone.
+ */
+export function commentsTag(postId: string): string {
+  return `comments:${postId}`;
+}

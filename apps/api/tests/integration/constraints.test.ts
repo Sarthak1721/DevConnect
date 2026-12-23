@@ -246,66 +246,99 @@ describe('posts', () => {
   });
 });
 
-describe('post content characters (migration 0006)', () => {
-  const hex = (character: string) =>
-    `U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`;
+// posts.content (migration 0006) and comments.content (0007) share one rule (allowedTextCharacters),
+// so both tables get the same cases.
+const CONTENT_TABLES = [
+  {
+    table: 'post',
+    migration: '0006',
+    constraint: 'posts_content_characters',
+    write: async (content: string) => {
+      const author = await createUser();
+      return (await createPost(author.id, { content })).content;
+    },
+  },
+  {
+    table: 'comment',
+    migration: '0007',
+    constraint: 'comments_content_characters',
+    write: async (content: string) => {
+      const author = await createUser();
+      const post = await createPost(author.id);
+      return (await createComment(post.id, author.id, { content })).content;
+    },
+  },
+] as const;
 
-  // The edges of every refused range: the C0 controls around \t and \n (\r included), DEL and the
-  // C1 controls, then the bidi embeddings/overrides and isolates.
-  it.each(
-    [
-      '\u0001',
-      '\u0008',
-      '\u000b',
-      '\u000d',
-      '\u001f',
-      '\u007f',
-      '\u009f',
-      '\u202a',
-      '\u202e',
-      '\u2066',
-      '\u2069',
-    ].map((character) => [hex(character), character]),
-  )('refuses %s', async (_label, character) => {
-    const author = await createUser();
+describe.each(CONTENT_TABLES)(
+  '$table content characters (migration $migration)',
+  ({ constraint, write }) => {
+    const hex = (character: string) =>
+      `U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`;
 
-    await expectDbError(createPost(author.id, { content: `a${character}b` }), {
-      code: CHECK_VIOLATION,
-      constraint: 'posts_content_characters',
+    // The edges of every refused range: the C0 controls around \t and \n (\r included), DEL and
+    // the C1 controls, then the bidi embeddings/overrides and isolates.
+    it.each(
+      [
+        '\u0001',
+        '\u0008',
+        '\u000b',
+        '\u000d',
+        '\u001f',
+        '\u007f',
+        '\u009f',
+        '\u202a',
+        '\u202e',
+        '\u2066',
+        '\u2069',
+      ].map((character) => [hex(character), character]),
+    )('refuses %s', async (_label, character) => {
+      await expectDbError(write(`a${character}b`), { code: CHECK_VIOLATION, constraint });
     });
-  });
 
-  // Their neighbours, which must stay allowed, and the right-to-left marks.
-  it.each(
-    [
-      '\t',
-      '\n',
-      ' ',
-      '\u00a0',
-      '\u2029',
-      '\u202f',
-      '\u2065',
-      '\u206a',
-      '\u061c',
-      '\u200e',
-      '\u200f',
-    ].map((character) => [hex(character), character]),
-  )('accepts %s', async (_label, character) => {
-    const author = await createUser();
+    // Their neighbours, which must stay allowed, and the right-to-left marks.
+    it.each(
+      [
+        '\t',
+        '\n',
+        ' ',
+        '\u00a0',
+        '\u2029',
+        '\u202f',
+        '\u2065',
+        '\u206a',
+        '\u061c',
+        '\u200e',
+        '\u200f',
+      ].map((character) => [hex(character), character]),
+    )('accepts %s', async (_label, character) => {
+      await expect(write(`a${character}b`)).resolves.toBe(`a${character}b`);
+    });
 
-    await expect(createPost(author.id, { content: `a${character}b` })).resolves.toBeDefined();
-  });
+    it('accepts escapes written out as plain text, which proves the regex got real \\u escapes', async () => {
+      // A backslash followed by "u202E" is six ordinary characters, as in pasted code. Had the
+      // migration's backslashes come out wrong, the class would contain "\", "u", "2", ... instead.
+      const pasted = String.raw`const rlo = '\u202E'; path = 'C:\Users\dev'; print("a\nb")`;
 
-  it('accepts escapes written out as plain text, which proves the regex got real \\u escapes', async () => {
-    // A backslash followed by "u202E" is six ordinary characters, as in pasted code. Had the
-    // migration's backslashes come out wrong, the class would contain "\", "u", "2", ... instead.
-    const author = await createUser();
-    const pasted = String.raw`const rlo = '\u202E'; path = 'C:\Users\dev'; print("a\nb")`;
+      await expect(write(pasted)).resolves.toBe(pasted);
+    });
+  },
+);
 
-    const post = await createPost(author.id, { content: pasted });
-
-    expect(post.content).toBe(pasted);
-  });
+it('stores one definition for both character checks', async () => {
+  const { rows } = await db.execute<{ conname: string; definition: string }>(sql`
+    select conname, pg_get_constraintdef(oid) as definition from pg_constraint
+     where conname in ('posts_content_characters', 'comments_content_characters')
+     order by conname
+  `);
+  expect(rows.map((row) => row.conname)).toEqual([
+    'comments_content_characters',
+    'posts_content_characters',
+  ]);
+  const [comment, post] = rows.map((row) => row.definition.replace(/^CHECK \(\(\w+ /, ''));
+  expect(comment).toBe(post);
+  // The class starts with the real escape \u0001, not "\\u0001" (an escaped backslash).
+  expect(post).toContain(String.raw`'[\u0001-\u0008`);
 });
 
 describe('comments', () => {

@@ -1,0 +1,149 @@
+'use client';
+
+import type { Comment, CommentPage } from '@devconnect/shared';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import Link from 'next/link';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { QueryProvider } from '@/components/providers/query-provider';
+import { usePostStates } from '@/hooks/use-post-states';
+import { useSession } from '@/hooks/use-session';
+import { commentKeys, fetchCommentsPage, flatten } from '@/lib/comments-api';
+import { CommentComposer } from './comment-composer';
+import { CommentItem } from './comment-item';
+import { CommentsContext, type CommentsContextValue } from './comments-context';
+import { useCommentActions } from './use-comment-actions';
+import { useFocusAfterDelete } from './use-focus-after-delete';
+
+type Props = {
+  postId: string;
+  postAuthor: string;
+  /** The cached post's comment count (replies included); live for a signed-in viewer. */
+  commentCount: number;
+  initialPage: CommentPage;
+};
+
+/**
+ * The Comments section of /p/<id> (docs/adr/0022). The first page of top-level comments arrives
+ * rendered by the server from the remote cache and becomes the query's initialData; "Load more
+ * comments" asks the API. The composer, Reply and Delete are decided in the browser from the
+ * session, so the cached HTML is the same for everyone.
+ */
+export function CommentsSection(props: Props) {
+  return (
+    <QueryProvider>
+      <CommentsThread {...props} />
+    </QueryProvider>
+  );
+}
+
+function CommentsThread({ postId, postAuthor, commentCount, initialPage }: Props) {
+  const session = useSession();
+  const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const { afterCreate } = useCommentActions(postId);
+
+  const viewerOf = usePostStates([[postId]]);
+  const viewer = viewerOf(postId);
+  const count =
+    viewer.status === 'ready' && viewer.state ? viewer.state.commentCount : commentCount;
+
+  const query = useInfiniteQuery({
+    queryKey: commentKeys.list(postId),
+    queryFn: ({ pageParam, signal }) => fetchCommentsPage(postId, pageParam, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    // Only used when this list isn't cached in this tab yet (see use-comment-actions.ts).
+    initialData: { pages: [initialPage], pageParams: [null] },
+  });
+  const comments = flatten(query.data);
+  const focus = useFocusAfterDelete(
+    comments.map((comment) => comment.id),
+    headingRef,
+  );
+
+  const announce = useCallback((message: string) => {
+    // Cleared first, so the same message twice in a row is announced twice.
+    setAnnouncement('');
+    requestAnimationFrame(() => setAnnouncement(message));
+  }, []);
+  const context = useMemo<CommentsContextValue>(
+    () => ({ postId, postAuthor, announce }),
+    [postId, postAuthor, announce],
+  );
+
+  function onPosted(comment: Comment) {
+    afterCreate(comment);
+    announce('Comment posted.');
+  }
+
+  return (
+    <CommentsContext value={context}>
+      <section id="comments" aria-labelledby={headingId} className="scroll-mt-8 space-y-6">
+        <h2
+          id={headingId}
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-xl font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          Comments <span className="text-muted">({count})</span>
+        </h2>
+
+        {session.status === 'authenticated' && (
+          <CommentComposer
+            postId={postId}
+            label="Write a comment"
+            submitLabel="Comment"
+            onPosted={onPosted}
+          />
+        )}
+        {session.status === 'anonymous' && (
+          <p className="text-sm">
+            <Link
+              href={`/login?next=${encodeURIComponent(`/p/${postId}`)}`}
+              className="font-medium text-accent hover:underline"
+            >
+              Sign in to comment
+            </Link>
+          </p>
+        )}
+
+        <p aria-live="polite" className="sr-only">
+          {announcement}
+        </p>
+
+        {comments.length === 0 ? (
+          <p className="text-muted">No comments yet.</p>
+        ) : (
+          <ul className="space-y-6">
+            {comments.map((comment) => (
+              <li key={comment.id}>
+                <CommentItem
+                  comment={comment}
+                  articleRef={focus.register(comment.id)}
+                  onDeleted={(deleted) => focus.beforeRemoval(deleted.id)}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {query.hasNextPage && (
+          <button
+            type="button"
+            onClick={() => void query.fetchNextPage()}
+            disabled={query.isFetchingNextPage}
+            className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
+          >
+            {query.isFetchingNextPage ? 'Loading…' : 'Load more comments'}
+          </button>
+        )}
+        {query.isFetchNextPageError && (
+          <p role="alert" className="text-sm text-danger">
+            More comments couldn&apos;t be loaded. Please try again.
+          </p>
+        )}
+      </section>
+    </CommentsContext>
+  );
+}
