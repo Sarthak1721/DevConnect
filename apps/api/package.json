@@ -16,7 +16,8 @@
     "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env src/db/seed/dev.ts",
     "db:seed:large": "tsx --env-file-if-exists=.env src/db/seed/large.ts",
-    "bench:password": "tsx scripts/bench-password.ts"
+    "bench:password": "tsx scripts/bench-password.ts",
+    "bench:likes": "tsx --env-file-if-exists=.env scripts/bench-likes.ts"
   },
   "dependencies": {
     "@devconnect/shared": "workspace:*",

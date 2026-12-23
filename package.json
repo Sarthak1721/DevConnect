@@ -30,7 +30,8 @@
     "db:seed": "pnpm --filter @devconnect/api db:seed",
     "db:seed:large": "pnpm --filter @devconnect/api db:seed:large",
     "db:psql": "docker compose exec postgres psql -U devconnect -d devconnect",
-    "bench:password": "pnpm --filter @devconnect/api bench:password"
+    "bench:password": "pnpm --filter @devconnect/api bench:password",
+    "bench:likes": "pnpm --filter @devconnect/api bench:likes"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
