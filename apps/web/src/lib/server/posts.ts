@@ -17,7 +17,8 @@ import { apiOrigin } from './api-origin';
 /**
  * The public post pages' data, cached in the remote cache like the profile (docs/adr/0014): served
  * from the cache while the API sleeps, and expired at once by the Server Actions after the author's
- * own change (refreshPostPages, refreshPublicProfile). Only first pages are cached; "Load more"
+ * own change (refreshPostPages, refreshPublicProfile). Found pages use the 'frequent' lifetime
+ * (next.config.ts), misses 'minutes'. Only first pages are cached; "Load more"
  * asks the API from the browser.
  *
  * Each function returns null for something that doesn't exist, and throws when the API fails: a
@@ -58,7 +59,9 @@ async function fetchPost(id: string): Promise<Post | null> {
   // The author's name is only known now, so the second tag is added after the fetch (the
   // documented "tags from external data" pattern): a rename expires this page too.
   cacheTag(authorTag(post.author.username));
-  cacheLife('days');
+  // 'frequent', not 'days': the counts change through other people's likes and comments, which
+  // expire nothing (docs/adr/0021).
+  cacheLife('frequent');
   return post;
 }
 
@@ -82,7 +85,7 @@ async function fetchUserPostsFirstPage(username: string): Promise<PostPage | nul
   }
   if (!response.ok) throw new Error(`Posts request failed with HTTP ${response.status}`);
 
-  cacheLife('days');
+  cacheLife('frequent'); // the posts' counts change through other people's actions
   return toPage(await response.json());
 }
 
@@ -96,11 +99,8 @@ export async function getLatestPostsFirstPage(): Promise<PostPage> {
   });
   if (!response.ok) throw new Error(`Posts request failed with HTTP ${response.status}`);
 
-  // Everyone's new posts land here, and only their own author's action expires it: refreshed in
-  // the background after 60 s, so it's never far behind. A week before it is dropped (rather than
-  // 'minutes', which drops it after an hour unvisited), so after a quiet night a stale copy is
-  // still served at once while the sleeping API wakes up.
-  cacheLife({ stale: 300, revalidate: 60, expire: 7 * 24 * 60 * 60 });
+  // Everyone's new posts land here, and only their own author's action expires it (next.config.ts).
+  cacheLife('frequent');
   return toPage(await response.json());
 }
 

@@ -30,6 +30,16 @@ const nextConfig: NextConfig = {
     agentUpgrade: 'security',
   },
 
+  // Named cache lifetimes, used as cacheLife('<name>') (docs/deployment.md, "How the post pages
+  // are served"). `frequent` is for public data that other people's actions change: new posts,
+  // likes and comments. Refreshed in the background once it is 60 s old, so it's never far
+  // behind; served stale for up to 5 minutes; kept a week (rather than 'minutes', which drops it
+  // after an hour unvisited), so after a quiet night a cached copy is still served at once while
+  // the sleeping API wakes up. Expressed in seconds.
+  cacheLife: {
+    frequent: { stale: 300, revalidate: 60, expire: 7 * 24 * 60 * 60 },
+  },
+
   poweredByHeader: false,
 
   logging: {
