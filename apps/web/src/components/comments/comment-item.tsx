@@ -115,7 +115,15 @@ export function CommentItem({
       <PostContent content={comment.content} />
 
       {confirming ? (
-        <div role="group" aria-label="Confirm delete" className="flex flex-wrap items-center gap-2">
+        // Keys: without them React would reuse the action row's buttons for the confirmation (both
+        // are a <div> of buttons), so the focused Delete would turn into Cancel and autoFocus
+        // would never run.
+        <div
+          key="confirm"
+          role="group"
+          aria-label="Confirm delete"
+          className="flex flex-wrap items-center gap-2"
+        >
           <span className="text-sm">
             {isTopLevel && replyCount > 0
               ? `Delete this comment? Its ${repliesLabel(replyCount)} go too.`
@@ -140,7 +148,7 @@ export function CommentItem({
           </button>
         </div>
       ) : (
-        <div className="flex flex-wrap gap-1">
+        <div key="actions" className="flex flex-wrap gap-1">
           {isTopLevel && username !== null && !replying && (
             <button
               ref={replyButtonRef}
