@@ -71,6 +71,16 @@ describe('like state', () => {
     expect(local.pending).toBe(0);
   });
 
+  it('failure, then success: no message (the later request reached the API)', () => {
+    let { local } = clicks(2, NOT_LIKED);
+    local = settleLike(local, 'Your like could not be saved. Please try again.'); // the PUT failed
+    expect(local.error).toBe('Your like could not be saved. Please try again.');
+    local = settleLike(local); // the DELETE succeeded
+    expect(local.error).toBeUndefined();
+    expect(local.pending).toBe(0);
+    expect(shownLike(local, NOT_LIKED)).toEqual(NOT_LIKED);
+  });
+
   it('a single failure rolls back to the cache (the last confirmed state)', () => {
     let { local } = clicks(1, NOT_LIKED);
     local = settleLike(local, 'This post no longer exists.');

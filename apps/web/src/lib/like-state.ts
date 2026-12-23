@@ -17,7 +17,11 @@ export type LikeLocal = {
   pending: number;
   /** What to show while pending > 0: the target of the latest click. */
   optimistic: LikeCounts | null;
-  /** Why the last request failed, until the next click. */
+  /**
+   * Why the request that settled last failed: set by a failure, cleared by a success (a later
+   * request reached the API, so the earlier failure no longer describes what is shown) or by the
+   * next click.
+   */
   error: string | undefined;
 };
 
@@ -45,14 +49,17 @@ export function clickLike(
  * A request finished. Its answer has already gone into the post-state cache (on success), so once
  * none is pending the button falls back to that cache: the API's count after a success, the last
  * confirmed state after a failure (the rollback). While later clicks are still in flight, their
- * optimistic value stays on screen.
+ * optimistic value stays on screen. `error` is that request's failure message; undefined for a
+ * success.
  */
 export function settleLike(local: LikeLocal, error?: string): LikeLocal {
   const pending = Math.max(0, local.pending - 1);
   return {
     pending,
     optimistic: pending > 0 ? local.optimistic : null,
-    error: error ?? local.error,
+    // The outcome of the request that just settled, not the worst one so far: a failed PUT followed
+    // by a successful DELETE leaves nothing to apologise for.
+    error,
   };
 }
 
