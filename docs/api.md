@@ -523,6 +523,116 @@ version being edited. The save happens only if the post is still at that version
 Credential: access token, author only. `204`; `404` for no such post or someone else's (a second
 delete of the same post is also `404`).
 
+## Likes and viewer state
+
+A like is a row in `post_likes` (one per user and post); `likeCount` on the post is kept exact by
+a trigger ([ADR 0010](adr/0010-counters-with-statement-level-triggers.md)). Public pages are
+cached for about a minute, so their counts can lag; a signed-in viewer's own likes and the live
+counts come from `GET /users/me/post-states` ([ADR 0021](adr/0021-likes-and-counts-on-cached-pages.md)).
+Liking your own post is allowed.
+
+### `PUT /posts/:id/like` and `DELETE /posts/:id/like`
+
+Credential: access token. Rate limit: 100 likes and unlikes together per user per 15 minutes. No
+body. Both are idempotent: the answer is the state after the request.
+
+```json
+{ "success": true, "data": { "liked": true, "likeCount": 4 } }
+```
+
+| Answer                | When                                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------- |
+| `201`                 | PUT that created the like                                                                    |
+| `200`                 | PUT on a post you already liked; any DELETE (also when there was no like)                    |
+| `401 UNAUTHENTICATED` | no token, or the account was deleted while the token was still valid                         |
+| `404 NOT_FOUND`       | no such post (also a malformed id, answered without a query, and a post deleted mid-request) |
+| `429 RATE_LIMITED`    | the 101st change within the window                                                           |
+
+`likeCount` is read right after the change, so it includes likes by others that landed at the
+same moment.
+
+### `GET /users/me/post-states?ids=…`
+
+Credential: access token. For up to 50 posts: whether you liked each one, and its live counts.
+
+```http
+GET /api/v1/users/me/post-states?ids=01953f2a-…,01953f2b-…
+```
+
+```json
+{
+  "success": true,
+  "data": [{ "postId": "01953f2a-…", "liked": true, "likeCount": 4, "commentCount": 2 }]
+}
+```
+
+- `ids`: 1–50 different lower-case post ids, separated by commas. Anything else (none, 51, a
+  duplicate, a malformed id, or `ids` given twice) answers `400 VALIDATION_ERROR`.
+- The answer keeps the order of `ids`. Unknown or deleted posts are left out, not an error.
+
+## Comments
+
+A comment belongs to a post; a reply belongs to a top-level comment (one level, no deeper). Anyone
+can read them ([ADR 0022](adr/0022-comments.md)). The comment shape (`commentSchema` in
+`packages/shared/src/comments.ts`):
+
+```json
+{
+  "id": "01953f2a-7c1e-7b40-9a11-3c5d2e8f4a11",
+  "postId": "01953f2a-7c1e-7b40-9a11-3c5d2e8f4a10",
+  "parentId": null,
+  "author": { "username": "sofia-rossi", "name": "Sofia Rossi" },
+  "content": "Is a div with role=\"button\" enough?",
+  "createdAt": "2026-12-23T12:28:00.123Z",
+  "replyCount": 4
+}
+```
+
+- **Content rules** (`commentContentSchema`): the post rules with a limit of 1–1,000 code points.
+  The database refuses the same characters (migration 0007).
+- `parentId` is `null` for a top-level comment. A reply's `replyCount` is always 0.
+- Comments can't be edited. Deleting a comment deletes its replies; deleting the post deletes all
+  of them. The post's `commentCount` counts comments and replies.
+- A malformed comment id (any spelling but a lower-case UUID) answers `404` without a query.
+
+### `GET /posts/:id/comments`
+
+Credential: none. The post's top-level comments, newest first, paged like the post lists
+(`limit` 1–50, default 20; `cursor`). `404` for no such post.
+
+### `GET /comments/:id/replies`
+
+Credential: none. One top-level comment's replies, oldest first (a conversation reads top to
+bottom), paged the same way. `404` for no such comment, and for a reply's id (replies have none).
+
+### `GET /comments/:id`
+
+Credential: none. `200 { data: Comment }` (with `replyCount`), or `404`. The `Location` of a new
+comment points here.
+
+### `POST /posts/:id/comments`
+
+Credential: access token. Rate limit: 30 comments and replies together per user per 15 minutes
+(checked after the body, so a typo doesn't use one up). Body
+`{ "content": "…", "parentId": "<top-level comment id>" }`; leave out `parentId` for a top-level
+comment. No other field. `201` with `Location: /api/v1/comments/<id>` and the comment.
+
+| Answer                 | When                                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `400 VALIDATION_ERROR` | the content breaks a rule, `parentId` isn't a lower-case id, or `parentId` is a reply (`details` names `parentId`)* |
+| `401 UNAUTHENTICATED`  | no token, or the account was deleted while the token was still valid                                                |
+| `404 NOT_FOUND`        | no such post, or no such comment on this post (also when both are missing)                                          |
+| `429 RATE_LIMITED`     | the 31st comment within the window                                                                                  |
+
+\* A reply aimed at a reply answers `400` even when that reply is on another post: the database
+checks the depth before it checks the post. Comments are public, so the answer reveals nothing.
+
+### `DELETE /comments/:id`
+
+Credential: access token: the comment's author, or the author of the post it is on (a post's
+author can clear their thread). `204`; its replies go too. `404` for no such comment or one you
+may not delete (the answer doesn't say which); a second delete is also `404`.
+
 ## Trying it from a terminal
 
 The browser handles cookies and headers for you; from a terminal you set them yourself. PowerShell
@@ -550,4 +660,20 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:4000/api/v1/posts' `
   -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' `
   -Body (@{ content = 'Hello from PowerShell' } | ConvertTo-Json)
 Invoke-RestMethod -Uri 'http://localhost:4000/api/v1/posts?limit=2'
+
+# Like a post, read your state for it, then unlike it
+$post = (Invoke-RestMethod -Uri 'http://localhost:4000/api/v1/posts?limit=1').data[0].id
+$auth = @{ Authorization = "Bearer $token" }
+Invoke-RestMethod -Method Put -Uri "http://localhost:4000/api/v1/posts/$post/like" -Headers $auth
+Invoke-RestMethod -Uri "http://localhost:4000/api/v1/users/me/post-states?ids=$post" -Headers $auth
+Invoke-RestMethod -Method Delete -Uri "http://localhost:4000/api/v1/posts/$post/like" -Headers $auth
+
+# Comment, reply to it, list the replies, delete the comment (its reply goes too)
+$comment = (Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/v1/posts/$post/comments" `
+  -Headers $auth -ContentType 'application/json' -Body (@{ content = 'First!' } | ConvertTo-Json)).data
+Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/v1/posts/$post/comments" `
+  -Headers $auth -ContentType 'application/json' `
+  -Body (@{ content = 'A reply'; parentId = $comment.id } | ConvertTo-Json)
+Invoke-RestMethod -Uri "http://localhost:4000/api/v1/comments/$($comment.id)/replies"
+Invoke-RestMethod -Method Delete -Uri "http://localhost:4000/api/v1/comments/$($comment.id)" -Headers $auth
 ```

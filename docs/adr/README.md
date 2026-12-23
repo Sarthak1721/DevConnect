@@ -29,6 +29,8 @@ new ADR that supersedes the old one and update the old one's status.
 | [0018](0018-github-repo-snapshot-refresh.md)             | GitHub repositories: an on-demand snapshot, refreshed with app credentials | Accepted |
 | [0019](0019-post-content-format-and-rendering.md)        | Post content: plain text with code, parsed by our own small parser         | Accepted |
 | [0020](0020-post-editing-with-a-version-precondition.md) | Editing posts: any time, marked edited, with a version precondition        | Accepted |
+| [0021](0021-likes-and-counts-on-cached-pages.md)         | Likes: idempotent PUT/DELETE, live viewer counts over cached pages         | Accepted |
+| [0022](0022-comments.md)                                 | Comments: one level of replies, deleted with their replies, never edited   | Accepted |
 
 ## Template
 
