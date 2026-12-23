@@ -4,6 +4,7 @@ export * from './auth';
 export * from './comments';
 export * from './dates';
 export * from './errors';
+export * from './follows';
 export * from './github';
 export * from './health';
 export * from './pagination';

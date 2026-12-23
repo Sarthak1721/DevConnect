@@ -299,6 +299,13 @@ export const publicProfileSchema = z.object({
    * previous API, which doesn't send it yet (docs/deployment.md, Phase 5 release).
    */
   github: publicGithubSchema.nullable().default(null),
+  /**
+   * Kept exact by triggers (ADR 0010). The API always sends them; optional only while a release
+   * rolls out, like `github` above. The page hides a missing count: a 0 would be a false statement.
+   */
+  followerCount: z.number().optional(),
+  followingCount: z.number().optional(),
+  postCount: z.number().optional(),
 });
 
 export type PublicProfile = z.infer<typeof publicProfileSchema>;

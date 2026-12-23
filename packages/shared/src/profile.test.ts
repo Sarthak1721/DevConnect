@@ -5,6 +5,7 @@ import {
   portfolioUrlSchema,
   profileFieldsSchema,
   profileUpdateSchema,
+  publicProfileSchema,
   socialLinksSchema,
 } from './profile';
 
@@ -189,6 +190,34 @@ describe('profileUpdateSchema', () => {
   it('lets the editor pick the fields of one section', () => {
     const basics = profileFieldsSchema.pick({ name: true, headline: true });
     expect(basics.parse({ name: ' Ada ', headline: '' })).toEqual({ name: 'Ada', headline: null });
+  });
+});
+
+describe('publicProfileSchema', () => {
+  const profile = {
+    username: 'ada',
+    name: 'Ada',
+    avatarUrl: null,
+    joinedAt: '2026-01-01',
+    headline: null,
+    bio: null,
+    location: null,
+    portfolioUrl: null,
+    socialLinks: {},
+    experience: [],
+    education: [],
+    skills: [],
+    github: null,
+  };
+
+  it('reads the counts, and accepts the previous API that sends none', () => {
+    const counts = { followerCount: 3, followingCount: 0, postCount: 7 };
+    expect(publicProfileSchema.parse({ ...profile, ...counts })).toEqual({ ...profile, ...counts });
+    expect(publicProfileSchema.parse(profile)).toEqual(profile);
+  });
+
+  it('refuses a count that is not a number', () => {
+    expect(publicProfileSchema.safeParse({ ...profile, followerCount: '3' }).success).toBe(false);
   });
 });
 
