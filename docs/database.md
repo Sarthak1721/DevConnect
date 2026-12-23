@@ -76,18 +76,20 @@ Conventions (ADR 0009): `uuid DEFAULT uuidv7()` keys, `timestamptz(3)` timestamp
 
 ## Where each rule is enforced
 
-| Rule                                     | API                                                   | Database                                          |
-| ---------------------------------------- | ----------------------------------------------------- | ------------------------------------------------- |
-| Field formats and lengths                | Zod (shared with the web forms): friendly messages    | `CHECK`: the guarantee                            |
-| Unique email / username / like / follow  | translates 23505 into `EMAIL_TAKEN`, ... (409)        | `UNIQUE`, primary keys                            |
-| Ownership ("only the author may edit")   | `WHERE author_id = $me` in the query                  | —                                                 |
-| Counters                                 | never written by the API                              | statement-level triggers (ADR 0010)               |
-| Cleanup when a user/post is deleted      | —                                                     | `ON DELETE CASCADE`                               |
-| Reserved usernames (admin, support, ...) | `RESERVED_USERNAMES` in `packages/shared`             | — (`me` is impossible anyway: 3-char minimum)     |
-| A session is revoked                     | checks the whole family at use time (ADR 0011)        | partial index `refresh_tokens_revoked_family_idx` |
-| At most 6 featured GitHub repositories   | `MAX_FEATURED_REPOS`; one `UPDATE` sets the whole set | — (one statement, so no race; see below)          |
-| Post text characters (Phase 6)           | `postContentSchema`: friendly messages                | `posts_content_characters` (0006)                 |
-| An edit is based on the current version  | `edited_at IS NOT DISTINCT FROM $v` in the `UPDATE`   | — (one statement; see Posts below)                |
+| Rule                                     | API                                                          | Database                                          |
+| ---------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------- |
+| Field formats and lengths                | Zod (shared with the web forms): friendly messages           | `CHECK`: the guarantee                            |
+| Unique email / username / like / follow  | translates 23505 into `EMAIL_TAKEN`, ... (409)               | `UNIQUE`, primary keys                            |
+| Ownership ("only the author may edit")   | `WHERE author_id = $me` in the query                         | —                                                 |
+| Counters                                 | never written by the API                                     | statement-level triggers (ADR 0010)               |
+| Cleanup when a user/post is deleted      | —                                                            | `ON DELETE CASCADE`                               |
+| Reserved usernames (admin, support, ...) | `RESERVED_USERNAMES` in `packages/shared`                    | — (`me` is impossible anyway: 3-char minimum)     |
+| A session is revoked                     | checks the whole family at use time (ADR 0011)               | partial index `refresh_tokens_revoked_family_idx` |
+| At most 6 featured GitHub repositories   | `MAX_FEATURED_REPOS`; one `UPDATE` sets the whole set        | — (one statement, so no race; see below)          |
+| Post text characters (Phase 6)           | `postContentSchema`: friendly messages                       | `posts_content_characters` (0006)                 |
+| An edit is based on the current version  | `edited_at IS NOT DISTINCT FROM $v` in the `UPDATE`          | — (one statement; see Posts below)                |
+| Comment text characters (Phase 7)        | `commentContentSchema`: friendly messages                    | `comments_content_characters` (0007)              |
+| Who may delete a comment (Phase 7)       | `USING posts … AND (c.author_id = $me OR p.author_id = $me)` | — (one statement; see Comments and likes)         |
 
 ## Indexes and the queries they serve
 
@@ -489,6 +491,124 @@ select … from upd join users u on u.id = upd.author_id;
 Deleting a post cascades to its likes and comments, and the statement-level trigger lowers the
 author's `post_count` (ADR 0010).
 
+## Comments and likes (Phase 7)
+
+`post_likes` and `comments` existed since migration 0001, with their counters and the reply-depth
+trigger from 0002; Phase 7 adds the API that writes them and migration 0007.
+
+### What the database checks, and what only the API checks
+
+| Rule                                              | API                                                                   | Database                                                              |
+| ------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| One like per user and post                        | `ON CONFLICT DO NOTHING`: a repeated PUT is a no-op (200)             | `post_likes_pkey (user_id, post_id)`                                  |
+| Comment text: 1–1,000 code points, the post rules | `commentContentSchema`: friendly messages                             | `comments_content_valid` (0001), `comments_content_characters` (0007) |
+| A reply's parent is on the same post              | maps the FK error to 404                                              | `comments_parent_same_post_fk (parent_id, post_id)` (0001)            |
+| One level of replies                              | maps the trigger's error to 400 (`parentId`)                          | `comments_one_reply_level` trigger (0002)                             |
+| Delete: the comment's author or the post's author | `DELETE … USING posts … AND (c.author_id = $me OR p.author_id = $me)` | —                                                                     |
+| Counts (`like_count`, `comment_count`)            | never written; read after the change                                  | statement-level triggers (ADR 0010)                                   |
+| Replies go with their comment                     | —                                                                     | `ON DELETE CASCADE` on the parent FK                                  |
+
+The depth trigger is `BEFORE INSERT`, so it runs before the foreign keys are checked: a reply
+aimed at a reply on another post answers 400, not 404 (decided at plan review). When the post and
+the parent are both missing, the API answers 404 either way, so nothing depends on which foreign
+key Postgres reports first.
+
+### Migration 0007 (`comments_content_characters`)
+
+```sql
+ALTER TABLE "comments" ADD CONSTRAINT "comments_content_characters"
+  CHECK ("comments"."content" !~ '[\u0001-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]');
+```
+
+The same class as 0006, now built once in `db/schema/columns.ts` (`allowedTextCharacters`) and
+used by both tables; `constraints.test.ts` runs the same cases on both and checks that the two
+stored definitions are identical. Expand-only: the running Phase 6 code writes no comments.
+
+### A like: two statements, no transaction
+
+```sql
+insert into post_likes (user_id, post_id) values ($me, $post)
+  on conflict do nothing returning 1;          -- a row back: created (201); none: already liked (200)
+-- (unlike: delete from post_likes where user_id = $me and post_id = $post returning 1)
+select like_count from posts where id = $post; -- no row: the post was deleted meanwhile (404)
+```
+
+Why the count is a second statement:
+
+- **The trigger runs after the statement.** The counter trigger is statement-level, so it updates
+  `posts` after the insert's statement finished. A data-modifying CTE
+  (`with l as (insert …) select like_count from posts …`) sees the snapshot from before the
+  statement: the old count.
+- **The lock is held for one statement only.** The trigger's `UPDATE posts` takes the post row's
+  lock (FOR NO KEY UPDATE, so it doesn't block foreign-key checks of other likes and comments).
+  In autocommit that lock ends with the statement. Wrapping both statements in a transaction
+  would keep it through the read and lengthen the queue on a busy post.
+- **What it costs:** the count may include another user's like that landed in between; that is
+  the truth at the moment of the read, never drift. A post deleted between the two statements
+  answers 404; the cascade removed the like too.
+
+### Comment lists
+
+```sql
+-- top-level, newest first (comments_post_created_idx, scanned backward)
+select c.…, u.username, u.name,
+       (select count(*) from comments r where r.parent_id = c.id)::int as reply_count
+  from comments c join users u on u.id = c.author_id
+ where c.post_id = $post and c.parent_id is null
+   and (c.created_at, c.id) < ($1::timestamptz, $2::uuid)   -- with a cursor only
+ order by c.created_at desc, c.id desc limit 21;
+
+-- replies, oldest first (comments_parent_created_idx)
+… where c.parent_id = $comment and (c.created_at, c.id) > ($1, $2) order by c.created_at, c.id limit 21;
+```
+
+`replyCount` is counted per page (21 index-only lookups on `comments_parent_created_idx`), not
+stored: no counter column, no trigger, nothing to drift. The cost grows with a comment's replies,
+which the measurement below puts at about 0.3 ms for a page holding a 2,000-reply comment.
+
+### Measured (dev machine, 2026-12-23)
+
+On `pnpm db:seed:large` (PostgreSQL 18.7, Docker Desktop on Windows 11). The busy post has 5,001
+top-level comments and 2,000 replies to one of them, written in the newest tenth of the post's
+year. `EXPLAIN (ANALYZE, BUFFERS)` on the queries as the API sends them: the first run after the
+seed (no Postgres restart, so "first" is not a cold disk), then the median of the next 5.
+
+| Query (`limit 21`)                                 | Plan                                                                         | Buffers (first run) | First run                     | Median of 5                 |
+| -------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------- | ----------------------------- | --------------------------- |
+| Busy post, first top-level page                    | Index Scan Backward `comments_post_created_idx` + filter, 56 replies skipped | 207 (19 read)       | not captured¹                 | 0.459 ms                    |
+| Busy post, the page after 4,000 top-level comments | same, no rows skipped                                                        | 150 (20 read)       | 1.220 ms                      | 0.472 ms                    |
+| The page holding the 2,000-reply comment           | same; the `replyCount` subplan reads 2,000 index entries                     | 164 (19 read)       | 1.751 ms                      | 0.792 ms                    |
+| Replies, first page                                | Index Scan `comments_parent_created_idx` + incremental sort                  | 162 (15 read)       | 1.057 ms                      | 0.602 ms                    |
+| Replies, the page after 1,900                      | same                                                                         | 163 (10 read)       | 1.111 ms                      | 0.547 ms                    |
+| post-states for 50 ids                             | Bitmap Index Scan `posts_pkey` + the viewer's likes (`post_likes_pkey`)      | 198 (4 read)        | 8.053 ms                      | 0.771 ms                    |
+| One like on the busy post (`BEGIN … ROLLBACK`)     | Insert + 2 FK checks + `post_likes_count_after_insert`                       | —                   | 22.487 ms (trigger 16.475 ms) | 7.220 ms (trigger 3.480 ms) |
+
+¹ The first run's timing was lost to a script error; only its buffers were printed. The figure is
+the median of 5 runs after it.
+
+- **No partial index needed.** The first page reads past 56 replies because the busy thread's
+  replies are the newest rows of the post; deeper pages skip none. A partial index
+  `(post_id, created_at desc, id desc) WHERE parent_id IS NULL` would save those 56 entries
+  (well under a millisecond), at the price of a second index on every comment insert.
+- **Buffers.** Most of the 150–207 pages are the 21 `users_pkey` lookups (3 pages each) and the
+  21 `replyCount` lookups; the comment rows themselves are a handful of pages.
+- **The replies index has no `id`.** `comments_parent_created_idx` is `(parent_id, created_at)`,
+  so the id tie-break costs an incremental sort of the 21–22 rows (30 kB): not worth an index
+  change.
+
+**A burst of likes** (`pnpm bench:likes`, the API running under `pnpm dev`; 50 users, fresh
+posts every round, 5 rounds after one warm-up burst; the median over the 5 rounds). "API log" is
+the API's own `PUT … → 201 (N ms)` line for each request (whole milliseconds); "client" is timed by
+the script, network and JSON included:
+
+| Burst                               | Median request (API log) | Slowest request (API log) | Whole burst (client) | Slowest request (client) |
+| ----------------------------------- | ------------------------ | ------------------------- | -------------------- | ------------------------ |
+| 50 users like the same post at once | 102 ms                   | 112 ms                    | 124.4 ms             | 123.1 ms                 |
+| 50 users like 50 different posts    | 50 ms                    | 54 ms                     | 70.0 ms              | 68.1 ms                  |
+
+The difference is the queue on the one post row's lock. After every round the post's
+`like_count` was exactly 50, and there was no counter drift after the run.
+
 ## Triggers
 
 Migration `0002_counters_and_rules.sql`:
@@ -517,11 +637,11 @@ old one).
 
 ## Seed data
 
-| Command                              | What you get                                                                                                                                                                                               |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm db:seed`                       | 8 fictional developers with profiles, skills, posts, likes, comments and follows; `aarav-mehta` has a linked GitHub account with 8 repositories. Password for every account: `seed-password-for-local-dev` |
-| `pnpm db:seed:large`                 | 10,000 users, 100,000 posts, ~480,000 follows, ~300,000 likes, 100,000 comments; every 10th user has a linked GitHub account with 30 repositories (1,000 accounts, 30,000 repositories)                    |
-| `pnpm db:seed:large --posts 1000000` | the size for the Phase 9 feed benchmark                                                                                                                                                                    |
+| Command                              | What you get                                                                                                                                                                                                                                                                                             |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm db:seed`                       | 8 fictional developers with profiles, skills, posts, likes, comments and follows; `aarav-mehta` has a linked GitHub account with 8 repositories. Password for every account: `seed-password-for-local-dev`                                                                                               |
+| `pnpm db:seed:large`                 | 10,000 users, 100,000 posts, ~480,000 follows, ~300,000 likes, 100,000 comments plus one busy post (5,000 top-level comments, 2,000 replies to one of them; `--busy-comments`, `--busy-replies`); every 10th user has a linked GitHub account with 30 repositories (1,000 accounts, 30,000 repositories) |
+| `pnpm db:seed:large --posts 1000000` | the size for the Phase 9 feed benchmark                                                                                                                                                                                                                                                                  |
 
 Both replace all data and refuse to run against anything but a database on this machine. The seeded
 GitHub logins contain two hyphens in a row (`devconnect--seed-aarav`, `devconnect--load-<n>`),
@@ -531,6 +651,9 @@ which GitHub doesn't allow, so no seeded link can lead to a real person's accoun
 The dev seed's 17 posts include code blocks (` ```ts `, ` ```sql `), inline code, one
 edited post (`aarav-mehta`) and one long post of 2,939 code points (`diego`); `dev.ts` checks every
 seeded post with `postContentSchema`, so a seed can't store what the API would refuse.
+Phase 7 adds comment threads: one with a code block (`aarav-mehta`'s first post) and one with 4
+replies (`priya-nair`'s first post); `dev-data.test.ts` checks every seeded post and comment against
+the shared schemas and that every reference points at a seeded row.
 
 ## Measurements
 
@@ -577,19 +700,22 @@ Postgres restart (cold cache, 99 pages from disk), the keyset query ran warm.
 
 ### Other
 
-| Metric                                                                     | Value                                                                                                                                    |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Integration test suite (49 tests, Phase 2)                                 | 10.9 s, 11.1 s (two runs)                                                                                                                |
-| Integration test suite (83 tests, Phase 3)                                 | 23.6 s with the dev server stopped; 36.8 s with the dev server and a browser running                                                     |
-| CI pipeline, Phase 2 (PR #1, GitHub Actions)                               | 54 s                                                                                                                                     |
-| CI pipeline, Phase 3 (PR #2, GitHub Actions)                               | about 1 min (as GitHub displays it, rounded)                                                                                             |
-| Revoked-session check (lesson 4), one run                                  | 2 pages, 0.14 ms with the partial index; 4,513 pages, 20.9 ms without it (Seq Scan)                                                      |
-| Integration test suite (137 tests, Phase 4)                                | 36.6 s (one run, 2026-12-18, no servers running)                                                                                         |
-| `db:seed:large` GitHub step (1,000 accounts, 30,000 repositories), one run | 1.2 s (2026-12-18); whole seed 111.4 s that run                                                                                          |
-| `pnpm db:seed:large --posts 1000000` total time                            | To be measured                                                                                                                           |
-| Size of `posts` at 1,000,000 posts                                         | To be measured                                                                                                                           |
-| OFFSET vs keyset time, warm cache, median of 5 runs                        | To be measured (Phase 9)                                                                                                                 |
-| `db:seed:large`, one run (2026-12-21)                                      | 105.8 s in total; posts step 6.9 s                                                                                                       |
-| API time per request, dev seed, `pnpm dev:api` (2026-12-21)                | median of runs 2–6 (first run): `POST /posts` 10 ms (20), `GET /posts` 3 ms (5), `GET /posts/:id` 2 ms (3), `DELETE /posts/:id` 5 ms (8) |
-| `GET /posts?limit=20` response size, dev seed (17 posts, uncompressed)     | 8,964 bytes                                                                                                                              |
-| `GET /posts` worst case, computed (3,000 four-byte code points per post)   | 249,132 bytes for 20 posts; 622,632 bytes for 50 (uncompressed)                                                                          |
+| Metric                                                                                           | Value                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Integration test suite (49 tests, Phase 2)                                                       | 10.9 s, 11.1 s (two runs)                                                                                                                |
+| Integration test suite (83 tests, Phase 3)                                                       | 23.6 s with the dev server stopped; 36.8 s with the dev server and a browser running                                                     |
+| CI pipeline, Phase 2 (PR #1, GitHub Actions)                                                     | 54 s                                                                                                                                     |
+| CI pipeline, Phase 3 (PR #2, GitHub Actions)                                                     | about 1 min (as GitHub displays it, rounded)                                                                                             |
+| Revoked-session check (lesson 4), one run                                                        | 2 pages, 0.14 ms with the partial index; 4,513 pages, 20.9 ms without it (Seq Scan)                                                      |
+| Integration test suite (137 tests, Phase 4)                                                      | 36.6 s (one run, 2026-12-18, no servers running)                                                                                         |
+| `db:seed:large` GitHub step (1,000 accounts, 30,000 repositories), one run                       | 1.2 s (2026-12-18); whole seed 111.4 s that run                                                                                          |
+| `pnpm db:seed:large --posts 1000000` total time                                                  | To be measured                                                                                                                           |
+| Size of `posts` at 1,000,000 posts                                                               | To be measured                                                                                                                           |
+| OFFSET vs keyset time, warm cache, median of 5 runs                                              | To be measured (Phase 9)                                                                                                                 |
+| `db:seed:large`, one run (2026-12-21)                                                            | 105.8 s in total; posts step 6.9 s                                                                                                       |
+| API time per request, dev seed, `pnpm dev:api` (2026-12-21)                                      | median of runs 2–6 (first run): `POST /posts` 10 ms (20), `GET /posts` 3 ms (5), `GET /posts/:id` 2 ms (3), `DELETE /posts/:id` 5 ms (8) |
+| `GET /posts?limit=20` response size, dev seed (17 posts, uncompressed)                           | 8,964 bytes                                                                                                                              |
+| `GET /posts` worst case, computed (3,000 four-byte code points per post)                         | 249,132 bytes for 20 posts; 622,632 bytes for 50 (uncompressed)                                                                          |
+| `db:seed:large` with the busy post, one run (2026-12-23)                                         | 1 min 51.1 s for the whole command (`time`, including pnpm and tsx startup)                                                              |
+| `GET /posts/:id/comments` response size, dev seed (2 comments, uncompressed)                     | 742 bytes                                                                                                                                |
+| `GET /posts/:id/comments` worst case, computed (1,000 four-byte code points, 50-character names) | 89,832 bytes for 20 comments; 224,382 bytes for 50 (uncompressed)                                                                        |

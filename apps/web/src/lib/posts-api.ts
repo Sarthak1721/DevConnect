@@ -1,4 +1,4 @@
-import { type Post, postListMetaSchema, type PostPage, postSchema } from '@devconnect/shared';
+import { type Post, listMetaSchema, type PostPage, postSchema } from '@devconnect/shared';
 import type { InfiniteData } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiFetch, apiFetchWithMeta } from './api-client';
@@ -25,7 +25,7 @@ async function fetchPage(path: string, cursor: string | null, signal?: AbortSign
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
   const { data, meta } = await apiFetchWithMeta(`${path}${query}`, {
     schema: postList,
-    metaSchema: postListMetaSchema,
+    metaSchema: listMetaSchema,
     signal,
   });
   return { posts: data, nextCursor: meta.nextCursor };

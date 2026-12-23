@@ -71,6 +71,8 @@ output: warnings count too.
    else is "To be measured".
 9. Never delete files, discard changes or reset state (`git reset --hard`, `git clean`,
    `git checkout --`, `pnpm infra:reset`, `pnpm db:seed`, `pnpm db:seed:large`) without asking.
+   Never import `seed/dev.ts` or `seed/large.ts` from other code: both wipe data as soon as they
+   are loaded (`seed/dev-data.ts` is safe to import).
 10. Never change `.github/`, `render.yaml` or deployment settings unless the brief asks for it.
 11. Never leave background processes (dev servers, watchers) running when you finish.
 

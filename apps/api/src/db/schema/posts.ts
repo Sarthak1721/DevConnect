@@ -10,7 +10,14 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { createdAt, primaryId, timestamptz, tsvector, updatedAt } from './columns';
+import {
+  allowedTextCharacters,
+  createdAt,
+  primaryId,
+  timestamptz,
+  tsvector,
+  updatedAt,
+} from './columns';
 import { users } from './users';
 
 export const posts = pgTable(
@@ -42,16 +49,8 @@ export const posts = pgTable(
       'posts_content_valid',
       sql`char_length(${t.content}) between 1 and 3000 and ${t.content} ~ '[^[:space:]]'`,
     ),
-    // No control characters except \t and \n (\r neither: the API turns it into \n), and none of
-    // the invisible bidi embedding, override and isolate characters U+202A–U+202E and
-    // U+2066–U+2069 ("Trojan Source", CVE-2021-42574; migration 0006). NUL can't be stored in text
-    // at all. In a UTF-8 database a regex's \uXXXX is that code point. The backslashes are doubled
-    // here so that the SQL receives "\u0001": a single one would make JavaScript insert the
-    // character itself.
-    check(
-      'posts_content_characters',
-      sql`${t.content} !~ '[\\u0001-\\u0008\\u000B-\\u001F\\u007F-\\u009F\\u202A-\\u202E\\u2066-\\u2069]'`,
-    ),
+    // Allowed characters (migration 0006): see allowedTextCharacters.
+    check('posts_content_characters', allowedTextCharacters(t.content)),
     check('posts_image_url_https', sql`${t.imageUrl} ~ '^https://'`),
     check(
       'posts_image_fields_together',
@@ -132,6 +131,8 @@ export const comments = pgTable(
       'comments_content_valid',
       sql`char_length(${t.content}) between 1 and 1000 and ${t.content} ~ '[^[:space:]]'`,
     ),
+    // The same characters as a post (migration 0007): comments hold code too.
+    check('comments_content_characters', allowedTextCharacters(t.content)),
     // A post's comment thread in order, and fast cascades when a post is deleted. Deliberately
     // NOT a partial index (WHERE parent_id IS NULL): the cascade looks up replies too.
     index('comments_post_created_idx').on(t.postId, t.createdAt, t.id),

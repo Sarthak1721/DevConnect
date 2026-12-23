@@ -211,7 +211,7 @@ Run from the repository root.
 - [x] Phase 4: User profile
 - [x] Phase 5: GitHub integration
 - [x] Phase 6: Posts
-- [ ] Phase 7: Comments and likes
+- [x] Phase 7: Comments and likes
 - [ ] Phase 8: Follow system
 - [ ] Phase 9: Personalized feed
 - [ ] Phase 10: Image upload

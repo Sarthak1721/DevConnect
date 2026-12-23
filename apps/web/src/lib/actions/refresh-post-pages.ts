@@ -2,7 +2,7 @@
 
 import { apiSuccessSchema, isPossiblePostId, postSchema } from '@devconnect/shared';
 import { updateTag } from 'next/cache';
-import { LATEST_POSTS_TAG, postTag, userPostsTag } from '@/lib/post-tags';
+import { commentsTag, LATEST_POSTS_TAG, postTag, userPostsTag } from '@/lib/post-tags';
 import { usernameOfToken } from '@/lib/server/access-token';
 import { apiOrigin } from '@/lib/server/api-origin';
 
@@ -16,7 +16,8 @@ import { apiOrigin } from '@/lib/server/api-origin';
  *  2. the API says whose access token this is (GET /auth/me);
  *  3. the API says whose post this is (GET /posts/:id). Someone else's post is refused; a post
  *     that no longer exists is fine (it was just deleted), and expiring its page shows "not found".
- * Only then are the three tags expired, with the caller's own username, never one they named.
+ * Only then are the three tags expired, with the caller's own username, never one they named;
+ * for a post that is gone, its comments' tag too.
  *
  * Returns false when anything doesn't check out or the API can't be reached: the write itself has
  * already succeeded, and the cached pages catch up on their own (cacheLife).
@@ -26,6 +27,7 @@ export async function refreshPostPages(accessToken: unknown, postId: unknown): P
   const username = await usernameOfToken(accessToken);
   if (username === null) return false;
 
+  let gone = false;
   try {
     const response = await fetch(`${apiOrigin}/api/v1/posts/${postId}`, {
       cache: 'no-store',
@@ -34,7 +36,9 @@ export async function refreshPostPages(accessToken: unknown, postId: unknown): P
     if (response.ok) {
       const post = apiSuccessSchema(postSchema).safeParse(await response.json());
       if (!post.success || post.data.data.author.username !== username) return false;
-    } else if (response.status !== 404) {
+    } else if (response.status === 404) {
+      gone = true;
+    } else {
       return false;
     }
   } catch {
@@ -44,5 +48,7 @@ export async function refreshPostPages(accessToken: unknown, postId: unknown): P
   updateTag(postTag(postId));
   updateTag(userPostsTag(username));
   updateTag(LATEST_POSTS_TAG);
+  // A deleted post's comments went with it (the cascade): drop their cached page too.
+  if (gone) updateTag(commentsTag(postId));
   return true;
 }

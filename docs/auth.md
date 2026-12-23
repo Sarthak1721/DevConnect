@@ -117,6 +117,15 @@ plus two more:
 `refreshPublicProfile` now also expires `author:<username>` and `latest-posts`, so a renamed
 author's posts show the new name. Both actions answer only `true` or `false`.
 
+**Phase 7** adds `refreshComments(token, postId)` (`apps/web/src/lib/actions/refresh-comments.ts`),
+called after the caller's own comment, reply or delete, so a reload shows it. Same token rules,
+and the post id must look like one. It asks the API only whose token it is (`GET /auth/me`), not
+whose comment it was: comments on a post come from many people, and the change already happened
+through the API, which checked the right to make it. So any signed-in user can expire any post's
+comments; that costs one uncached read of that post's comments and reveals nothing
+([deployment.md](deployment.md#known-limitations)). Likes call no action at all: a like changes no
+cached page ([ADR 0021](adr/0021-likes-and-counts-on-cached-pages.md)).
+
 ## GitHub account linking
 
 Phase 5 lets a developer prove a GitHub account is theirs: GitHub itself tells DevConnect which

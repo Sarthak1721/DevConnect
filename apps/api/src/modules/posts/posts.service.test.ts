@@ -1,4 +1,4 @@
-import { decodePostCursor } from '@devconnect/shared';
+import { decodeCursor } from '@devconnect/shared';
 import { describe, expect, it } from 'vitest';
 import type { PostRow } from './posts.repository';
 import { toPage, toPost } from './posts.service';
@@ -35,7 +35,7 @@ describe('toPage', () => {
     const page = toPage([row(3), row(2), row(1)], 2);
 
     expect(page.posts.map((post) => post.content)).toEqual(['post 3', 'post 2']);
-    expect(decodePostCursor(page.nextCursor ?? '')).toEqual({
+    expect(decodeCursor(page.nextCursor ?? '')).toEqual({
       createdAt: row(2).created_at,
       id: row(2).id,
     });
