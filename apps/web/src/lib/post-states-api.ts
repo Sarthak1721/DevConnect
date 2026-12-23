@@ -7,6 +7,7 @@ import {
 } from '@devconnect/shared';
 import { z } from 'zod';
 import { apiFetch } from './api-client';
+import type { ViewerState } from './viewer-state';
 
 /**
  * The viewer's own view of posts (docs/adr/0021): whether they like each one, and live counts.
@@ -48,16 +49,8 @@ export function setLike(postId: string, liked: boolean): Promise<LikeResult> {
   });
 }
 
-/**
- * What the viewer sees on a post's card:
- *  - loading: the session or the viewer's state isn't known yet (the cached counts, no Like yet);
- *  - anonymous: signed out (the cached counts, and a sign-in link instead of Like);
- *  - ready: the API's live answer (state undefined: the post wasn't in it, e.g. just deleted).
- */
-export type Viewer =
-  | { status: 'loading' }
-  | { status: 'anonymous' }
-  | { status: 'ready'; state: PostState | undefined };
+/** What the viewer sees on a post's card. */
+export type Viewer = ViewerState<PostState>;
 
 export type ShownCounts = { liked: boolean; likeCount: number; commentCount: number };
 

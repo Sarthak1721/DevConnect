@@ -5,9 +5,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { refreshPostPages } from '@/lib/actions/refresh-post-pages';
 import { ApiRequestError } from '@/lib/api-client';
+import { invalidateOwnFollowState } from '@/lib/follows-api';
 import { matchApiDetails } from '@/lib/form-errors';
 import { postKeys, type PostListData, prependPost, removePost, replacePost } from '@/lib/posts-api';
-import { getAccessToken } from '@/lib/session';
+import { getAccessToken, getSnapshot } from '@/lib/session';
 
 /**
  * After the author's own change, two caches must catch up:
@@ -29,6 +30,14 @@ export function usePostCache() {
     [],
   );
 
+  /** The author's own postCount moved: their profile's live counts are asked for again. */
+  const refreshOwnCounts = useCallback(() => {
+    const session = getSnapshot();
+    if (session.status === 'authenticated') {
+      void invalidateOwnFollowState(queryClient, session.user);
+    }
+  }, [queryClient]);
+
   const afterCreate = useCallback(
     async (post: Post) => {
       for (const key of [postKeys.latest(), postKeys.byUser(post.author.username)]) {
@@ -38,9 +47,10 @@ export function usePostCache() {
           queryClient.setQueryData<PostListData>(key, (data) => data && prependPost(data, post));
         }
       }
+      refreshOwnCounts();
       return refreshServer(post.id);
     },
-    [queryClient, refreshServer],
+    [queryClient, refreshOwnCounts, refreshServer],
   );
 
   const afterEdit = useCallback(
@@ -60,9 +70,10 @@ export function usePostCache() {
         { queryKey: postKeys.all },
         (data) => data && removePost(data, id),
       );
+      refreshOwnCounts();
       return refreshServer(id);
     },
-    [queryClient, refreshServer],
+    [queryClient, refreshOwnCounts, refreshServer],
   );
 
   return { afterCreate, afterEdit, afterDelete };
