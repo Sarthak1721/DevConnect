@@ -1,4 +1,4 @@
-import type { PostCursor } from '@devconnect/shared';
+import type { KeysetCursor } from '@devconnect/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../../db/client';
 
@@ -34,7 +34,7 @@ const POST_COLUMNS = sql`p.id, p.content, ${iso(sql`p.created_at`)} as created_a
 const RETURNED = sql`id, author_id, content, created_at, edited_at, like_count, comment_count`;
 
 /** "After this cursor" in the lists' (created_at DESC, id DESC) order, or nothing on page 1. */
-function after(cursor: PostCursor | undefined): SQL {
+function after(cursor: KeysetCursor | undefined): SQL {
   return cursor
     ? sql`and (p.created_at, p.id) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)`
     : sql``;
@@ -60,7 +60,7 @@ export async function findPost(id: string): Promise<PostRow | undefined> {
  * in the same millisecond, so none is skipped or shown twice.
  */
 export async function listLatestPosts(
-  cursor: PostCursor | undefined,
+  cursor: KeysetCursor | undefined,
   limit: number,
 ): Promise<PostRow[]> {
   const { rows } = await db.execute<PostRow>(sql`
@@ -90,7 +90,7 @@ export async function findAuthorByUsername(username: string): Promise<AuthorRow 
  */
 export async function listAuthorPosts(
   author: AuthorRow,
-  cursor: PostCursor | undefined,
+  cursor: KeysetCursor | undefined,
   limit: number,
 ): Promise<PostRow[]> {
   const { rows } = await db.execute<Omit<PostRow, 'username' | 'name'>>(sql`

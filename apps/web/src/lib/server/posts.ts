@@ -5,7 +5,7 @@ import {
   isPossiblePostId,
   isPossibleUsername,
   type Post,
-  postListMetaSchema,
+  listMetaSchema,
   type PostPage,
   postSchema,
 } from '@devconnect/shared';
@@ -31,7 +31,7 @@ import { apiOrigin } from './api-origin';
 const API_TIMEOUT_MS = 60_000;
 
 const postResponse = apiSuccessSchema(postSchema);
-const listResponse = apiSuccessSchema(z.array(postSchema)).extend({ meta: postListMetaSchema });
+const listResponse = apiSuccessSchema(z.array(postSchema)).extend({ meta: listMetaSchema });
 
 /** /p/<id>: one post, or null if there is none with this id. */
 export async function getPost(id: string): Promise<Post | null> {

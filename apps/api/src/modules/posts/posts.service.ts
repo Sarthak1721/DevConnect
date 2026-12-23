@@ -1,4 +1,4 @@
-import { encodePostCursor, type Post, type PostCursor } from '@devconnect/shared';
+import { encodeCursor, type Post, type KeysetCursor } from '@devconnect/shared';
 import { isPgError, PG_ERROR_CODES } from '../../lib/pg-errors';
 import * as repo from './posts.repository';
 
@@ -33,9 +33,7 @@ export function toPage(rows: repo.PostRow[], limit: number): PostList {
   const shown = rows.slice(0, limit);
   const last = shown.at(-1);
   const nextCursor =
-    rows.length > limit && last
-      ? encodePostCursor({ createdAt: last.created_at, id: last.id })
-      : null;
+    rows.length > limit && last ? encodeCursor({ createdAt: last.created_at, id: last.id }) : null;
   return { posts: shown.map(toPost), nextCursor };
 }
 
@@ -44,14 +42,17 @@ export async function getPost(id: string): Promise<Post | undefined> {
   return row && toPost(row);
 }
 
-export async function listLatest(cursor: PostCursor | undefined, limit: number): Promise<PostList> {
+export async function listLatest(
+  cursor: KeysetCursor | undefined,
+  limit: number,
+): Promise<PostList> {
   return toPage(await repo.listLatestPosts(cursor, limit + 1), limit);
 }
 
 /** One author's posts; undefined when no user has this (lower-case) username. */
 export async function listByAuthor(
   username: string,
-  cursor: PostCursor | undefined,
+  cursor: KeysetCursor | undefined,
   limit: number,
 ): Promise<PostList | undefined> {
   const author = await repo.findAuthorByUsername(username);

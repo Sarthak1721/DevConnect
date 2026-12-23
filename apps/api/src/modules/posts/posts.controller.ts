@@ -4,8 +4,8 @@ import {
   isPossibleUsername,
   type Post,
   postCreateSchema,
-  type PostListMeta,
-  postListQuerySchema,
+  type ListMeta,
+  listQuerySchema,
   postUpdateSchema,
 } from '@devconnect/shared';
 import type { Request, Response } from 'express';
@@ -45,7 +45,7 @@ function sendPost(res: Response, post: Post, status = 200): void {
 }
 
 function sendList(res: Response, list: postsService.PostList): void {
-  const body: ApiSuccess<Post[], PostListMeta> = {
+  const body: ApiSuccess<Post[], ListMeta> = {
     success: true,
     data: list.posts,
     meta: { nextCursor: list.nextCursor },
@@ -123,14 +123,14 @@ export async function deletePost(req: Request, res: Response): Promise<void> {
 
 /** GET /api/v1/posts?cursor&limit (public): the latest posts from everyone. */
 export async function listLatest(req: Request, res: Response): Promise<void> {
-  const { cursor, limit } = postListQuerySchema.parse(req.query);
+  const { cursor, limit } = listQuerySchema.parse(req.query);
   sendList(res, await postsService.listLatest(cursor, limit));
 }
 
 /** GET /api/v1/users/:username/posts?cursor&limit (public): one author's posts. */
 export async function listByAuthor(req: Request, res: Response): Promise<void> {
   const username = String(req.params.username).toLowerCase();
-  const { cursor, limit } = postListQuerySchema.parse(req.query);
+  const { cursor, limit } = listQuerySchema.parse(req.query);
   if (!isPossibleUsername(username)) {
     throw new AppError(404, 'NOT_FOUND', 'No developer with this username.');
   }
