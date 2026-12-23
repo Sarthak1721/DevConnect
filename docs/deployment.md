@@ -497,6 +497,24 @@ empty cache, so only visits after it count).
 
 Record what you saw, and any timings, in [Measurements](#measurements).
 
+**Results (2026-12-23).** Source: Render's logs and the browser, read by Sarthak and his reviewer
+(measured, not invented).
+
+- Release: the Neon pre-check gave `0 | 0`; migrated at 14:46:34 IST, "Applied 1 new
+  migration(s); 7 in total."; release #24 merged with a merge commit at 14:55:34 IST; the Render
+  Manual Deploy started after the merge, checked out `0b79394`, logged "Database reachable
+  (602 ms)", and was live at 14:57:22 IST; `dist/server.js` 145.1 kB.
+- Checks 1–3 passed (16:25–16:32 IST, account `riya06`): "Posted.", and the post on `/feed`,
+  `/explore`, `/u/riya06` and `/p/<id>` at once; the "edited" marker; a save from a second, stale
+  tab showed "This post was changed in another tab" with **Reload post**, which loaded the other
+  tab's text; Delete on `/p/<id>` landed on the profile with "Post deleted.", without `?deleted=`
+  in the address; the old `/p/<id>` showed "This post doesn't exist".
+- Check 4, partly: `post.created` and `post.edited` lines carried ids and lengths (`changed: false`
+  for a no-op save), deletes answered `204`, and no log line had post text (earlier test runs that
+  day). The 409 run's log lines weren't read, so `post.edit_conflict` wasn't seen on production.
+- Checks 5 and 6: not done.
+- API durations: [Measurements](#measurements).
+
 ## Smoke-test checks
 
 Run them on the production URLs. In PowerShell, set these first:
@@ -582,7 +600,8 @@ options and accepts the bypass until rate limiting is reworked (Phase 12) or dep
 
 ## Measurements
 
-Measured on 2026-12-17/18 (smoke test) and 2026-12-18 (Phase 4 release).
+Measured on 2026-12-17/18 (smoke test), 2026-12-18 (Phase 4 release) and 2026-12-23 (Phase 6
+release).
 
 | Metric                                                                                                                    | Value                                                                                                                                                                                                                                                             | How                                                                                                                                                                                                   |
 | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -605,6 +624,9 @@ Measured on 2026-12-17/18 (smoke test) and 2026-12-18 (Phase 4 release).
 | GitHub requests left after a 200, then after two 304s (`rateLimitRemaining`), locally                                     | 4,999, then 4,999 and 4,999: the 304s cost nothing                                                                                                                                                                                                                | dev log                                                                                                                                                                                               |
 | The same three on **production**, account `riya06`, 2026-12-18 18:34–18:35 UTC (2026-12-19 00:04–00:05 IST), one run each | Link callback 2,989 ms (`github.linked` `durationMs`; the access log line says 2991 ms). First full sync (`trigger: link`, 200, 2 repositories) 878 ms. Three refreshes with no changes (304): 448, 393 and 433 ms. `rateLimitRemaining` 4,999 after every call   | Render logs                                                                                                                                                                                           |
 | Public profile JSON, **locally** (dev seed, 2026-12-18): `aarav-mehta`, linked GitHub account with 6 repositories shown   | 2,308 bytes, of which the `github` part is 1,440. The same profile without GitHub wasn't measured. (617 bytes for `priya-nair`, a different profile with no GitHub link: not a before/after pair.)                                                                | `curl.exe -s -o NUL -w "%{size_download}" http://localhost:4000/api/v1/users/aarav-mehta`; the GitHub part: `JSON.stringify(data.github).length` of that response (ASCII only, so characters = bytes) |
+| Phase 6 release and deploy, **production** (2026-12-23)                                                                   | Migrated 14:46:34 IST; release #24 merged 14:55:34 IST; Render Manual Deploy of `0b79394` logged "Database reachable (602 ms)" and was live at 14:57:22 IST; `dist/server.js` 145.1 kB                                                                            | Render logs, read by Sarthak and his reviewer                                                                                                                                                         |
+| Post API durations, **production**, account `riya06`, two sessions on 2026-12-23                                          | `POST /posts` 117 ms (first session) and 36 ms (second); `GET /posts` 2–18 ms; `GET /posts/:id` 2–4 ms; `GET /users/riya06/posts` 5–33 ms, median 5.5 ms of 10; `PATCH /posts/:id` 6–14 ms; `DELETE /posts/:id` 12–14 ms                                          | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
+| First requests after a deploy or an idle spell, **production**, 2026-12-23                                                | The first auth refresh after the deploy 925 ms, then 13–23 ms; in the second session the first requests after an idle spell 640–833 ms, then 12–17 ms (likely Neon waking from scale-to-zero; not proven)                                                         | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 
 What both runs support: **a `304` used none of GitHub's request limit** (`rateLimitRemaining` stayed
 at 4,999 throughout, locally and on production). Whether a `304` also saves time is open: locally

@@ -24,22 +24,23 @@ Base URL: `/api/v1`. Locally the API listens on <http://localhost:4000>; the web
 
 **Error codes** (`packages/shared/src/errors.ts`):
 
-| Code                            | Status | Meaning                                                                  |
-| ------------------------------- | ------ | ------------------------------------------------------------------------ |
-| `VALIDATION_ERROR`              | 400    | The body failed validation; `details` is `[{ path, message }]` per field |
-| `UNAUTHENTICATED`               | 401    | No valid credentials (missing token, invalid token, ended session)       |
-| `TOKEN_EXPIRED`                 | 401    | The access token expired: refresh it and retry                           |
-| `INVALID_CREDENTIALS`           | 401    | Wrong email or password (deliberately not saying which)                  |
-| `FORBIDDEN`                     | 403    | Not allowed, e.g. a cookie request from another origin                   |
-| `NOT_FOUND`                     | 404    | No such route or resource                                                |
-| `EMAIL_TAKEN`, `USERNAME_TAKEN` | 409    | Already registered; `details` names the field                            |
-| `SYNC_IN_PROGRESS`              | 409    | A GitHub refresh for this user is already running                        |
-| `EDIT_CONFLICT`                 | 409    | The post changed since the version being edited: reload it, then save    |
-| `PAYLOAD_TOO_LARGE`             | 413    | Body over 100 kB                                                         |
-| `RATE_LIMITED`                  | 429    | Too many attempts; see the `Retry-After` header (seconds)                |
-| `INTERNAL_ERROR`                | 500    | A bug; the response never includes internals                             |
-| `UPSTREAM_ERROR`                | 502    | GitHub failed or couldn't be reached (never GitHub's own error text)     |
-| `SERVICE_UNAVAILABLE`           | 503    | The database or Redis is unreachable, or GitHub is unavailable to us     |
+| Code                            | Status | Meaning                                                                                  |
+| ------------------------------- | ------ | ---------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`              | 400    | The body failed validation; `details` is `[{ path, message }]` per field                 |
+| `UNAUTHENTICATED`               | 401    | No valid credentials (missing token, invalid token, ended session)                       |
+| `TOKEN_EXPIRED`                 | 401    | The access token expired: refresh it and retry                                           |
+| `INVALID_CREDENTIALS`           | 401    | Wrong email or password (deliberately not saying which)                                  |
+| `FORBIDDEN`                     | 403    | Not allowed, e.g. a cookie request from another origin                                   |
+| `NOT_FOUND`                     | 404    | No such route or resource                                                                |
+| `EMAIL_TAKEN`, `USERNAME_TAKEN` | 409    | Already registered; `details` names the field                                            |
+| `SYNC_IN_PROGRESS`              | 409    | A GitHub refresh for this user is already running                                        |
+| `EDIT_CONFLICT`                 | 409    | The post changed since the version being edited: reload it, then save                    |
+| `PAYLOAD_TOO_LARGE`             | 413    | Body over 100 kB                                                                         |
+| `UNSUPPORTED_MEDIA_TYPE`        | 415    | A body encoding (`Content-Encoding`) or charset the API doesn't accept (`lib/errors.ts`) |
+| `RATE_LIMITED`                  | 429    | Too many attempts; see the `Retry-After` header (seconds)                                |
+| `INTERNAL_ERROR`                | 500    | A bug; the response never includes internals                                             |
+| `UPSTREAM_ERROR`                | 502    | GitHub failed or couldn't be reached (never GitHub's own error text)                     |
+| `SERVICE_UNAVAILABLE`           | 503    | The database or Redis is unreachable, or GitHub is unavailable to us                     |
 
 **Authentication.** Protected endpoints need `Authorization: Bearer <accessToken>`. A 401 carries a
 `WWW-Authenticate: Bearer …` header (RFC 6750). The refresh token travels only in the `dc_rt`
