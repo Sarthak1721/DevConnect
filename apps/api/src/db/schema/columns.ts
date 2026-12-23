@@ -1,4 +1,5 @@
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { customType, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 // Column helpers shared by every table, so the conventions decided in Phase 0 live in one place.
@@ -34,3 +35,18 @@ export const updatedAt = () =>
 
 /** Postgres's full-text search document type. Drizzle has no built-in column type for it. */
 export const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
+
+/**
+ * The CHECK condition shared by posts.content (migration 0006) and comments.content (0007): no
+ * control characters except \t and \n (\r neither: the API turns it into \n), and none of the
+ * invisible bidi embedding, override and isolate characters U+202A–U+202E and U+2066–U+2069
+ * ("Trojan Source", CVE-2021-42574). NUL can't be stored in text at all. In a UTF-8 database a
+ * regex's \uXXXX is that code point. The backslashes are doubled here so that the SQL receives
+ * "\u0001": a single one would make JavaScript insert the character itself.
+ *
+ * Defined once, so the two tables can't drift apart: the API's shared Zod rule
+ * (rejectBidiControls, findTextProblem) is the same for both.
+ */
+export function allowedTextCharacters(column: AnyPgColumn): SQL {
+  return sql`${column} !~ '[\\u0001-\\u0008\\u000B-\\u001F\\u007F-\\u009F\\u202A-\\u202E\\u2066-\\u2069]'`;
+}
