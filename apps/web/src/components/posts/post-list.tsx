@@ -3,6 +3,7 @@
 import type { PostPage } from '@devconnect/shared';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef } from 'react';
+import { usePostStates } from '@/hooks/use-post-states';
 import { fetchLatestPage, fetchUserPage, postKeys } from '@/lib/posts-api';
 import { PostCard } from './post-card';
 
@@ -44,6 +45,8 @@ export function PostList({
   });
 
   const posts = query.data.pages.flatMap((page) => page.posts);
+  // The viewer's likes and live counts: one request per loaded page (docs/adr/0021).
+  const viewerOf = usePostStates(query.data.pages.map((page) => page.posts.map((post) => post.id)));
 
   // Runs when the list changes, which is when the deleted post has gone from the cache.
   useEffect(() => {
@@ -79,6 +82,7 @@ export function PostList({
             <li key={post.id}>
               <PostCard
                 post={post}
+                viewer={viewerOf(post.id)}
                 onDeleted={onDeleted}
                 articleRef={(element) => {
                   if (element) articles.current.set(post.id, element);
