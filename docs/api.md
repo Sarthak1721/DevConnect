@@ -208,10 +208,15 @@ all three endpoints:
         "pushedOn": "2026-12-15"
       }
     ]
-  }
+  },
+  "followerCount": 3,
+  "followingCount": 2,
+  "postCount": 5
 }
 ```
 
+- `followerCount`, `followingCount`, `postCount` (Phase 8): kept exact by triggers, always sent.
+  The shared schema has them optional, so a web app released before the API hides them.
 - No user id, no email: the username is the public key. `joinedAt` is the sign-up date in UTC.
 - Empty fields are `null` (text) or `{}` / `[]` (links, lists); a missing `profiles` row reads as an
   empty profile, not an error.
@@ -570,6 +575,83 @@ GET /api/v1/users/me/post-states?ids=01953f2a-…,01953f2b-…
   duplicate, a malformed id, or `ids` given twice) answers `400 VALIDATION_ERROR`.
 - The answer keeps the order of `ids`. Unknown or deleted posts are left out, not an error.
 
+## Follows
+
+A follow is one-way and needs no approval; the lists are public
+([ADR 0023](adr/0023-follows.md)). Users are named by username only: no user id is in any answer or
+cursor. Usernames in the path are lower-cased first.
+
+### `PUT /users/:username/follow` and `DELETE /users/:username/follow`
+
+Credential: access token. Rate limit: 50 follows and unfollows together per user per 15 minutes. No
+body. Both are idempotent: the answer is the state after the request, with the followed user's
+count.
+
+```json
+{ "success": true, "data": { "following": true, "followerCount": 4 } }
+```
+
+| Answer                 | When                                                                                      |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| `201`                  | PUT that created the follow                                                               |
+| `200`                  | PUT on someone you already follow; any DELETE, also without a follow or on yourself       |
+| `400 VALIDATION_ERROR` | PUT on yourself (DELETE on yourself is a `200`: there is nothing to remove)               |
+| `401 UNAUTHENTICATED`  | no token; or a PUT when the account was deleted while the token was still valid           |
+| `404 NOT_FOUND`        | no such user (also a malformed username, answered without a query and without an attempt) |
+| `429 RATE_LIMITED`     | the 51st change within the window                                                         |
+
+### `GET /users/me/follow-states?usernames=…`
+
+Credential: access token. For up to 50 users: whether you follow them, whether they follow you, and
+their live counts.
+
+```http
+GET /api/v1/users/me/follow-states?usernames=priya-nair,mei-lin
+```
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "username": "priya-nair",
+      "following": true,
+      "followsMe": false,
+      "followerCount": 4,
+      "followingCount": 2,
+      "postCount": 3
+    }
+  ]
+}
+```
+
+- `usernames`: 1–50 different lower-case usernames, separated by commas. Anything else (none, 51, a
+  duplicate, upper case, a malformed name, or `usernames` given twice) answers
+  `400 VALIDATION_ERROR`. `401 UNAUTHENTICATED` without a token.
+- The answer keeps the order asked. Unknown names are left out. Your own name is allowed: both flags
+  are false.
+
+### `GET /users/:username/followers` and `GET /users/:username/following`
+
+Credential: none. Query: `cursor`, `limit` (1–50, default 20). Newest follow first.
+
+```json
+{
+  "success": true,
+  "data": [
+    { "username": "mei-lin", "name": "Mei Lin", "headline": "ML engineer", "avatarUrl": null }
+  ],
+  "meta": { "nextCursor": "MjAyNi0xMi0yM1Qx…" }
+}
+```
+
+- `404 NOT_FOUND` for an unknown or malformed username; `[]` when there is nobody;
+  `400 VALIDATION_ERROR` for a bad `limit` or `cursor` (a cursor of another kind of list included).
+  `avatarUrl` is `null` until Phase 10.
+- **What the cursor reveals.** It is base64url of `<time>|<username>`, so anyone can decode when the
+  follow in a page's last row was made. The rows don't carry the time, and the cursor holds no id.
+  Still treat it as opaque: the format may change.
+
 ## Comments
 
 A comment belongs to a post; a reply belongs to a top-level comment (one level, no deeper). Anyone
@@ -667,6 +749,14 @@ $auth = @{ Authorization = "Bearer $token" }
 Invoke-RestMethod -Method Put -Uri "http://localhost:4000/api/v1/posts/$post/like" -Headers $auth
 Invoke-RestMethod -Uri "http://localhost:4000/api/v1/users/me/post-states?ids=$post" -Headers $auth
 Invoke-RestMethod -Method Delete -Uri "http://localhost:4000/api/v1/posts/$post/like" -Headers $auth
+
+# Follow someone, read your state for them, list their followers, unfollow
+$users = 'http://localhost:4000/api/v1/users'
+Invoke-RestMethod -Method Put -Uri "$users/sofia-rossi/follow" -Headers $auth
+Invoke-RestMethod -Uri "$users/me/follow-states?usernames=sofia-rossi,mei-lin" -Headers $auth
+$page = Invoke-RestMethod -Uri "$users/sofia-rossi/followers?limit=1"
+Invoke-RestMethod -Uri "$users/sofia-rossi/followers?limit=1&cursor=$($page.meta.nextCursor)"
+Invoke-RestMethod -Method Delete -Uri "$users/sofia-rossi/follow" -Headers $auth
 
 # Comment, reply to it, list the replies, delete the comment (its reply goes too)
 $comment = (Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/v1/posts/$post/comments" `

@@ -314,8 +314,16 @@ Record the numbers in [Measurements](#measurements).
 - The profile data is cached with `'use cache: remote'`, which on Vercel is the **Runtime Cache**
   ([ADR 0014](adr/0014-public-profile-rendering-and-caching.md)): regional, shared by all
   instances, separate for preview and production, emptied for a new deployment (the build id is in
-  the key). A saved profile expires its entry at once (`updateTag`); otherwise an entry is served
-  for up to a day, then refreshed in the background, and dropped after a week unused.
+  the key). A saved profile expires its entry at once (`updateTag`); otherwise, since
+  Phase 8, it has the `'frequent'` lifetime of the post pages: refreshed in the background once it is
+  60 s old, dropped after a week unused. It was `'days'` until the page showed counts that other
+  people's follows change. A missing profile stays `'minutes'`.
+- **Counts, Follow and "Follows you" (Phase 8).** The cached HTML holds the counts only, the same for
+  everyone. A signed-in viewer's browser asks `GET /users/me/follow-states` once per profile (or per
+  loaded page of a list) and lays the live answer over it
+  ([ADR 0023](adr/0023-follows.md)). A follow expires no tag.
+- `/u/<username>/followers` and `/following` take their heading from the same cached profile; the
+  browser fetches the rows from the API, uncached.
 - Status codes: once the shell has been sent, the status is already `200`. An unknown name gets
   `200` with `<meta name="robots" content="noindex">`; a name with capitals gets a `200` page that
   redirects with `<meta http-equiv="refresh">`. Measured locally on `next start` (2026-12-18) for
@@ -606,6 +614,39 @@ To reproduce the local numbers: `pnpm db:seed:large`, then the queries in
 [database.md](database.md#comments-and-likes-phase-7); `pnpm bench:likes` with `pnpm dev`
 running (it refuses anything but the local API and database).
 
+## Phase 8 release
+
+Phase 8 adds follows ([api.md](api.md#follows), [ADR 0023](adr/0023-follows.md)). **No migration**, so
+no Neon step; no new variable, and `render.yaml` doesn't change, so **the merge doesn't deploy the
+API by itself**. In this order:
+
+**1. Release:** pull request `develop` → `main`, **Create a merge commit**.
+
+**2. Render: Manual Deploy**, only after GitHub shows the merge. Check that the deploy log's
+`Checking out commit …` names the merge commit.
+
+**3. Vercel** deploys `main` by itself. **Open no `/u/…` page until Render's new deploy is live:** the
+old API sends no counts, so the page would be cached without them until its next refresh, and the
+follow lists would answer `404`.
+
+**4. A second account.** Register one with an `@example.com` address, and save its password in the
+browser's password manager right away (the smoke test's account was lost that way).
+
+**5. Check, on production** (`riya06` and the second account):
+
+1. Signed out, `/u/riya06`: the three counts and "Sign in to follow", which returns here after
+   signing in.
+2. As the second account, follow `riya06`: the button becomes "Unfollow" and the count rises by 1 at
+   once. Double-click it fast: it ends where it was. Reload: the follow and the count are kept.
+3. As `riya06`, open the second account's profile: "Follows you". Your own profile has no button.
+4. `/u/riya06/followers`: the second account is listed; follow and unfollow it from its row. On
+   `riya06`'s own Following list an unfollowed row stays until the next visit.
+5. Signed out, about a minute later, reload `/u/riya06` twice: the cached count has caught up.
+6. Render logs: `user.followed` and `user.unfollowed` with `userId`, `followeeId` and `changed`, and
+   nothing else about the people.
+
+Record what you saw, and any timings, in [Measurements](#measurements).
+
 ## Smoke-test checks
 
 Run them on the production URLs. In PowerShell, set these first:
@@ -722,6 +763,8 @@ and Phase 7 releases).
 | Like, comment and post-states API durations, **production**, account `riya06`, 2026-12-23                                 | `PUT` like 9–10 ms; `DELETE` like 8–10 ms; `GET` post-states 3–9 ms (median 4 of 8); `POST` comment 14 ms (top-level) and 9 ms (reply); `GET` comments 6–54 ms (54 ms when the cache first filled); `GET` replies 7 ms; `DELETE` comment 8 ms; `POST /posts` 103 ms | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 | First requests after an idle spell, **production** (Phase 7 release, 2026-12-23)                                          | `GET /posts` 1,156 ms; after a later cold start, "Database reachable (2375 ms)", then an auth refresh of 260 ms                                                                                                                                                     | Render logs, read by Sarthak and his reviewer                                                                                                                                                         |
 | Like burst and comment queries, **locally** (2026-12-23)                                                                  | See [database.md](database.md#comments-and-likes-phase-7): 50 likes of one post 102 ms median per request in the API log vs 50 ms over 50 posts; comment pages 0.46–0.79 ms (median of 5)                                                                           |
+| Follow, follow-states and follow-list API durations, **production** (Phase 8 release)                                     | To be measured                                                                                                                                                                                                                                                      | Render access log lines                                                                                                                                                                               |
+| Follow queries, **locally** (2026-12-23)                                                                                  | See [database.md](database.md#follows-phase-8): list pages 0.26–0.42 ms, follow-states for 50 names 0.37–0.45 ms, one follow 0.89 ms (medians of 5)                                                                                                                 | `EXPLAIN (ANALYZE, BUFFERS)` on `pnpm db:seed:large`                                                                                                                                                  |
 
 What both runs support: **a `304` used none of GitHub's request limit** (`rateLimitRemaining` stayed
 at 4,999 throughout, locally and on production). Whether a `304` also saves time is open: locally
@@ -849,6 +892,12 @@ Findings:
   counts, above), and the comment count in a cached comments heading likewise.
 - **A renamed commenter's old name can show** on a cached comments page for about a minute:
   comment pages carry no `author:` tags, so a profile save doesn't expire them.
+- **Follower, following and post counts can be about a minute old** for signed-out visitors
+  (Phase 8); signed-in viewers get live counts.
+- **A follow list's cursor reveals a time:** when the follow in the page's last row was made
+  ([api.md](api.md#follows)). It holds no user id.
+- **No rate limit on reading follow lists or follow states** (Phase 12); follow changes are limited
+  to 50 per user per 15 minutes.
 - **Comments can't be edited,** and deleting a comment deletes its replies (by design, ADR 0022).
 - **No rate limit on reading comments or post states** (Phase 12); likes (100) and comments (30)
   are limited per user per 15 minutes.
