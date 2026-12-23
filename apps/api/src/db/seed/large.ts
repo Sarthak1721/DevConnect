@@ -4,6 +4,7 @@
 //   pnpm db:seed:large                                  10,000 users, 100,000 posts (default)
 //   pnpm db:seed:large --posts 1000000                  the Phase 9 benchmark size
 //   pnpm db:seed:large --users 2000 --posts 20000       a quick one
+//   pnpm db:seed:large --busy-comments 0                no busy post (Phase 7 measurements)
 //
 // Every row is generated INSIDE Postgres with generate_series(): one INSERT ... SELECT per table,
 // instead of sending millions of rows from Node one by one. The counter triggers stay on: they run
@@ -26,6 +27,9 @@ const { values: args } = parseArgs({
     'follows-per-user': { type: 'string', default: '50' },
     'likes-per-post': { type: 'string', default: '3' },
     'comments-per-post': { type: 'string', default: '1' },
+    // Phase 7: one busy post, for measuring the comment lists (docs/database.md).
+    'busy-comments': { type: 'string', default: '5000' },
+    'busy-replies': { type: 'string', default: '2000' },
   },
 });
 
@@ -41,7 +45,12 @@ const config = {
   followsPerUser: positiveInt('follows-per-user', args['follows-per-user']),
   likesPerPost: positiveInt('likes-per-post', args['likes-per-post']),
   commentsPerPost: positiveInt('comments-per-post', args['comments-per-post']),
+  busyComments: positiveInt('busy-comments', args['busy-comments']),
+  busyReplies: positiveInt('busy-replies', args['busy-replies']),
 };
+if (config.busyReplies > 0 && config.busyComments === 0) {
+  throw new Error('--busy-replies needs --busy-comments: the replies answer one of those comments');
+}
 if (config.users < 2) throw new Error('--users must be at least 2');
 
 const target = assertLocalDevelopmentDatabase();
@@ -178,6 +187,52 @@ try {
     `),
   );
 
+  // One busy post (Phase 7): the oldest post gets thousands of top-level comments spread over its
+  // whole life, and one of its OLD comments gets an active thread whose replies are newer than
+  // about 90% of the top-level comments. The newest-first scan of the post's comments
+  // (comments_post_created_idx, which holds replies too) then has to step over those replies:
+  // the worst case the measurements in docs/database.md look at.
+  let busy: { post_id: string; comment_id: string | null } | undefined;
+  if (config.busyComments > 0) {
+    await step(
+      `Busy post: ${config.busyComments} comments, ${config.busyReplies} replies`,
+      async () => {
+        await db.execute(sql`
+        WITH ${numberedUsers},
+        busy AS (SELECT id, created_at FROM posts ORDER BY created_at, id LIMIT 1)
+        INSERT INTO comments (post_id, author_id, content, created_at)
+        SELECT b.id, u.id, 'Comment ' || g || ' on a busy thread.',
+               b.created_at + (now() - b.created_at) * random()
+        FROM busy b CROSS JOIN generate_series(1, ${config.busyComments}::int) AS g
+        JOIN numbered u ON u.n = 1 + (g * 7919) % ${config.users}::int
+      `);
+        const { rows } = await db.execute<{ post_id: string; comment_id: string | null }>(sql`
+        WITH busy AS (SELECT id FROM posts ORDER BY created_at, id LIMIT 1)
+        SELECT b.id AS post_id,
+               (SELECT c.id FROM comments c
+                 WHERE c.post_id = b.id AND c.parent_id IS NULL
+                 ORDER BY c.created_at, c.id OFFSET ${Math.floor(config.busyComments / 10)} LIMIT 1
+               ) AS comment_id
+        FROM busy b
+      `);
+        busy = rows[0];
+        if (config.busyReplies > 0 && busy?.comment_id) {
+          await db.execute(sql`
+          WITH ${numberedUsers},
+          parent AS (SELECT c.id, c.post_id, p.created_at AS post_created_at
+                       FROM comments c JOIN posts p ON p.id = c.post_id
+                      WHERE c.id = ${busy.comment_id})
+          INSERT INTO comments (post_id, author_id, parent_id, content, created_at)
+          SELECT pa.post_id, u.id, pa.id, 'Reply ' || g || ' in an active thread.',
+                 now() - (now() - pa.post_created_at) * 0.1 * random()
+          FROM parent pa CROSS JOIN generate_series(1, ${config.busyReplies}::int) AS g
+          JOIN numbered u ON u.n = 1 + (g * 104729) % ${config.users}::int
+        `);
+        }
+      },
+    );
+  }
+
   // Linked GitHub accounts (Phase 5), for EXPLAIN of the profile read with its GitHub part:
   // every 10th user, 30 repositories each, some featured, forks and archived among them. Logins use
   // a double hyphen, which GitHub never allows, so no link can point at a real person.
@@ -225,6 +280,9 @@ try {
   // Plain console output for the final summary: it's a table meant for you to read and record.
   console.log(`\nDone in ${((performance.now() - startedAt) / 1000).toFixed(1)} s. Table sizes:`);
   console.table(sizes.rows); // total_size includes the table's indexes
+  if (busy) {
+    console.log(`Busy post: ${busy.post_id}; its active thread: ${busy.comment_id ?? 'none'}`);
+  }
 } catch (error) {
   logger.fatal({ err: error }, 'Generating the large dataset failed.');
   process.exitCode = 1;

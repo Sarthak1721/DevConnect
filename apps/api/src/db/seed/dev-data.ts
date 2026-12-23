@@ -316,6 +316,24 @@ export const CONVERSATIONS: {
       'Distroless helped us too. Debugging got harder though: no shell in the image.',
     ],
   },
+  // Phase 7: a comment with a code block (rendered like a post), and a longer thread.
+  {
+    post: ['aarav-mehta', 0],
+    comment: [
+      'kwame-mensah',
+      'We found ours the same way. The line that gave it away:\n\n```\nSeq Scan on line_items  (rows=2400000)\n  Filter: (order_id = 42)\n```\n\nAn index on `order_id` fixed it.',
+    ],
+  },
+  {
+    post: ['priya-nair', 0],
+    comment: ['sofia-rossi', 'Is a div with role="button" and tabIndex={0} enough, then?'],
+    replies: [
+      ['priya-nair', 'Not quite: you also have to handle Enter and Space yourself.'],
+      ['mei-lin', 'And it still does not submit a form. <button> does all of that for free.'],
+      ['sofia-rossi', 'Fair. So the real answer is: just use <button>.'],
+      ['hannah-becker', 'Our linter flags onClick on a div now. Saved us a few times.'],
+    ],
+  },
 ];
 
 /**
