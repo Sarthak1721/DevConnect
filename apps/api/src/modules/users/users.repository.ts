@@ -26,6 +26,9 @@ export type ProfileRow = {
   experience: ExperienceEntry[];
   education: EducationEntry[];
   skills: Skill[];
+  follower_count: number;
+  following_count: number;
+  post_count: number;
   /** The linked GitHub account's public part, or null (see selectProfile). */
   github: {
     login: string;
@@ -64,6 +67,7 @@ export type ProfileRow = {
 function selectProfile(where: SQL): SQL {
   return sql`
     select u.username, u.name, u.avatar_url,
+           u.follower_count, u.following_count, u.post_count,
            to_char(u.created_at at time zone 'UTC', 'YYYY-MM-DD') as joined_at,
            p.headline, p.bio, p.location, p.portfolio_url,
            coalesce(p.social_links, '{}'::jsonb) as social_links,
