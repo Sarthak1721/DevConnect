@@ -2,6 +2,7 @@
 
 import { type Query, type QueryKey, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+import { refetchMissingStates } from '@/lib/toggle-cache';
 import {
   clickToggle,
   IDLE,
@@ -64,7 +65,13 @@ export function useToggle<TResult>({
     // On the mutation itself, not mutate()'s callbacks: these still run if the button unmounts
     // mid-request (a navigation), so the cache never misses an answer.
     onSuccess: onAnswer,
-    onSettled: (_result, error) => {
+    onSettled: async (_result, error) => {
+      // The states request had failed, so the answer found no entry to go into: ask again, and
+      // keep the optimistic value until then. Only for the last request in the queue; an entry
+      // with data is never refetched.
+      if (!error && latest.current.pending === 1) {
+        await refetchMissingStates(queryClient, statesKey, holds);
+      }
       update(settleToggle(latest.current, error ? errorMessage(error) : undefined));
     },
   });

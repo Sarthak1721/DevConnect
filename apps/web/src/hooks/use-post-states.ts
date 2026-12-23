@@ -39,8 +39,10 @@ export function usePostStates(groups: readonly (readonly string[])[]): (postId: 
       if (result?.data) {
         return { status: 'ready', state: result.data.find((state) => state.postId === postId) };
       }
-      // A failed request leaves the cached counts on screen, with a working Like button.
-      if (result?.isError) return { status: 'ready', state: undefined };
+      // A failed request leaves the cached counts on screen, with a working Like button. isFetched,
+      // not isError: it stays true while a failed request is asked again (lib/toggle-cache.ts), so
+      // the button isn't replaced under the person using it.
+      if (result?.isFetched) return { status: 'ready', state: undefined };
       return { status: 'loading' };
     },
     [session.status, asked, results],
