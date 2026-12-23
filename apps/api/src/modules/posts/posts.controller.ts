@@ -1,8 +1,11 @@
 import {
   type ApiSuccess,
   isPossiblePostId,
+  type LikeResult,
   isPossibleUsername,
   type Post,
+  type PostState,
+  postStatesQuerySchema,
   postCreateSchema,
   type ListMeta,
   listQuerySchema,
@@ -138,4 +141,52 @@ export async function listByAuthor(req: Request, res: Response): Promise<void> {
   const list = await postsService.listByAuthor(username, cursor, limit);
   if (!list) throw new AppError(404, 'NOT_FOUND', 'No developer with this username.');
   sendList(res, list);
+}
+
+/** PUT /api/v1/posts/:id/like (access token): 201 when this request created the like, else 200. */
+export async function likePost(req: Request, res: Response): Promise<void> {
+  await changeLike(req, res, true);
+}
+
+/** DELETE /api/v1/posts/:id/like (access token): 200, also when there was no like. */
+export async function unlikePost(req: Request, res: Response): Promise<void> {
+  await changeLike(req, res, false);
+}
+
+/**
+ * PUT and DELETE rather than one POST "toggle": both are idempotent (RFC 9110 §9.2.2), so a retry
+ * after a lost response ends in the state the person chose instead of flipping it back
+ * (docs/adr/0021). Liking your own post is allowed.
+ */
+async function changeLike(req: Request, res: Response, liked: boolean): Promise<void> {
+  // Validation first: a malformed id answers 404 without a query and costs no attempt.
+  const id = postIdOf(req);
+  const { userId } = authOf(req);
+  await enforceRateLimits([{ rule: RATE_LIMITS.likeChangePerUser, key: `user:${userId}` }]);
+
+  const result = await postsService.setLike(userId, id, liked);
+  if (result.outcome === 'not_found') throw postNotFound();
+  if (result.outcome === 'session_ended') throw sessionEnded();
+
+  req.log.info(
+    { event: liked ? 'post.liked' : 'post.unliked', postId: id, userId, changed: result.changed },
+    liked ? 'Post liked' : 'Post unliked',
+  );
+  const body: ApiSuccess<LikeResult> = {
+    success: true,
+    data: { liked: result.liked, likeCount: result.likeCount },
+  };
+  // RFC 9110 §9.3.4: a PUT that creates the resource answers 201; one that finds it there, 200.
+  res.status(liked && result.changed ? 201 : 200).json(body);
+}
+
+/** GET /api/v1/users/me/post-states?ids=… (access token): the viewer's likes and live counts. */
+export async function getPostStates(req: Request, res: Response): Promise<void> {
+  const { ids } = postStatesQuerySchema.parse(req.query);
+  const { userId } = authOf(req);
+  const body: ApiSuccess<PostState[]> = {
+    success: true,
+    data: await postsService.getPostStates(userId, ids),
+  };
+  res.json(body);
 }

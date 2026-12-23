@@ -1,4 +1,4 @@
-import { encodeCursor, type Post, type KeysetCursor } from '@devconnect/shared';
+import { encodeCursor, type KeysetCursor, type Post, type PostState } from '@devconnect/shared';
 import { isPgError, PG_ERROR_CODES } from '../../lib/pg-errors';
 import * as repo from './posts.repository';
 
@@ -98,4 +98,62 @@ export async function editPost(
 
 export async function deletePost(id: string, userId: string): Promise<boolean> {
   return repo.deletePost(id, userId);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Likes and viewer state (docs/adr/0021)
+// ---------------------------------------------------------------------------------------------
+
+export type LikeOutcome =
+  | { outcome: 'done'; liked: boolean; likeCount: number; changed: boolean }
+  | { outcome: 'not_found' }
+  | { outcome: 'session_ended' };
+
+/**
+ * Sets the caller's like on a post to `liked`, idempotently: a repeated PUT or DELETE changes
+ * nothing and answers the same state. See posts.repository.ts for why it's two statements.
+ *
+ * Not found: the post doesn't exist, either when the like is inserted (its foreign key refuses
+ * it) or when the count is read (the post was deleted in between; the cascade took the like with
+ * it, so nothing is left behind). Session ended: the caller's account was deleted while their
+ * access token is still valid.
+ */
+export async function setLike(
+  userId: string,
+  postId: string,
+  liked: boolean,
+): Promise<LikeOutcome> {
+  let changed: boolean;
+  try {
+    changed = liked ? await repo.insertLike(userId, postId) : await repo.deleteLike(userId, postId);
+  } catch (error) {
+    if (isPgError(error, PG_ERROR_CODES.FOREIGN_KEY_VIOLATION, 'post_likes_post_id_posts_id_fk'))
+      return { outcome: 'not_found' };
+    if (isPgError(error, PG_ERROR_CODES.FOREIGN_KEY_VIOLATION, 'post_likes_user_id_users_id_fk'))
+      return { outcome: 'session_ended' };
+    throw error;
+  }
+  const likeCount = await repo.readLikeCount(postId);
+  if (likeCount === undefined) return { outcome: 'not_found' };
+  return { outcome: 'done', liked, likeCount, changed };
+}
+
+/** The viewer's state of these posts; unknown ids are left out. */
+export async function getPostStates(userId: string, ids: string[]): Promise<PostState[]> {
+  const rows = await repo.findPostStates(userId, ids);
+  // Field by field, like toPost; in the order asked for, which the SQL doesn't guarantee.
+  const byId = new Map(rows.map((row) => [row.post_id, row]));
+  return ids.flatMap((id) => {
+    const row = byId.get(id);
+    return row
+      ? [
+          {
+            postId: row.post_id,
+            liked: row.liked,
+            likeCount: row.like_count,
+            commentCount: row.comment_count,
+          },
+        ]
+      : [];
+  });
 }

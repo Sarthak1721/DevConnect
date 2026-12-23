@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate';
+import * as comments from '../comments/comments.controller';
 import * as posts from './posts.controller';
 
 /**
@@ -14,3 +15,9 @@ postsRouter.post('/', authenticate, posts.createPost);
 postsRouter.get('/:id', posts.getPost);
 postsRouter.patch('/:id', authenticate, posts.editPost);
 postsRouter.delete('/:id', authenticate, posts.deletePost);
+// The caller's like (Phase 7): PUT and DELETE, both idempotent (docs/adr/0021).
+postsRouter.put('/:id/like', authenticate, posts.likePost);
+postsRouter.delete('/:id/like', authenticate, posts.unlikePost);
+// A post's comments (Phase 7): handled by the comments module.
+postsRouter.get('/:id/comments', comments.listForPost);
+postsRouter.post('/:id/comments', authenticate, comments.createComment);

@@ -22,6 +22,8 @@ usersRouter.get('/me/github', authenticate, github.getStatus);
 usersRouter.delete('/me/github', authenticate, github.unlink);
 usersRouter.post('/me/github/sync', authenticate, github.sync);
 usersRouter.put('/me/github/featured', authenticate, github.setFeatured);
+// Likes and live counts of a page of posts, for this viewer (Phase 7, docs/adr/0021).
+usersRouter.get('/me/post-states', authenticate, posts.getPostStates);
 usersRouter.get('/:username', users.getPublicProfile);
 // One author's posts (Phase 6): handled by the posts module.
 usersRouter.get('/:username/posts', posts.listByAuthor);
