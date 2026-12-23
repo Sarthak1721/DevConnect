@@ -36,6 +36,10 @@ export const RATE_LIMITS = {
   githubLinkPerUser: { name: 'github-link', limit: 10, windowSeconds: 15 * 60 },
   /** GitHub refreshes per user: each costs up to three calls from the app's 5,000 an hour. */
   githubSyncPerUser: { name: 'github-sync', limit: 10, windowSeconds: 60 * 60 },
+  /** New posts per user: plenty for a person, a brake on a script filling the explore page. */
+  postCreatePerUser: { name: 'post-create', limit: 10, windowSeconds: 15 * 60 },
+  /** Post edits per user: fixing typos takes several saves in a row. */
+  postEditPerUser: { name: 'post-edit', limit: 30, windowSeconds: 15 * 60 },
 } satisfies Record<string, RateLimitRule>;
 
 export type RateLimitCheck = { rule: RateLimitRule; key: string };

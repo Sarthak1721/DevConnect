@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate';
 import * as github from '../github/github.controller';
+import * as posts from '../posts/posts.controller';
 import * as users from './users.controller';
 
 /**
@@ -22,3 +23,5 @@ usersRouter.delete('/me/github', authenticate, github.unlink);
 usersRouter.post('/me/github/sync', authenticate, github.sync);
 usersRouter.put('/me/github/featured', authenticate, github.setFeatured);
 usersRouter.get('/:username', users.getPublicProfile);
+// One author's posts (Phase 6): handled by the posts module.
+usersRouter.get('/:username/posts', posts.listByAuthor);

@@ -64,6 +64,21 @@ export function findTextProblem(value: string, rules: TextRules): string | undef
   return undefined;
 }
 
+/**
+ * Cuts `text` to at most `max` code points. With an ellipsis, a cut text ends in "…" and the "…"
+ * counts towards `max`.
+ *
+ * Code points, not UTF-16 units: `"…😀…".slice()` can cut an emoji in half and leave a lone
+ * surrogate, which Postgres can't store in jsonb and JSON.stringify writes as "\ud83d". Array.from
+ * splits a string into code points, so a cut always falls between whole characters. Lengths then
+ * agree with Postgres's char_length, which the CHECKs use.
+ */
+export function truncateCodePoints(text: string, max: number, ellipsis = false): string {
+  const codePoints = Array.from(text);
+  if (codePoints.length <= max) return text;
+  return ellipsis ? `${codePoints.slice(0, max - 1).join('')}…` : codePoints.slice(0, max).join('');
+}
+
 /** Trims, and for multi-line text turns \r\n (and lone \r) into \n. */
 export function normalizeText(value: string, multiline = false): string {
   const unified = multiline ? value.replace(/\r\n?/g, '\n') : value;

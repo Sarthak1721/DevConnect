@@ -7,26 +7,28 @@ so nobody (including future you, in an interview) has to reverse-engineer the re
 Rules: one decision per file, numbered in order, never rewritten. If a decision changes, write a
 new ADR that supersedes the old one and update the old one's status.
 
-| ADR                                                    | Decision                                                                   | Status   |
-| ------------------------------------------------------ | -------------------------------------------------------------------------- | -------- |
-| [0001](0001-record-architecture-decisions.md)          | Record architecture decisions as ADRs                                      | Accepted |
-| [0002](0002-monorepo-node-pnpm.md)                     | One monorepo: Node.js 24 LTS + pnpm 12 workspaces                          | Accepted |
-| [0003](0003-postgresql.md)                             | PostgreSQL as the primary database                                         | Accepted |
-| [0004](0004-separate-express-api.md)                   | A separate Express API instead of Next.js API routes                       | Accepted |
-| [0005](0005-drizzle-orm.md)                            | Drizzle ORM with plain-SQL migrations                                      | Accepted |
-| [0006](0006-auth-tokens-and-api-proxy.md)              | Token-based auth behind a same-origin API proxy                            | Accepted |
-| [0007](0007-typescript-6-and-eslint-9.md)              | Pin TypeScript 6.0 and ESLint 9 for tooling compatibility                  | Accepted |
-| [0008](0008-dependency-security-updates.md)            | Security updates: newest version that is patched and mature                | Accepted |
-| [0009](0009-database-schema-conventions.md)            | Database schema conventions: integrity enforced by Postgres                | Accepted |
-| [0010](0010-counters-with-statement-level-triggers.md) | Denormalized counters maintained by statement-level triggers               | Accepted |
-| [0011](0011-refresh-token-rotation.md)                 | Rotating refresh tokens with reuse detection, per session                  | Accepted |
-| [0012](0012-fixed-window-login-rate-limiting.md)       | Fixed-window rate limiting in Redis, failing open                          | Accepted |
-| [0013](0013-client-ip-behind-proxy-chain.md)           | Client IP behind Vercel → Cloudflare → Render; accept check F              | Accepted |
-| [0014](0014-public-profile-rendering-and-caching.md)   | Public profiles: server-rendered, remote-cached, refreshed on save         | Accepted |
-| [0015](0015-tanstack-query-for-private-data.md)        | TanStack Query for private, per-user data in the browser                   | Accepted |
-| [0016](0016-skills-vocabulary-and-slugs.md)            | Skills: an open shared vocabulary, identified by slug                      | Accepted |
-| [0017](0017-github-account-linking.md)                 | GitHub account linking: an OAuth App, no scope, no stored token            | Accepted |
-| [0018](0018-github-repo-snapshot-refresh.md)           | GitHub repositories: an on-demand snapshot, refreshed with app credentials | Accepted |
+| ADR                                                      | Decision                                                                   | Status   |
+| -------------------------------------------------------- | -------------------------------------------------------------------------- | -------- |
+| [0001](0001-record-architecture-decisions.md)            | Record architecture decisions as ADRs                                      | Accepted |
+| [0002](0002-monorepo-node-pnpm.md)                       | One monorepo: Node.js 24 LTS + pnpm 12 workspaces                          | Accepted |
+| [0003](0003-postgresql.md)                               | PostgreSQL as the primary database                                         | Accepted |
+| [0004](0004-separate-express-api.md)                     | A separate Express API instead of Next.js API routes                       | Accepted |
+| [0005](0005-drizzle-orm.md)                              | Drizzle ORM with plain-SQL migrations                                      | Accepted |
+| [0006](0006-auth-tokens-and-api-proxy.md)                | Token-based auth behind a same-origin API proxy                            | Accepted |
+| [0007](0007-typescript-6-and-eslint-9.md)                | Pin TypeScript 6.0 and ESLint 9 for tooling compatibility                  | Accepted |
+| [0008](0008-dependency-security-updates.md)              | Security updates: newest version that is patched and mature                | Accepted |
+| [0009](0009-database-schema-conventions.md)              | Database schema conventions: integrity enforced by Postgres                | Accepted |
+| [0010](0010-counters-with-statement-level-triggers.md)   | Denormalized counters maintained by statement-level triggers               | Accepted |
+| [0011](0011-refresh-token-rotation.md)                   | Rotating refresh tokens with reuse detection, per session                  | Accepted |
+| [0012](0012-fixed-window-login-rate-limiting.md)         | Fixed-window rate limiting in Redis, failing open                          | Accepted |
+| [0013](0013-client-ip-behind-proxy-chain.md)             | Client IP behind Vercel → Cloudflare → Render; accept check F              | Accepted |
+| [0014](0014-public-profile-rendering-and-caching.md)     | Public profiles: server-rendered, remote-cached, refreshed on save         | Accepted |
+| [0015](0015-tanstack-query-for-private-data.md)          | TanStack Query for private, per-user data in the browser                   | Accepted |
+| [0016](0016-skills-vocabulary-and-slugs.md)              | Skills: an open shared vocabulary, identified by slug                      | Accepted |
+| [0017](0017-github-account-linking.md)                   | GitHub account linking: an OAuth App, no scope, no stored token            | Accepted |
+| [0018](0018-github-repo-snapshot-refresh.md)             | GitHub repositories: an on-demand snapshot, refreshed with app credentials | Accepted |
+| [0019](0019-post-content-format-and-rendering.md)        | Post content: plain text with code, parsed by our own small parser         | Accepted |
+| [0020](0020-post-editing-with-a-version-precondition.md) | Editing posts: any time, marked edited, with a version precondition        | Accepted |
 
 ## Template
 

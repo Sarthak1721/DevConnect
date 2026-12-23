@@ -3,8 +3,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Suspense } from 'react';
+import { PostListSection } from '@/components/posts/feed-view';
+import { PostDeletedNotice } from '@/components/posts/post-deleted-notice';
+import { PostSkeleton } from '@/components/posts/post-skeleton';
 import { ProfileSkeleton } from '@/components/public-profile/profile-skeleton';
 import { ProfileView } from '@/components/public-profile/profile-view';
+import { getUserPostsFirstPage } from '@/lib/server/posts';
 import { getPublicProfile } from '@/lib/server/public-profile';
 
 /**
@@ -23,8 +27,15 @@ export default function PublicProfilePage({ params }: PageProps<'/u/[username]'>
       <Link href="/" className="font-mono text-sm text-muted hover:text-ink">
         ~/devconnect
       </Link>
+      {/* Empty in the shared HTML; "Post deleted." after a delete on /p/<id> (?deleted=1). */}
+      <PostDeletedNotice />
       <Suspense fallback={<ProfileSkeleton />}>
         <ProfileContent params={params} />
+      </Suspense>
+      {/* Its own boundary and cache entry (user-posts:<username>): the profile doesn't wait for
+          the posts, and a new post doesn't expire the profile. */}
+      <Suspense fallback={<PostSkeleton />}>
+        <ProfilePosts params={params} />
       </Suspense>
     </main>
   );
@@ -40,6 +51,24 @@ async function ProfileContent({ params }: { params: PageProps<'/u/[username]'>['
   const profile = await getPublicProfile(lower);
   if (!profile) notFound();
   return <ProfileView profile={profile} />;
+}
+
+/** The Posts section; nothing for a name that isn't registered (ProfileContent shows not-found). */
+async function ProfilePosts({ params }: { params: PageProps<'/u/[username]'>['params'] }) {
+  const { username } = await params;
+  const lower = username.toLowerCase();
+  if (username !== lower || !isPossibleUsername(lower)) return null;
+
+  const firstPage = await getUserPostsFirstPage(lower);
+  if (!firstPage) return null;
+  return (
+    <PostListSection
+      source={{ kind: 'user', username: lower }}
+      initialPage={firstPage}
+      title="Posts"
+      emptyText="No posts yet."
+    />
+  );
 }
 
 export async function generateMetadata({ params }: PageProps<'/u/[username]'>): Promise<Metadata> {

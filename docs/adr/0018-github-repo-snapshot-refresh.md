@@ -43,8 +43,11 @@ background worker or cron on Render's free plan (docs/deployment.md), no stored 
   as of <day>".
 - Accounts with more than 100 repositories show only their 100 most recently pushed, which are the
   ones most likely to be featured anyway.
-- A `304` saves rate limit, not time: locally a `304` refresh took 720–762 ms against 668 ms for a
-  full one, because the round trip to GitHub dominates.
+- _Updated 2026-12-19 with production numbers._ A `304` used none of GitHub's request limit:
+  `rateLimitRemaining` stayed at 4,999 throughout, locally and on production. Whether it also saves
+  time is open: locally the `304`s took 720 and 762 ms against 668 ms for the full sync, on
+  production 393–448 ms against 878 ms, and only one full sync was measured in each place
+  (docs/deployment.md, Measurements).
 
 ## Alternatives considered
 

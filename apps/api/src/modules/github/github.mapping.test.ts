@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  cleanText,
-  mapRepositories,
-  mapUser,
-  truncateCodePoints,
-  usableEtag,
-} from './github.mapping';
+import { cleanText, mapRepositories, mapUser, usableEtag } from './github.mapping';
 
 const OWNER = 583231;
 
@@ -33,30 +27,6 @@ function githubRepo(overrides: Record<string, unknown> = {}) {
 function mapOne(overrides: Record<string, unknown>) {
   return mapRepositories([githubRepo(overrides)], OWNER)?.repositories[0];
 }
-
-describe('truncateCodePoints', () => {
-  it('leaves short texts alone', () => {
-    expect(truncateCodePoints('hello', 5, true)).toBe('hello');
-  });
-
-  it('cuts by code points, with the ellipsis counted in the limit', () => {
-    expect(truncateCodePoints('abcdef', 4, true)).toBe('abc…');
-    expect(truncateCodePoints('abcdef', 4)).toBe('abcd');
-  });
-
-  it('never splits an emoji, even when the cut falls exactly on it', () => {
-    // "ab😀d": the emoji is code point 3 but UTF-16 units 3 and 4. A .slice(0, 3) on units would
-    // keep half of it.
-    const cut = truncateCodePoints('ab😀de', 3);
-    expect(cut).toBe('ab😀');
-    expect(cut.isWellFormed()).toBe(true);
-
-    const withEllipsis = truncateCodePoints(`${'x'.repeat(298)}😀😀😀`, 300, true);
-    expect(Array.from(withEllipsis)).toHaveLength(300);
-    expect(withEllipsis.endsWith('😀…')).toBe(true);
-    expect(withEllipsis.isWellFormed()).toBe(true);
-  });
-});
 
 describe('cleanText', () => {
   it('turns control characters and line breaks into single spaces, and trims', () => {

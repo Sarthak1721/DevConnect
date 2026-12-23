@@ -36,8 +36,30 @@ export type SeedDeveloper = {
   skills: SkillSlug[];
   experience?: ExperienceEntry[];
   education?: EducationEntry[];
-  posts: { content: string; hoursAgo: number }[];
+  /** editedHoursAgo: the post was edited then (shown as "edited"); it must be after hoursAgo. */
+  posts: { content: string; hoursAgo: number; editedHoursAgo?: number }[];
 };
+
+/**
+ * A post close to the 3,000-character limit, to see how long posts look. Paragraphs are repeated
+ * until the next one wouldn't fit; dev.ts checks every seed post against postContentSchema.
+ */
+const LONG_POST = (() => {
+  const intro =
+    'Postmortem: the night our deploys stopped working. A long one, sorry. Short version: a cache we forgot about.';
+  const paragraphs = [
+    'At 21:40 the first deploy failed with a timeout while pulling the base image. We retried, it failed again, and the on-call engineer started reading logs from the registry side.',
+    'The registry was healthy. The build nodes were not: every one of them was trying to download the same 900 MB layer at once, because a cleanup job had emptied their local cache an hour earlier.',
+    'What we changed:\n```yaml\ncleanup:\n  schedule: "0 4 * * *"   # once a night, not hourly\n  keep_recent_layers: 20\n```',
+    'Lessons: measure before blaming the network, write down what every scheduled job deletes, and keep one build node warm so that a cold start never hits all of them together.',
+  ];
+  let text = intro;
+  for (let i = 0; ; i += 1) {
+    const next = `${text}\n\n${paragraphs[i % paragraphs.length] ?? ''}`;
+    if (Array.from(next).length > 2950) return text;
+    text = next;
+  }
+})();
 
 export const DEVELOPERS: SeedDeveloper[] = [
   {
@@ -75,6 +97,12 @@ export const DEVELOPERS: SeedDeveloper[] = [
           'Switched our feed from OFFSET to keyset pagination. Page 500 no longer reads 10,000 rows first.',
         hoursAgo: 40,
       },
+      {
+        content:
+          'The whole trick of keyset pagination, in one query. The row comparison lets the index start right after the last post you saw:\n```sql\nSELECT id, content, created_at\n  FROM posts\n WHERE (created_at, id) < ($1, $2)\n ORDER BY created_at DESC, id DESC\n LIMIT 21;\n```\nThe id breaks ties, so two posts from the same millisecond never get skipped. (Edited: the LIMIT is 21, one extra row tells you whether there is a next page.)',
+        hoursAgo: 26,
+        editedHoursAgo: 25,
+      },
     ],
   },
   {
@@ -89,6 +117,11 @@ export const DEVELOPERS: SeedDeveloper[] = [
         content:
           'Reminder: a button that is a div with an onClick is not a button. Use <button> and you get keyboard support for free.',
         hoursAgo: 6,
+      },
+      {
+        content:
+          'A scrollable `<pre>` needs `tabIndex={0}`, or keyboard users can never scroll it sideways. Then check it with `Tab` and the arrow keys.',
+        hoursAgo: 9,
       },
       {
         content:
@@ -110,6 +143,12 @@ export const DEVELOPERS: SeedDeveloper[] = [
           'Our container images went from 1.2 GB to 38 MB with a multi-stage build and a distroless base image.',
         hoursAgo: 12,
       },
+      {
+        content:
+          'Retries without a deadline are just a slower outage. What we use now:\n```ts\nasync function withRetry<T>(run: () => Promise<T>, attempts = 3): Promise<T> {\n  for (let i = 1; ; i += 1) {\n    try {\n      return await run();\n    } catch (error) {\n      if (i >= attempts) throw error;\n      await new Promise((resolve) => setTimeout(resolve, 2 ** i * 100));\n    }\n  }\n}\n```\nExponential backoff, a fixed number of attempts, and the last error surfaces unchanged.',
+        hoursAgo: 34,
+      },
+      { content: LONG_POST, hoursAgo: 80 },
     ],
   },
   {
