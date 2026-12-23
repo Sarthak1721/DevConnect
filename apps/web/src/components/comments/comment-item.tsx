@@ -126,7 +126,7 @@ export function CommentItem({
         >
           <span className="text-sm">
             {isTopLevel && replyCount > 0
-              ? `Delete this comment? Its ${repliesLabel(replyCount)} go too.`
+              ? `Delete this comment? Its ${repliesLabel(replyCount)} ${replyCount === 1 ? 'goes' : 'go'} too.`
               : 'Delete this comment?'}
           </span>
           <button
