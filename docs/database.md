@@ -112,22 +112,22 @@ posts generated with `pnpm db:seed:large`; the development machine's numbers are
 [Measurements](#measurements). "Buffers" counts the 8 kB pages read: it shows how much work a
 query does, independent of how fast the machine is.
 
-| Query                                                               | Index                                                                                  | Plan                                                                | Buffers |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------- |
-| Explore, first page (`ORDER BY created_at DESC, id DESC LIMIT 21`)  | `posts_created_idx`                                                                    | Index Only Scan                                                     | 4       |
-| Explore, next page (keyset: `WHERE (created_at, id) < (…)`)         | `posts_created_idx`                                                                    | Index Only Scan                                                     | 4       |
-| Explore, page 2,000 with `OFFSET 40000`                             | `posts_created_idx`                                                                    | Index Only Scan, 40,021 rows read and thrown away                   | 426     |
-| Profile timeline (`WHERE author_id = …`)                            | `posts_author_created_idx`                                                             | Index Only Scan                                                     | 4       |
-| Comment thread (`WHERE post_id = … AND parent_id IS NULL`)          | `comments_post_created_idx`                                                            | Index Scan + filter                                                 | 4       |
-| Followers list of the most-followed user                            | `follows_followee_created_idx`                                                         | Index Only Scan                                                     | 4       |
-| "Which of these 20 posts did I like?"                               | `post_likes_pkey`                                                                      | Index Only Scan                                                     | 3       |
-| Full-text search (`search_vector @@ websearch_to_tsquery(…)`)       | `posts_search_vector_idx` (GIN)                                                        | Bitmap Index Scan                                                   | 54      |
-| "Has this session been revoked?" (every refresh, lesson 4)          | `refresh_tokens_revoked_family_idx` (partial)                                          | Index Only Scan                                                     | 2       |
-| Public profile by username (users + profiles + skills, Phase 4)     | `users_username_key`, `profiles_pkey`, `user_skills_user_position_key`                 | Index Scans (dev machine, 2026-12-18)                               | 13      |
-| …plus the GitHub section (30 repos, Phase 5)                        | + `github_accounts_pkey`, `github_repositories_user_repo_key`                          | Index Scan + Bitmap Heap Scan, top-N sort (dev machine, 2026-12-18) | 62      |
-| `/posts` as the API sends it, any page (content + authors, Phase 6) | `posts_created_idx`, `users_pkey`                                                      | Index Scan + Memoize (dev machine, 2026-12-21)                      | 87      |
-| `/users/:username/posts`, any page (Phase 6)                        | `posts_author_created_idx`                                                             | Index Scan (dev machine, 2026-12-21)                                | 24–25   |
-| `/feed`, 48 followees, 1,000,000 posts (Phase 9)                    | `follows_follower_created_idx`, `posts_author_created_idx`, `posts_pkey`, `users_pkey` | LATERAL top-21 per followee, then a sort (dev machine, 2026-12-24)  | 296     |
+| Query                                                                                                    | Index                                                                                  | Plan                                                                | Buffers |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------- |
+| Explore, first page (`ORDER BY created_at DESC, id DESC LIMIT 21`)                                       | `posts_created_idx`                                                                    | Index Only Scan                                                     | 4       |
+| Explore, next page (keyset: `WHERE (created_at, id) < (…)`)                                              | `posts_created_idx`                                                                    | Index Only Scan                                                     | 4       |
+| Explore, page 2,000 with `OFFSET 40000`                                                                  | `posts_created_idx`                                                                    | Index Only Scan, 40,021 rows read and thrown away                   | 426     |
+| Profile timeline (`WHERE author_id = …`)                                                                 | `posts_author_created_idx`                                                             | Index Only Scan                                                     | 4       |
+| Comment thread (`WHERE post_id = … AND parent_id IS NULL`)                                               | `comments_post_created_idx`                                                            | Index Scan + filter                                                 | 4       |
+| Followers list of the most-followed user                                                                 | `follows_followee_created_idx`                                                         | Index Only Scan                                                     | 4       |
+| "Which of these 20 posts did I like?"                                                                    | `post_likes_pkey`                                                                      | Index Only Scan                                                     | 3       |
+| Full-text search (`search_vector @@ websearch_to_tsquery(…)`)                                            | `posts_search_vector_idx` (GIN)                                                        | Bitmap Index Scan                                                   | 54      |
+| "Has this session been revoked?" (every refresh, lesson 4)                                               | `refresh_tokens_revoked_family_idx` (partial)                                          | Index Only Scan                                                     | 2       |
+| Public profile by username (users + profiles + skills, Phase 4)                                          | `users_username_key`, `profiles_pkey`, `user_skills_user_position_key`                 | Index Scans (dev machine, 2026-12-18)                               | 13      |
+| …plus the GitHub section (30 repos, Phase 5)                                                             | + `github_accounts_pkey`, `github_repositories_user_repo_key`                          | Index Scan + Bitmap Heap Scan, top-N sort (dev machine, 2026-12-18) | 62      |
+| `/posts` as the API sent it in Phase 6, any page (content + authors); since Phase 10 [130](#whose-photo) | `posts_created_idx`, `users_pkey`                                                      | Index Scan + Memoize (dev machine, 2026-12-21)                      | 87      |
+| `/users/:username/posts`, any page (Phase 6)                                                             | `posts_author_created_idx`                                                             | Index Scan (dev machine, 2026-12-21)                                | 24–25   |
+| `/feed`, 48 followees, 1,000,000 posts (Phase 9)                                                         | `follows_follower_created_idx`, `posts_author_created_idx`, `posts_pkey`, `users_pkey` | LATERAL top-21 per followee, then a sort (dev machine, 2026-12-24)  | 296     |
 
 Reproduce any of them with `pnpm db:psql` and `EXPLAIN (ANALYZE, BUFFERS) <query>;`.
 
@@ -888,8 +888,23 @@ select public_id, attempts, delete_after from unattached_images order by delete_
 
 `coalesce(u.avatar_url, (select g.avatar_url from github_accounts g where g.user_id = u.id))`, written once
 in `db/sql-helpers.ts` ([ADR 0027](adr/0027-which-photo-is-shown.md)). Postgres runs the lookup, by primary
-key, only for people without a photo of their own. Its cost on a page of `/posts` and `/feed`: To be
-measured.
+key, only for people without a photo of their own.
+
+What it costs, 2026-12-24, PostgreSQL 18.7 on the development machine, `pnpm db:seed:large` (100,000
+posts; every 10th user has a linked GitHub account, and nobody has a photo of their own, so the lookup runs
+for every post). `EXPLAIN (ANALYZE, BUFFERS)`, first page (21 rows), one run to warm the cache, then 5 runs
+with the four queries taking turns. "Before" is the query of commit `420138e`, run on the same data:
+
+| Query                                       | Pages read | Execution time, median of 5 (range) |
+| ------------------------------------------- | ---------- | ----------------------------------- |
+| `/posts`, before                            | 87         | 0.851 ms (0.670–1.346)              |
+| `/posts`, with photo and image              | 130        | 0.814 ms (0.728–0.949)              |
+| `/feed`, 48 followees, before               | 302        | 1.450 ms (1.161–1.556)              |
+| `/feed`, 48 followees, with photo and image | 344        | 1.557 ms (1.323–1.847)              |
+
+The lookup is an Index Scan on `github_accounts_pkey`, once per post: 43 and 42 more pages, about 2 per
+post, all from the cache. The times overlap, so these runs show no measurable difference. The seeded
+accounts have no photo address; the lookup reads the same row either way.
 
 ### Processing and upload times
 
