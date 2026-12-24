@@ -309,3 +309,11 @@ export const publicProfileSchema = z.object({
 });
 
 export type PublicProfile = z.infer<typeof publicProfileSchema>;
+
+/** The caller's own profile (/users/me/profile): the public one, and what only its owner needs. */
+export const ownProfileSchema = publicProfileSchema.extend({
+  /** Whether avatarUrl is a photo they uploaded, which they can remove, or their GitHub photo. */
+  hasOwnAvatar: z.boolean().default(false),
+});
+
+export type OwnProfile = z.infer<typeof ownProfileSchema>;

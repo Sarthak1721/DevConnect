@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate';
 import * as follows from '../follows/follows.controller';
 import * as github from '../github/github.controller';
+import * as images from '../images/images.controller';
 import * as posts from '../posts/posts.controller';
 import * as users from './users.controller';
 
@@ -18,6 +19,9 @@ export const usersRouter = Router();
 usersRouter.get('/me/profile', authenticate, users.getOwnProfile);
 usersRouter.patch('/me/profile', authenticate, users.updateOwnProfile);
 usersRouter.put('/me/skills', authenticate, users.replaceOwnSkills);
+// The profile photo (Phase 10): the request body is the picture. Handled by the images module.
+usersRouter.put('/me/avatar', authenticate, images.replaceAvatar);
+usersRouter.delete('/me/avatar', authenticate, images.removeAvatar);
 // The linked GitHub account (Phase 5): handled by the github module, addressed like other /me data.
 usersRouter.get('/me/github', authenticate, github.getStatus);
 usersRouter.delete('/me/github', authenticate, github.unlink);

@@ -17,6 +17,15 @@ const GITHUB_DEFAULTS = {
   GITHUB_API_URL: 'https://api.github.com',
 } as const;
 
+/** Cloudinary's real address: the default, and the only value production accepts. */
+const CLOUDINARY_API_URL = 'https://api.cloudinary.com';
+
+const CLOUDINARY_CREDENTIALS = [
+  'CLOUDINARY_CLOUD_NAME',
+  'CLOUDINARY_API_KEY',
+  'CLOUDINARY_API_SECRET',
+] as const;
+
 const envSchema = z.object({
   // Required, with no default: a server that quietly fell back to 'development' would put debug
   // details (stack traces) into its error responses. Locally apps/api/.env sets it; in production,
@@ -111,6 +120,40 @@ const envSchema = z.object({
     .url({ protocol: /^https?$/ })
     .default(GITHUB_DEFAULTS.GITHUB_API_URL)
     .transform((value) => new URL(value).origin),
+
+  // Cloudinary stores the uploaded images (Phase 10, docs/adr/0025). Like GitHub's credentials:
+  // optional locally (uploads then answer 503 "isn't configured"), all three or none, required in
+  // production. No message ever quotes a value.
+  CLOUDINARY_CLOUD_NAME: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,100}$/, { error: 'CLOUDINARY_CLOUD_NAME has an unexpected format' })
+      .optional(),
+  ),
+  CLOUDINARY_API_KEY: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .regex(/^[0-9]{6,30}$/, {
+        error: 'CLOUDINARY_API_KEY has an unexpected format (digits only)',
+      })
+      .optional(),
+  ),
+  CLOUDINARY_API_SECRET: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{20,100}$/, {
+        error: 'CLOUDINARY_API_SECRET has an unexpected format (copy it again from Cloudinary)',
+      })
+      .optional(),
+  ),
+  // Overridable only outside production, for the tests' fake Cloudinary.
+  CLOUDINARY_API_URL: z
+    .url({ protocol: /^https?$/ })
+    .default(CLOUDINARY_API_URL)
+    .transform((value) => new URL(value).origin),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -201,6 +244,25 @@ function productionProblems(source: EnvSource): string[] {
     }
   }
 
+  for (const variable of CLOUDINARY_CREDENTIALS) {
+    if (!source[variable]) {
+      problems.push({
+        variable,
+        message: `Set ${variable} in production: images are stored at Cloudinary (docs/deployment.md)`,
+      });
+    }
+  }
+  const cloudinaryUrl = source.CLOUDINARY_API_URL;
+  if (
+    cloudinaryUrl !== undefined &&
+    (!URL.canParse(cloudinaryUrl) || new URL(cloudinaryUrl).origin !== CLOUDINARY_API_URL)
+  ) {
+    problems.push({
+      variable: 'CLOUDINARY_API_URL',
+      message: `CLOUDINARY_API_URL can't be overridden in production: remove it (its default is ${CLOUDINARY_API_URL})`,
+    });
+  }
+
   // The same layout as z.prettifyError, so both kinds of problem read alike.
   return problems.map(({ variable, message }) => `✖ ${message}\n  → at ${variable}`);
 }
@@ -221,6 +283,16 @@ function githubCredentialProblems(source: EnvSource): string[] {
   ];
 }
 
+/** Cloudinary's three values work only together (the same reasoning as for GitHub's pair). */
+function cloudinaryCredentialProblems(source: EnvSource): string[] {
+  const missing = CLOUDINARY_CREDENTIALS.filter((variable) => !source[variable]);
+  if (missing.length === CLOUDINARY_CREDENTIALS.length) return [];
+  return missing.map(
+    (variable) =>
+      `✖ Set ${variable} too: the three CLOUDINARY_ values only work together\n  → at ${variable}`,
+  );
+}
+
 /** Validates a set of variables. Exported separately so tests can pass their own values. */
 export function parseEnv(source: EnvSource): Env {
   const result = envSchema.safeParse(source);
@@ -228,8 +300,10 @@ export function parseEnv(source: EnvSource): Env {
   const problems = [
     ...(result.success ? [] : [z.prettifyError(result.error)]),
     ...productionProblems(source),
-    // Production already demands both, so the pair rule would only repeat that message there.
-    ...(source.NODE_ENV === 'production' ? [] : githubCredentialProblems(source)),
+    // Production already demands them all, so these rules would only repeat that message there.
+    ...(source.NODE_ENV === 'production'
+      ? []
+      : [...githubCredentialProblems(source), ...cloudinaryCredentialProblems(source)]),
   ];
   if (!result.success || problems.length > 0) {
     throw new Error(`Invalid environment configuration:\n${problems.join('\n')}`);
@@ -246,4 +320,22 @@ export type GithubOAuthConfig = { clientId: string; clientSecret: string };
 export function githubOAuthConfig(config: Env = env): GithubOAuthConfig | null {
   const { GITHUB_CLIENT_ID: clientId, GITHUB_CLIENT_SECRET: clientSecret } = config;
   return clientId && clientSecret ? { clientId, clientSecret } : null;
+}
+
+export type CloudinaryConfig = {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+  apiUrl: string;
+};
+
+/** The Cloudinary account, or null when image upload isn't configured (local, tests). */
+export function cloudinaryConfig(config: Env = env): CloudinaryConfig | null {
+  const {
+    CLOUDINARY_CLOUD_NAME: cloudName,
+    CLOUDINARY_API_KEY: apiKey,
+    CLOUDINARY_API_SECRET: apiSecret,
+  } = config;
+  if (!cloudName || !apiKey || !apiSecret) return null;
+  return { cloudName, apiKey, apiSecret, apiUrl: config.CLOUDINARY_API_URL };
 }

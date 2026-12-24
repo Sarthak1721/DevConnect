@@ -16,7 +16,7 @@ function comment(n: number, extra: Partial<Comment> = {}): Comment {
     id: `c${n}`,
     postId: 'p1',
     parentId: null,
-    author: { username: 'ada', name: 'Ada' },
+    author: { username: 'ada', name: 'Ada', avatarUrl: null },
     content: `comment ${n}`,
     createdAt: '2026-12-19T09:30:00.123Z',
     replyCount: 0,

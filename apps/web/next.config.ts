@@ -1,3 +1,4 @@
+import { DELIVERED_WIDTHS } from '@devconnect/shared';
 import type { NextConfig } from 'next';
 
 /**
@@ -38,6 +39,14 @@ const nextConfig: NextConfig = {
   // the sleeping API wakes up. Expressed in seconds.
   cacheLife: {
     frequent: { stale: 300, revalidate: 60, expire: 7 * 24 * 60 * 60 },
+  },
+
+  images: {
+    // The only sizes that exist: Cloudinary makes them at upload (DELIVERED_WIDTHS in
+    // packages/shared). Pictures go through our own loader (lib/image-loader.ts), never through
+    // Vercel's optimizer.
+    deviceSizes: [...DELIVERED_WIDTHS.post],
+    imageSizes: [...DELIVERED_WIDTHS.avatar],
   },
 
   poweredByHeader: false,

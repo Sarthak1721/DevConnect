@@ -36,6 +36,8 @@ erDiagram
     uuid id PK
     uuid author_id FK
     text content "1-3000 chars"
+    text image_public_id "one image, or none"
+    text image_alt "1-500 chars, or none"
     int like_count "trigger"
     int comment_count "trigger"
     tsvector search_vector "generated, stored"
@@ -55,43 +57,53 @@ erDiagram
     uuid user_id PK, FK
     uuid post_id PK, FK
   }
+  unattached_images {
+    uuid id PK
+    text public_id UK "the file at Cloudinary"
+    uuid owner_id "no foreign key"
+    timestamptz delete_after
+    int attempts
+  }
 ```
 
 ## Tables
 
-| Table                                    | Holds                                                   | Notable rules                                                               |
-| ---------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `users`                                  | identity + the fields shown on every post card          | unique lower-case email; username format; counters ≥ 0                      |
-| `profiles`                               | headline, bio, links, experience and education (JSONB)  | http(s)-only portfolio link; https-only known social links; ≤ 20 entries    |
-| `skills`, `user_skills`                  | shared skill vocabulary; who has which skill, in order  | ≤ 20 skills per user (positions 0–19, unique per user)                      |
-| `follows`                                | who follows whom                                        | composite primary key; no self-follow                                       |
-| `posts`                                  | posts and their counters                                | 1–3,000 characters, not blank; image URL and id together                    |
-| `post_likes`                             | one row per (user, post)                                | composite primary key: a second like is impossible                          |
-| `comments`                               | comments and one level of replies                       | reply on the same post (composite FK); replies to replies blocked (trigger) |
-| `github_accounts`, `github_repositories` | a linked GitHub account and its repo snapshot (Phase 5) | one GitHub account per user, one user per GitHub account                    |
-| `refresh_tokens`                         | one row per issued refresh token (ADR 0011)             | only SHA-256 hex digests are stored, never raw tokens                       |
+| Table                                    | Holds                                                   | Notable rules                                                                                             |
+| ---------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `users`                                  | identity + the fields shown on every post card          | unique lower-case email; username format; counters ≥ 0                                                    |
+| `profiles`                               | headline, bio, links, experience and education (JSONB)  | http(s)-only portfolio link; https-only known social links; ≤ 20 entries                                  |
+| `skills`, `user_skills`                  | shared skill vocabulary; who has which skill, in order  | ≤ 20 skills per user (positions 0–19, unique per user)                                                    |
+| `follows`                                | who follows whom                                        | composite primary key; no self-follow                                                                     |
+| `posts`                                  | posts and their counters                                | 1–3,000 characters, not blank; image URL, id, width and height together; a description only with an image |
+| `post_likes`                             | one row per (user, post)                                | composite primary key: a second like is impossible                                                        |
+| `comments`                               | comments and one level of replies                       | reply on the same post (composite FK); replies to replies blocked (trigger)                               |
+| `github_accounts`, `github_repositories` | a linked GitHub account and its repo snapshot (Phase 5) | one GitHub account per user, one user per GitHub account                                                  |
+| `refresh_tokens`                         | one row per issued refresh token (ADR 0011)             | only SHA-256 hex digests are stored, never raw tokens                                                     |
+| `unattached_images`                      | stored images that no post or profile uses (Phase 10)   | one row per image; no foreign key, so it outlives the account                                             |
 
 Conventions (ADR 0009): `uuid DEFAULT uuidv7()` keys, `timestamptz(3)` timestamps, `text` + named
 `CHECK` constraints, `ON DELETE CASCADE` on every foreign key.
 
 ## Where each rule is enforced
 
-| Rule                                     | API                                                          | Database                                          |
-| ---------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------- |
-| Field formats and lengths                | Zod (shared with the web forms): friendly messages           | `CHECK`: the guarantee                            |
-| Unique email / username / like / follow  | translates 23505 into `EMAIL_TAKEN`, ... (409)               | `UNIQUE`, primary keys                            |
-| Ownership ("only the author may edit")   | `WHERE author_id = $me` in the query                         | —                                                 |
-| Counters                                 | never written by the API                                     | statement-level triggers (ADR 0010)               |
-| Cleanup when a user/post is deleted      | —                                                            | `ON DELETE CASCADE`                               |
-| Reserved usernames (admin, support, ...) | `RESERVED_USERNAMES` in `packages/shared`                    | — (`me` is impossible anyway: 3-char minimum)     |
-| A session is revoked                     | checks the whole family at use time (ADR 0011)               | partial index `refresh_tokens_revoked_family_idx` |
-| At most 6 featured GitHub repositories   | `MAX_FEATURED_REPOS`; one `UPDATE` sets the whole set        | — (one statement, so no race; see below)          |
-| Post text characters (Phase 6)           | `postContentSchema`: friendly messages                       | `posts_content_characters` (0006)                 |
-| An edit is based on the current version  | `edited_at IS NOT DISTINCT FROM $v` in the `UPDATE`          | — (one statement; see Posts below)                |
-| Comment text characters (Phase 7)        | `commentContentSchema`: friendly messages                    | `comments_content_characters` (0007)              |
-| Who may delete a comment (Phase 7)       | `USING posts … AND (c.author_id = $me OR p.author_id = $me)` | — (one statement; see Comments and likes)         |
-| One follow per pair (Phase 8)            | `ON CONFLICT DO NOTHING`: a repeat is a `200`                | `follows_pkey` (follower_id, followee_id)         |
-| Nobody follows themselves (Phase 8)      | translates 23514 into a `400`                                | `follows_not_self`                                |
+| Rule                                            | API                                                           | Database                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------ |
+| Field formats and lengths                       | Zod (shared with the web forms): friendly messages            | `CHECK`: the guarantee                                       |
+| Unique email / username / like / follow         | translates 23505 into `EMAIL_TAKEN`, ... (409)                | `UNIQUE`, primary keys                                       |
+| Ownership ("only the author may edit")          | `WHERE author_id = $me` in the query                          | —                                                            |
+| Counters                                        | never written by the API                                      | statement-level triggers (ADR 0010)                          |
+| Cleanup when a user/post is deleted             | —                                                             | `ON DELETE CASCADE`                                          |
+| Reserved usernames (admin, support, ...)        | `RESERVED_USERNAMES` in `packages/shared`                     | — (`me` is impossible anyway: 3-char minimum)                |
+| A session is revoked                            | checks the whole family at use time (ADR 0011)                | partial index `refresh_tokens_revoked_family_idx`            |
+| At most 6 featured GitHub repositories          | `MAX_FEATURED_REPOS`; one `UPDATE` sets the whole set         | — (one statement, so no race; see below)                     |
+| Post text characters (Phase 6)                  | `postContentSchema`: friendly messages                        | `posts_content_characters` (0006)                            |
+| An edit is based on the current version         | `edited_at IS NOT DISTINCT FROM $v` in the `UPDATE`           | — (one statement; see Posts below)                           |
+| Comment text characters (Phase 7)               | `commentContentSchema`: friendly messages                     | `comments_content_characters` (0007)                         |
+| Who may delete a comment (Phase 7)              | `USING posts … AND (c.author_id = $me OR p.author_id = $me)`  | — (one statement; see Comments and likes)                    |
+| One follow per pair (Phase 8)                   | `ON CONFLICT DO NOTHING`: a repeat is a `200`                 | `follows_pkey` (follower_id, followee_id)                    |
+| Every stored image is used or listed (Phase 10) | writes the row before the upload; attaches in one transaction | row triggers on `posts` and `users` (0008)                   |
+| Image description characters (Phase 10)         | `imageAltSchema`: friendly messages                           | `posts_image_alt_valid`, `posts_image_alt_characters` (0008) |
+| Nobody follows themselves (Phase 8)             | translates 23514 into a `400`                                 | `follows_not_self`                                           |
 
 ## Indexes and the queries they serve
 
@@ -100,22 +112,22 @@ posts generated with `pnpm db:seed:large`; the development machine's numbers are
 [Measurements](#measurements). "Buffers" counts the 8 kB pages read: it shows how much work a
 query does, independent of how fast the machine is.
 
-| Query                                                               | Index                                                                                  | Plan                                                                | Buffers |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------- |
-| Explore, first page (`ORDER BY created_at DESC, id DESC LIMIT 21`)  | `posts_created_idx`                                                                    | Index Only Scan                                                     | 4       |
-| Explore, next page (keyset: `WHERE (created_at, id) < (…)`)         | `posts_created_idx`                                                                    | Index Only Scan                                                     | 4       |
-| Explore, page 2,000 with `OFFSET 40000`                             | `posts_created_idx`                                                                    | Index Only Scan, 40,021 rows read and thrown away                   | 426     |
-| Profile timeline (`WHERE author_id = …`)                            | `posts_author_created_idx`                                                             | Index Only Scan                                                     | 4       |
-| Comment thread (`WHERE post_id = … AND parent_id IS NULL`)          | `comments_post_created_idx`                                                            | Index Scan + filter                                                 | 4       |
-| Followers list of the most-followed user                            | `follows_followee_created_idx`                                                         | Index Only Scan                                                     | 4       |
-| "Which of these 20 posts did I like?"                               | `post_likes_pkey`                                                                      | Index Only Scan                                                     | 3       |
-| Full-text search (`search_vector @@ websearch_to_tsquery(…)`)       | `posts_search_vector_idx` (GIN)                                                        | Bitmap Index Scan                                                   | 54      |
-| "Has this session been revoked?" (every refresh, lesson 4)          | `refresh_tokens_revoked_family_idx` (partial)                                          | Index Only Scan                                                     | 2       |
-| Public profile by username (users + profiles + skills, Phase 4)     | `users_username_key`, `profiles_pkey`, `user_skills_user_position_key`                 | Index Scans (dev machine, 2026-12-18)                               | 13      |
-| …plus the GitHub section (30 repos, Phase 5)                        | + `github_accounts_pkey`, `github_repositories_user_repo_key`                          | Index Scan + Bitmap Heap Scan, top-N sort (dev machine, 2026-12-18) | 62      |
-| `/posts` as the API sends it, any page (content + authors, Phase 6) | `posts_created_idx`, `users_pkey`                                                      | Index Scan + Memoize (dev machine, 2026-12-21)                      | 87      |
-| `/users/:username/posts`, any page (Phase 6)                        | `posts_author_created_idx`                                                             | Index Scan (dev machine, 2026-12-21)                                | 24–25   |
-| `/feed`, 48 followees, 1,000,000 posts (Phase 9)                    | `follows_follower_created_idx`, `posts_author_created_idx`, `posts_pkey`, `users_pkey` | LATERAL top-21 per followee, then a sort (dev machine, 2026-12-24)  | 296     |
+| Query                                                                                                    | Index                                                                                  | Plan                                                                | Buffers |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------- |
+| Explore, first page (`ORDER BY created_at DESC, id DESC LIMIT 21`)                                       | `posts_created_idx`                                                                    | Index Only Scan                                                     | 4       |
+| Explore, next page (keyset: `WHERE (created_at, id) < (…)`)                                              | `posts_created_idx`                                                                    | Index Only Scan                                                     | 4       |
+| Explore, page 2,000 with `OFFSET 40000`                                                                  | `posts_created_idx`                                                                    | Index Only Scan, 40,021 rows read and thrown away                   | 426     |
+| Profile timeline (`WHERE author_id = …`)                                                                 | `posts_author_created_idx`                                                             | Index Only Scan                                                     | 4       |
+| Comment thread (`WHERE post_id = … AND parent_id IS NULL`)                                               | `comments_post_created_idx`                                                            | Index Scan + filter                                                 | 4       |
+| Followers list of the most-followed user                                                                 | `follows_followee_created_idx`                                                         | Index Only Scan                                                     | 4       |
+| "Which of these 20 posts did I like?"                                                                    | `post_likes_pkey`                                                                      | Index Only Scan                                                     | 3       |
+| Full-text search (`search_vector @@ websearch_to_tsquery(…)`)                                            | `posts_search_vector_idx` (GIN)                                                        | Bitmap Index Scan                                                   | 54      |
+| "Has this session been revoked?" (every refresh, lesson 4)                                               | `refresh_tokens_revoked_family_idx` (partial)                                          | Index Only Scan                                                     | 2       |
+| Public profile by username (users + profiles + skills, Phase 4)                                          | `users_username_key`, `profiles_pkey`, `user_skills_user_position_key`                 | Index Scans (dev machine, 2026-12-18)                               | 13      |
+| …plus the GitHub section (30 repos, Phase 5)                                                             | + `github_accounts_pkey`, `github_repositories_user_repo_key`                          | Index Scan + Bitmap Heap Scan, top-N sort (dev machine, 2026-12-18) | 62      |
+| `/posts` as the API sent it in Phase 6, any page (content + authors); since Phase 10 [130](#whose-photo) | `posts_created_idx`, `users_pkey`                                                      | Index Scan + Memoize (dev machine, 2026-12-21)                      | 87      |
+| `/users/:username/posts`, any page (Phase 6)                                                             | `posts_author_created_idx`                                                             | Index Scan (dev machine, 2026-12-21)                                | 24–25   |
+| `/feed`, 48 followees, 1,000,000 posts (Phase 9)                                                         | `follows_follower_created_idx`, `posts_author_created_idx`, `posts_pkey`, `users_pkey` | LATERAL top-21 per followee, then a sort (dev machine, 2026-12-24)  | 296     |
 
 Reproduce any of them with `pnpm db:psql` and `EXPLAIN (ANALYZE, BUFFERS) <query>;`.
 
@@ -806,6 +818,118 @@ and 55.19 ms for Many. A ran first each time, so B found part of its pages alrea
 (first run 16 ms; the slowest of the five 24 ms, with the web app running on the same machine). A page
 of 20 generated posts is 5,442 bytes, uncompressed; real posts are longer or shorter.
 
+## Images (Phase 10)
+
+Cloudinary stores the files; the database knows who uses them. One rule holds at all times: **every image
+we store is used by exactly one post or profile, or it is a row in `unattached_images`**
+([ADR 0026](adr/0026-unattached-images-and-their-cleaner.md)).
+
+| Moment                       | What happens to the row                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------ |
+| before the upload            | inserted, `delete_after` in 24 hours; `url`, `width`, `height`, `stored_at` are null |
+| Cloudinary has the file      | those four are filled in: only now can it be attached                                |
+| the upload failed            | stays for its 24 hours, because the file may still arrive                            |
+| a post or profile uses it    | deleted, in the transaction that writes the post or user                             |
+| that post or profile lets go | inserted again by a trigger, due at once                                             |
+| the cleaner deleted the file | deleted                                                                              |
+
+### Attaching
+
+The first statement of the transaction that writes the post or user:
+
+```sql
+delete from unattached_images
+ where id = $id and owner_id = $me and stored_at is not null
+   and delete_after > now() and attempts = 0
+returning public_id, url, width, height;
+```
+
+- Two posts claiming one upload: the second waits for the first one's row lock, then finds nothing.
+- If the rest of the transaction refuses (another version, not the author), everything is rolled back and
+  the upload is still there.
+- `attempts = 0` keeps out a row the cleaner has taken: its `delete_after` was moved ahead, so it looks
+  fresh while the file is being deleted.
+
+### Migration 0008 and its triggers
+
+It adds the table, `posts.image_width`, `image_height` and `image_alt`, and four row triggers: after a
+delete, and after an update of the image's id, on `posts` and on `users`. A `WHEN` clause skips rows
+without an image, so a like or an edit of the text costs nothing. Unlike the counters these are row
+triggers: each old image is a row of its own.
+
+- They use `date_trunc('milliseconds', now())`. `timestamptz(3)` rounds, so a plain `now()` could lie up to
+  half a millisecond in the future, and the cleaner that runs right after would miss the row.
+- `TRUNCATE` fires no row triggers. Both seeds first copy the images in use onto the list
+  (`seed/wipe.ts`).
+
+### The cleaner
+
+`modules/images/image-cleaner.ts` runs when the API starts and after anything that may have listed an
+image. It takes rows, deletes the files with no transaction open, and forgets the rows:
+
+```sql
+with due as materialized (
+  select id from unattached_images where delete_after <= now()
+   order by delete_after limit 10 for update skip locked)
+update unattached_images as i
+   set delete_after = now() + interval '10 minutes', attempts = i.attempts + 1
+  from due where i.id = due.id
+returning i.id, i.public_id, i.attempts;
+```
+
+Two cleaners never take the same row, and one that crashes leaves its rows to be tried again after 10
+minutes. When Cloudinary doesn't answer or refuses us, it stops until the next run. What is waiting:
+
+```sql
+select public_id, attempts, delete_after from unattached_images order by delete_after;
+```
+
+### Whose photo
+
+`coalesce(u.avatar_url, (select g.avatar_url from github_accounts g where g.user_id = u.id))`, written once
+in `db/sql-helpers.ts` ([ADR 0027](adr/0027-which-photo-is-shown.md)). Postgres runs the lookup, by primary
+key, only for people without a photo of their own.
+
+What it costs, 2026-12-24, PostgreSQL 18.7 on the development machine, `pnpm db:seed:large` (100,000
+posts; every 10th user has a linked GitHub account, and nobody has a photo of their own, so the lookup runs
+for every post). `EXPLAIN (ANALYZE, BUFFERS)`, first page (21 rows), one run to warm the cache, then 5 runs
+with the four queries taking turns. "Before" is the query of commit `420138e`, run on the same data:
+
+| Query                                       | Pages read | Execution time, median of 5 (range) |
+| ------------------------------------------- | ---------- | ----------------------------------- |
+| `/posts`, before                            | 87         | 0.851 ms (0.670–1.346)              |
+| `/posts`, with photo and image              | 130        | 0.814 ms (0.728–0.949)              |
+| `/feed`, 48 followees, before               | 302        | 1.450 ms (1.161–1.556)              |
+| `/feed`, 48 followees, with photo and image | 344        | 1.557 ms (1.323–1.847)              |
+
+The lookup is an Index Scan on `github_accounts_pkey`, once per post: 43 and 42 more pages, about 2 per
+post, all from the cache. The times overlap, so these runs show no measurable difference. The seeded
+accounts have no photo address; the lookup reads the same row either way.
+
+### Processing and upload times
+
+`pnpm bench:images`: median of 10 runs, 2026-12-24, on the development machine (Windows 11, Node.js
+24.24.0, sharp 0.35.6). Render's instance has a tenth of a CPU.
+
+| Picture                       | Bytes in  | Stored  | CPU time | Elapsed |
+| ----------------------------- | --------- | ------- | -------- | ------- |
+| Phone photo, as a post        | 3,046,345 | 173,817 | 344 ms   | 330 ms  |
+| Phone photo, as an avatar     | 3,046,345 | 16,767  | 78 ms    | 84 ms   |
+| Shrunk photo, as a post       | 288,514   | 144,135 | 109 ms   | 84 ms   |
+| Shrunk photo, as an avatar    | 288,514   | 17,905  | 62 ms    | 40 ms   |
+| Code screenshot, as a post    | 121,357   | 167,996 | 31 ms    | 25 ms   |
+| Code screenshot, as an avatar | 121,357   | 11,942  | 31 ms    | 27 ms   |
+
+`POST /images` through the local API to the real Cloudinary, 5 runs each, 2026-12-24:
+
+| Picture         | Bytes sent | Whole request, median (all)             | Stored  | Delivered at 640 | at 1280 |
+| --------------- | ---------- | --------------------------------------- | ------- | ---------------- | ------- |
+| Code screenshot | 198,014    | 2,342 ms (2743, 2342, 2303, 2980, 2228) | 170,457 | 19,640           | 68,104  |
+| Shrunk photo    | 352,642    | 1,740 ms (1568, 1470, 1743, 1740, 2457) | 127,401 | 7,732            | 33,884  |
+
+Peak memory of the API while uploading, on Linux with 512 MB: at most 468 MB
+([deployment.md](deployment.md#memory-while-uploading-phase-10)).
+
 ## Triggers
 
 Migration `0002_counters_and_rules.sql`:
@@ -815,6 +939,8 @@ Migration `0002_counters_and_rules.sql`:
   tables. Why: ADR 0010.
 - **One level of replies:** a `BEFORE INSERT` trigger on `comments` raising error 23514 with the
   constraint name `comments_one_reply_level`.
+
+Migration `0008`: row triggers that list the image a post or profile lets go of ([Images](#images-phase-10)).
 
 ## Changing the schema
 

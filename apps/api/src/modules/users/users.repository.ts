@@ -2,6 +2,7 @@ import type { EducationEntry, ExperienceEntry, Skill, SocialLinks } from '@devco
 import { eq, sql, type SQL } from 'drizzle-orm';
 import { db, type Executor, type Transaction } from '../../db/client';
 import { profiles, userSkills, users } from '../../db/schema';
+import { AUTHOR_COLUMNS } from '../../db/sql-helpers';
 
 /**
  * Every SQL statement of the users module: profiles and each user's list of skills. The skills
@@ -17,6 +18,8 @@ export type ProfileRow = {
   username: string;
   name: string;
   avatar_url: string | null;
+  /** Whether avatar_url is an uploaded photo; only the owner is told (toOwnProfile). */
+  has_own_avatar: boolean;
   joined_at: string;
   headline: string | null;
   bio: string | null;
@@ -66,7 +69,7 @@ export type ProfileRow = {
  */
 function selectProfile(where: SQL): SQL {
   return sql`
-    select u.username, u.name, u.avatar_url,
+    select ${AUTHOR_COLUMNS}, u.avatar_url is not null as has_own_avatar,
            u.follower_count, u.following_count, u.post_count,
            to_char(u.created_at at time zone 'UTC', 'YYYY-MM-DD') as joined_at,
            p.headline, p.bio, p.location, p.portfolio_url,

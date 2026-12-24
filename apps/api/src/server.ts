@@ -5,6 +5,7 @@ import { logger } from './lib/logger';
 import { closeRedis, connectRedis } from './lib/redis';
 import { databaseUnreachableHint } from './lib/startup-hints';
 import { warmUpPasswordHashing } from './modules/auth/password';
+import { imageCleaner } from './modules/images/image-cleaner';
 
 const app = createApp();
 
@@ -24,6 +25,8 @@ const server = app.listen(env.PORT, (error?: Error) => {
   void reportDatabaseStatus();
   // Connects in the background and logs when it's ready (or that it isn't): see lib/redis.ts.
   connectRedis();
+  // Images whose deletion failed or was cut short by the last shutdown (docs/adr/0026).
+  imageCleaner.kick();
   // Prepares the hash that logins with unknown emails are checked against (modules/auth/password.ts).
   warmUpPasswordHashing().catch((hashError: unknown) => {
     logger.error({ err: hashError }, 'Argon2 failed: logins will fail until this is fixed');

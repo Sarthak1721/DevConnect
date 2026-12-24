@@ -1,6 +1,7 @@
 import type {
   EducationEntry,
   ExperienceEntry,
+  OwnProfile,
   ProfileUpdate,
   PublicProfile,
   Skill,
@@ -53,6 +54,11 @@ export function toPublicProfile(row: repo.ProfileRow): PublicProfile {
   };
 }
 
+/** The same for its owner, who also needs to know whether the photo is one they can remove. */
+export function toOwnProfile(row: repo.ProfileRow): OwnProfile {
+  return { ...toPublicProfile(row), hasOwnAvatar: row.has_own_avatar };
+}
+
 /** Anyone's profile, by (lower-case) username. */
 export async function getPublicProfile(username: string): Promise<PublicProfile | undefined> {
   const row = await repo.findProfileByUsername(username);
@@ -60,9 +66,9 @@ export async function getPublicProfile(username: string): Promise<PublicProfile 
 }
 
 /** The caller's own profile, for the editor. Undefined if the account no longer exists. */
-export async function getOwnProfile(userId: string): Promise<PublicProfile | undefined> {
+export async function getOwnProfile(userId: string): Promise<OwnProfile | undefined> {
   const row = await repo.findProfileByUserId(db, userId);
-  return row && toPublicProfile(row);
+  return row && toOwnProfile(row);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -105,7 +111,7 @@ function compareDescending(a: string, b: string): number {
 export async function updateOwnProfile(
   userId: string,
   update: ProfileUpdate,
-): Promise<PublicProfile | undefined> {
+): Promise<OwnProfile | undefined> {
   const { name, experience, education, ...rest } = update;
   const fields: repo.ProfileFields = {
     ...rest,
@@ -119,7 +125,7 @@ export async function updateOwnProfile(
     if (Object.keys(fields).length > 0) await repo.upsertProfile(tx, userId, fields);
 
     const row = await repo.findProfileByUserId(tx, userId);
-    return row && toPublicProfile(row);
+    return row && toOwnProfile(row);
   });
 }
 

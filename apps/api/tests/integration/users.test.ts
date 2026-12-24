@@ -181,7 +181,7 @@ describe('GET /api/v1/users/me/profile', () => {
       .set('Authorization', `Bearer ${await accessTokenFor(ada.id)}`);
 
     expect(response.status).toBe(200);
-    expect(dataKeys(response.body)).toEqual(PUBLIC_KEYS);
+    expect(dataKeys(response.body)).toEqual([...PUBLIC_KEYS, 'hasOwnAvatar'].sort());
     expect(profileResponse.parse(response.body).data.username).toBe('ada');
   });
 

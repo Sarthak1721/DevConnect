@@ -85,6 +85,9 @@ output: warnings count too.
   the response envelope, error codes and layering described in `docs/api.md`.
 - Parameterized SQL only; ownership checks inside the SQL (`WHERE … AND author_id = $user`);
   keyset pagination for lists.
+- Browser code must run in Safari 16.4, Chrome and Edge 111 and Firefox 128 (the oldest that Next.js 16
+  and Tailwind 4 support). Check MDN before using a newer browser function: one that is missing can
+  take the whole page down.
 - Comments explain why, in plain English, like the existing code.
 - Update the docs in the same change: `docs/api.md` for endpoints, `docs/database.md` for the
   schema, and a new ADR (`docs/adr/`, next number, same format) for each significant decision,

@@ -22,6 +22,7 @@ import { createDatabase } from '../client';
 import { findCounterDrift } from '../counter-drift';
 import { SKILLS } from './dev-data';
 import { SEED_PASSWORD_HASH, assertLocalDevelopmentDatabase } from './guard';
+import { emptyAllTables } from './wipe';
 
 const { values: args } = parseArgs({
   options: {
@@ -72,7 +73,7 @@ const startedAt = performance.now();
 logger.info({ config }, `Generating a large dataset in ${target}`);
 
 try {
-  await step('Empty all tables', () => db.execute(sql`TRUNCATE users, skills CASCADE`));
+  await step('Empty all tables', () => db.transaction(emptyAllTables));
 
   await step('Skills', () =>
     db.execute(sql`

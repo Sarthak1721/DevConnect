@@ -67,6 +67,12 @@ export function startSession(session: AuthSession): void {
   setState({ status: 'authenticated', user: session.user });
 }
 
+/** The signed-in user's photo changed (profile editor). */
+export function setSessionAvatar(avatarUrl: string | null): void {
+  if (state.status !== 'authenticated') return;
+  setState({ status: 'authenticated', user: { ...state.user, avatarUrl } });
+}
+
 export function endSession(): void {
   accessToken = null;
   clearTimeout(refreshTimer);

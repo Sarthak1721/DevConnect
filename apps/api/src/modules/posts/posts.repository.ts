@@ -1,7 +1,9 @@
 import type { KeysetCursor } from '@devconnect/shared';
 import { sql, type SQL } from 'drizzle-orm';
-import { db } from '../../db/client';
-import { iso } from '../../db/sql-helpers';
+import { allOrNothing } from '../../db/all-or-nothing';
+import { db, type Executor } from '../../db/client';
+import { AUTHOR_COLUMNS, iso } from '../../db/sql-helpers';
+import { claimImage, type ClaimedImage } from '../images/images.repository';
 
 /**
  * Every SQL statement of the posts module, written with Drizzle's `sql` tag: each ${value} is
@@ -17,7 +19,13 @@ export type PostRow = {
   id: string;
   username: string;
   name: string;
+  avatar_url: string | null;
   content: string;
+  // All four belong to one image: the first three are set together or not at all.
+  image_url: string | null;
+  image_width: number | null;
+  image_height: number | null;
+  image_alt: string | null;
   created_at: string;
   edited_at: string | null;
   like_count: number;
@@ -25,11 +33,13 @@ export type PostRow = {
 };
 
 /** The post columns of a PostRow, for a query whose posts are called `p`. */
-const POST_COLUMNS = sql`p.id, p.content, ${iso(sql`p.created_at`)} as created_at,
+const POST_COLUMNS = sql`p.id, p.content,
+  p.image_url, p.image_width, p.image_height, p.image_alt, ${iso(sql`p.created_at`)} as created_at,
   ${iso(sql`p.edited_at`)} as edited_at, p.like_count, p.comment_count`;
 
 /** What the CTEs of the writes return: the columns POST_COLUMNS reads, never search_vector. */
-const RETURNED = sql`id, author_id, content, created_at, edited_at, like_count, comment_count`;
+const RETURNED = sql`id, author_id, content, image_url, image_width, image_height, image_alt,
+  created_at, edited_at, like_count, comment_count`;
 
 /** "After this cursor" in the lists' (created_at DESC, id DESC) order, or nothing on page 1. */
 function after(cursor: KeysetCursor | undefined): SQL {
@@ -41,7 +51,7 @@ function after(cursor: KeysetCursor | undefined): SQL {
 /** One post with its author, or undefined. */
 export async function findPost(id: string): Promise<PostRow | undefined> {
   const { rows } = await db.execute<PostRow>(sql`
-    select ${POST_COLUMNS}, u.username, u.name
+    select ${POST_COLUMNS}, ${AUTHOR_COLUMNS}
       from posts as p
       join users as u on u.id = p.author_id
      where p.id = ${id}
@@ -62,7 +72,7 @@ export async function listLatestPosts(
   limit: number,
 ): Promise<PostRow[]> {
   const { rows } = await db.execute<PostRow>(sql`
-    select ${POST_COLUMNS}, u.username, u.name
+    select ${POST_COLUMNS}, ${AUTHOR_COLUMNS}
       from posts as p
       join users as u on u.id = p.author_id
      where true ${after(cursor)}
@@ -72,18 +82,18 @@ export async function listLatestPosts(
   return rows;
 }
 
-export type AuthorRow = { id: string; username: string; name: string };
+export type AuthorRow = { id: string; username: string; name: string; avatar_url: string | null };
 
 /** The user with this (lower-case) username, for their post list. */
 export async function findAuthorByUsername(username: string): Promise<AuthorRow | undefined> {
   const { rows } = await db.execute<AuthorRow>(
-    sql`select id, username, name from users where username = ${username}`,
+    sql`select u.id, ${AUTHOR_COLUMNS} from users as u where u.username = ${username}`,
   );
   return rows[0];
 }
 
 /**
- * One author's posts, newest first (posts_author_created_idx). The author's name comes from
+ * One author's posts, newest first (posts_author_created_idx). The author's name and photo come from
  * findAuthorByUsername, so no join.
  */
 export async function listAuthorPosts(
@@ -91,14 +101,15 @@ export async function listAuthorPosts(
   cursor: KeysetCursor | undefined,
   limit: number,
 ): Promise<PostRow[]> {
-  const { rows } = await db.execute<Omit<PostRow, 'username' | 'name'>>(sql`
+  const { rows } = await db.execute<Omit<PostRow, 'username' | 'name' | 'avatar_url'>>(sql`
     select ${POST_COLUMNS}
       from posts as p
      where p.author_id = ${author.id} ${after(cursor)}
      order by p.created_at desc, p.id desc
      limit ${limit}
   `);
-  return rows.map((row) => ({ ...row, username: author.username, name: author.name }));
+  const { username, name, avatar_url } = author;
+  return rows.map((row) => ({ ...row, username, name, avatar_url }));
 }
 
 /**
@@ -130,7 +141,7 @@ export function feedQuery(viewerId: string, cursor: KeysetCursor | undefined, li
        order by k.created_at desc, k.id desc
        limit ${limit}
     )
-    select ${POST_COLUMNS}, u.username, u.name
+    select ${POST_COLUMNS}, ${AUTHOR_COLUMNS}
       from page
       join posts as p on p.id = page.id
       join users as u on u.id = p.author_id
@@ -151,14 +162,40 @@ export async function listFeedPosts(
 // Writes
 // ---------------------------------------------------------------------------------------------
 
-/** Creates a post and returns it with its author. Fails with 23503 if the user is gone. */
-export async function insertPost(authorId: string, content: string): Promise<PostRow> {
-  const { rows } = await db.execute<PostRow>(sql`
+/** An uploaded image to put on a post, and its description. */
+export type NewImage = { uploadId: string; alt: string | null };
+
+/**
+ * Creates a post and returns it with its author. Undefined when its image can't be used (see
+ * claimImage). Fails with 23503 if the user is gone; the image then stays on the list too.
+ */
+export async function insertPost(
+  authorId: string,
+  content: string,
+  image?: NewImage,
+): Promise<PostRow | undefined> {
+  if (!image) return insertPostRow(db, authorId, content);
+  return allOrNothing(async (tx) => {
+    const claimed = await claimImage(tx, image.uploadId, authorId);
+    return claimed && insertPostRow(tx, authorId, content, { ...claimed, alt: image.alt });
+  });
+}
+
+async function insertPostRow(
+  executor: Executor,
+  authorId: string,
+  content: string,
+  image?: ClaimedImage & { alt: string | null },
+): Promise<PostRow> {
+  const { rows } = await executor.execute<PostRow>(sql`
     with p as (
-      insert into posts (author_id, content) values (${authorId}, ${content})
+      insert into posts (author_id, content,
+                         image_url, image_public_id, image_width, image_height, image_alt)
+      values (${authorId}, ${content}, ${image?.url ?? null}, ${image?.public_id ?? null},
+              ${image?.width ?? null}, ${image?.height ?? null}, ${image?.alt ?? null})
       returning ${RETURNED}
     )
-    select ${POST_COLUMNS}, u.username, u.name
+    select ${POST_COLUMNS}, ${AUTHOR_COLUMNS}
       from p join users as u on u.id = p.author_id
   `);
   const row = rows[0];
@@ -166,41 +203,74 @@ export async function insertPost(authorId: string, content: string): Promise<Pos
   return row;
 }
 
+/** What an edit does to the image; without one, the image stays as it is. */
+export type ImageEdit =
+  ({ kind: 'replace' } & NewImage) | { kind: 'remove' } | { kind: 'describe'; alt: string | null };
+
+export type PostEdit = {
+  content: string;
+  /** The edited_at the editor loaded. */
+  expectedEditedAt: string | null;
+  image?: ImageEdit;
+};
+
+export type SavedPost = { post: PostRow; changed: boolean };
+
 /**
- * Saves new content, only if the post is the caller's AND still at the version the editor loaded
- * (docs/adr/0020). One statement, so nothing can change in between:
+ * Saves an edit, only if the post is the caller's AND still at the version the editor loaded
+ * (docs/adr/0020). Undefined when that isn't so, or when the image part can't be done; nothing has
+ * changed then, and findRefusal tells which it was.
+ */
+export async function updatePost(
+  id: string,
+  userId: string,
+  edit: PostEdit,
+): Promise<SavedPost | undefined> {
+  const { image } = edit;
+  if (image?.kind !== 'replace') return updatePostRow(db, id, userId, edit);
+  return allOrNothing(async (tx) => {
+    const claimed = await claimImage(tx, image.uploadId, userId);
+    return claimed && updatePostRow(tx, id, userId, edit, claimed);
+  });
+}
+
+/**
+ * The edit's UPDATE. One statement, so nothing can change in between:
  *
  *  - `edited_at IS NOT DISTINCT FROM $expected` is the precondition. IS NOT DISTINCT FROM treats
  *    two NULLs as equal ("never edited" matches "never edited"), which `=` doesn't.
- *  - In SET, `content` on the right-hand side is the old value, so a save that changes nothing
+ *  - In SET, a column on the right-hand side is the old value, so a save that changes nothing
  *    keeps edited_at; updated_at changes on every write.
  *  - edited_at is the version, so it must change on every real edit: greatest(now(), previous +
  *    1 ms) still grows if two edits land in the same millisecond or the clock steps back.
  *    GREATEST ignores NULLs, so a first edit gets now().
+ *  - The image columns are only named when the edit is about the image. A replaced or removed image
+ *    goes on the list of unattached ones through a trigger (migration 0008).
  *  - updated_at is set here because Drizzle's $onUpdate only runs in its query builder.
- *
- * Returns the saved post, or undefined when no row matched (see postExists).
  */
-export async function updatePostContent(
+async function updatePostRow(
+  executor: Executor,
   id: string,
   userId: string,
-  content: string,
-  expectedEditedAt: string | null,
-): Promise<{ post: PostRow; changed: boolean } | undefined> {
-  const { rows } = await db.execute<PostRow & { changed: boolean }>(sql`
+  { content, expectedEditedAt, image }: PostEdit,
+  claimed?: ClaimedImage,
+): Promise<SavedPost | undefined> {
+  const { set, changes, only } = imageSql(image, claimed);
+  const { rows } = await executor.execute<PostRow & { changed: boolean }>(sql`
     with p as (
       update posts
-         set content = ${content},
-             edited_at = case when content is distinct from ${content}
+         set content = ${content}, ${set}
+             edited_at = case when content is distinct from ${content} or ${changes}
                               then greatest(now(), edited_at + interval '1 millisecond')
                               else edited_at end,
              updated_at = now()
        where id = ${id}
          and author_id = ${userId}
          and edited_at is not distinct from ${expectedEditedAt}::timestamptz
+         and ${only}
       returning ${RETURNED}, (edited_at is distinct from ${expectedEditedAt}::timestamptz) as changed
     )
-    select ${POST_COLUMNS}, p.changed, u.username, u.name
+    select ${POST_COLUMNS}, p.changed, ${AUTHOR_COLUMNS}
       from p join users as u on u.id = p.author_id
   `);
   const row = rows[0];
@@ -209,12 +279,58 @@ export async function updatePostContent(
   return { post, changed };
 }
 
-/** Whether this post exists and belongs to this user: tells a 409 from a 404 after an update. */
-export async function postExists(id: string, userId: string): Promise<boolean> {
-  const { rows } = await db.execute(
-    sql`select 1 from posts where id = ${id} and author_id = ${userId}`,
-  );
-  return rows.length > 0;
+/** The image's parts of the UPDATE: what to set, when that's a change, and an extra condition. */
+function imageSql(
+  image: ImageEdit | undefined,
+  claimed: ClaimedImage | undefined,
+): { set: SQL; changes: SQL; only: SQL } {
+  const always = sql`true`;
+  switch (image?.kind) {
+    case undefined:
+      return { set: sql``, changes: sql`false`, only: always };
+    case 'replace':
+      if (!claimed) throw new Error('A new image must be claimed before it is used');
+      return {
+        set: sql`image_url = ${claimed.url}, image_public_id = ${claimed.public_id},
+                 image_width = ${claimed.width}, image_height = ${claimed.height},
+                 image_alt = ${image.alt},`,
+        changes: always,
+        only: always,
+      };
+    case 'remove':
+      return {
+        set: sql`image_url = null, image_public_id = null, image_width = null,
+                 image_height = null, image_alt = null,`,
+        changes: sql`image_public_id is not null`,
+        only: always,
+      };
+    case 'describe':
+      return {
+        set: sql`image_alt = ${image.alt},`,
+        changes: sql`image_alt is distinct from ${image.alt}`,
+        only: sql`image_public_id is not null`,
+      };
+  }
+}
+
+/**
+ * Why an edit matched nothing. The order matters: a post that isn't there, then one that changed
+ * in the meantime, and only then a problem with the image. So a save that is repeated because its
+ * answer got lost hears "changed", not that its own image is gone.
+ */
+export async function findRefusal(
+  id: string,
+  userId: string,
+  expectedEditedAt: string | null,
+): Promise<'not_found' | 'conflict' | 'image'> {
+  const { rows } = await db.execute<{ is_current: boolean }>(sql`
+    select edited_at is not distinct from ${expectedEditedAt}::timestamptz as is_current
+      from posts
+     where id = ${id} and author_id = ${userId}
+  `);
+  const row = rows[0];
+  if (!row) return 'not_found';
+  return row.is_current ? 'image' : 'conflict';
 }
 
 /**

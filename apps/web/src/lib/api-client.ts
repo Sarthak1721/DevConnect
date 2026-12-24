@@ -37,6 +37,7 @@ export class ApiRequestError extends Error {
 
 type RequestOptions<TData> = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  /** Sent as JSON; a Blob (an image) is sent as it is, with its own type. */
   body?: unknown;
   /** Schema of the response's `data`; omit it for endpoints that answer 204 No Content. */
   schema?: ZodType<TData>;
@@ -82,10 +83,12 @@ async function request<TData>(
     return fetch(`/api/v1${path}`, {
       method,
       headers: {
-        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        ...(body !== undefined && {
+          'Content-Type': body instanceof Blob ? body.type : 'application/json',
+        }),
         ...(token !== null && { Authorization: `Bearer ${token}` }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
       cache: 'no-store',
       signal,
     }).catch((error: unknown) => {

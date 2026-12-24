@@ -24,23 +24,23 @@ Base URL: `/api/v1`. Locally the API listens on <http://localhost:4000>; the web
 
 **Error codes** (`packages/shared/src/errors.ts`):
 
-| Code                            | Status | Meaning                                                                                  |
-| ------------------------------- | ------ | ---------------------------------------------------------------------------------------- |
-| `VALIDATION_ERROR`              | 400    | The body failed validation; `details` is `[{ path, message }]` per field                 |
-| `UNAUTHENTICATED`               | 401    | No valid credentials (missing token, invalid token, ended session)                       |
-| `TOKEN_EXPIRED`                 | 401    | The access token expired: refresh it and retry                                           |
-| `INVALID_CREDENTIALS`           | 401    | Wrong email or password (deliberately not saying which)                                  |
-| `FORBIDDEN`                     | 403    | Not allowed, e.g. a cookie request from another origin                                   |
-| `NOT_FOUND`                     | 404    | No such route or resource                                                                |
-| `EMAIL_TAKEN`, `USERNAME_TAKEN` | 409    | Already registered; `details` names the field                                            |
-| `SYNC_IN_PROGRESS`              | 409    | A GitHub refresh for this user is already running                                        |
-| `EDIT_CONFLICT`                 | 409    | The post changed since the version being edited: reload it, then save                    |
-| `PAYLOAD_TOO_LARGE`             | 413    | Body over 100 kB                                                                         |
-| `UNSUPPORTED_MEDIA_TYPE`        | 415    | A body encoding (`Content-Encoding`) or charset the API doesn't accept (`lib/errors.ts`) |
-| `RATE_LIMITED`                  | 429    | Too many attempts; see the `Retry-After` header (seconds)                                |
-| `INTERNAL_ERROR`                | 500    | A bug; the response never includes internals                                             |
-| `UPSTREAM_ERROR`                | 502    | GitHub failed or couldn't be reached (never GitHub's own error text)                     |
-| `SERVICE_UNAVAILABLE`           | 503    | The database or Redis is unreachable, or GitHub is unavailable to us                     |
+| Code                            | Status | Meaning                                                                                                                    |
+| ------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`              | 400    | The body failed validation; `details` is `[{ path, message }]` per field                                                   |
+| `UNAUTHENTICATED`               | 401    | No valid credentials (missing token, invalid token, ended session)                                                         |
+| `TOKEN_EXPIRED`                 | 401    | The access token expired: refresh it and retry                                                                             |
+| `INVALID_CREDENTIALS`           | 401    | Wrong email or password (deliberately not saying which)                                                                    |
+| `FORBIDDEN`                     | 403    | Not allowed, e.g. a cookie request from another origin                                                                     |
+| `NOT_FOUND`                     | 404    | No such route or resource                                                                                                  |
+| `EMAIL_TAKEN`, `USERNAME_TAKEN` | 409    | Already registered; `details` names the field                                                                              |
+| `SYNC_IN_PROGRESS`              | 409    | A GitHub refresh for this user is already running                                                                          |
+| `EDIT_CONFLICT`                 | 409    | The post changed since the version being edited: reload it, then save                                                      |
+| `PAYLOAD_TOO_LARGE`             | 413    | Body over 100 kB, or an image over 4 MB                                                                                    |
+| `UNSUPPORTED_MEDIA_TYPE`        | 415    | A body encoding (`Content-Encoding`) or charset the API doesn't accept (`lib/errors.ts`), or an upload that isn't an image |
+| `RATE_LIMITED`                  | 429    | Too many attempts; see the `Retry-After` header (seconds)                                                                  |
+| `INTERNAL_ERROR`                | 500    | A bug; the response never includes internals                                                                               |
+| `UPSTREAM_ERROR`                | 502    | GitHub failed or couldn't be reached (never GitHub's own error text)                                                       |
+| `SERVICE_UNAVAILABLE`           | 503    | The database or Redis is unreachable, GitHub or Cloudinary is unavailable to us, or too many uploads at once               |
 
 **Authentication.** Protected endpoints need `Authorization: Bearer <accessToken>`. A 401 carries a
 `WWW-Authenticate: Bearer …` header (RFC 6750). The refresh token travels only in the `dc_rt`
@@ -218,6 +218,8 @@ all three endpoints:
 - `followerCount`, `followingCount`, `postCount` (Phase 8): kept exact by triggers, always sent.
   The shared schema has them optional, so a web app released before the API hides them.
 - No user id, no email: the username is the public key. `joinedAt` is the sign-up date in UTC.
+- `avatarUrl` (Phase 10, here and wherever a person appears): their own photo, else their linked GitHub
+  account's, else `null` ([ADR 0027](adr/0027-which-photo-is-shown.md)). Sizes: see [Images](#images).
 - Empty fields are `null` (text) or `{}` / `[]` (links, lists); a missing `profiles` row reads as an
   empty profile, not an error.
 - `experience` comes back current roles first, then newest start, then newest end; `education`
@@ -243,12 +245,14 @@ app caches it itself, with on-demand invalidation ([ADR 0014](adr/0014-public-pr
 
 ### `GET /users/me/profile`
 
-Credential: access token. `200` the caller's profile, in the same shape. `401 UNAUTHENTICATED` if the
+Credential: access token. `200` the caller's profile, in the same shape plus `hasOwnAvatar`: whether
+`avatarUrl` is a photo they uploaded and can remove. `401 UNAUTHENTICATED` if the
 token is valid but the account no longer exists.
 
 ### `PATCH /users/me/profile`
 
-Credential: access token. Only the fields sent change; the response is the whole updated profile.
+Credential: access token. Only the fields sent change; the response is the whole updated profile, as
+`GET /users/me/profile` answers it.
 Concurrent saves by the same user are serialised (a row lock); the last one wins.
 
 ```json
@@ -438,8 +442,14 @@ The post shape (`postSchema` in `packages/shared/src/posts.ts`), returned by eve
 ````json
 {
   "id": "01953f2a-7c1e-7b40-9a11-3c5d2e8f4a10",
-  "author": { "username": "aarav-mehta", "name": "Aarav Mehta" },
+  "author": { "username": "aarav-mehta", "name": "Aarav Mehta", "avatarUrl": null },
   "content": "Fixed it:\n```ts\nconst x = 1;\n```",
+  "image": {
+    "url": "https://res.cloudinary.com/<cloud>/image/upload/v1/prod/posts/<id>.jpg",
+    "width": 1600,
+    "height": 900,
+    "alt": "A terminal with green tests"
+  },
   "createdAt": "2026-12-19T09:30:00.123Z",
   "editedAt": null,
   "likeCount": 0,
@@ -449,14 +459,18 @@ The post shape (`postSchema` in `packages/shared/src/posts.ts`), returned by eve
 
 - `id` is a lower-case UUID. Any other spelling (upper case, braces, no hyphens) answers `404`
   without a query.
-- Times are UTC with milliseconds. `editedAt` is `null` until the first edit that changes the text;
-  it is also the post's version for editing (below).
+- Times are UTC with milliseconds. `editedAt` is `null` until the first edit that changes the text
+  or the image; it is also the post's version for editing (below).
 - **Content rules** (`postContentSchema`): 1–3,000 code points after trimming (an emoji counts as
   one); `\r\n` and `\r` are stored as `\n`; control characters other than tab and newline are
   refused, and so are the invisible text-direction controls U+202A–U+202E and U+2066–U+2069
   ("Remove invisible text-direction characters."). The database refuses the same characters
   (migration 0006).
-- Deleting a post deletes its likes and comments.
+- `image` is `null` for a post without one; `width` and `height` are the stored picture's, `alt` is the
+  author's description or `null`. The delivered sizes are under [Images](#images).
+- **Description rules** (`imageAltSchema`): one line of at most 500 code points after trimming, the same
+  refused characters as the text; `""` becomes `null`.
+- Deleting a post deletes its likes and comments, and its image.
 
 ### `GET /posts`
 
@@ -494,8 +508,9 @@ above (Phase 9, [ADR 0024](adr/0024-feed.md)). Your own posts are not in it.
   "data": [
     {
       "id": "01953f2a-7c1e-7b40-9a11-3c5d2e8f4a10",
-      "author": { "username": "priya-nair", "name": "Priya Nair" },
+      "author": { "username": "priya-nair", "name": "Priya Nair", "avatarUrl": null },
       "content": "Switched our feed to keyset pagination.",
+      "image": null,
       "createdAt": "2026-12-24T09:30:00.123Z",
       "editedAt": null,
       "likeCount": 3,
@@ -519,21 +534,34 @@ Credential: none. `200 { data: Post }`, or `404`.
 
 ### `POST /posts`
 
-Credential: access token. Rate limit: 10 per user per 15 minutes. Body `{ "content": "…" }` (only
-that field). `201` with `Location: /api/v1/posts/<id>` and the post.
+Credential: access token. Rate limit: 10 per user per 15 minutes. Body
+`{ "content": "…", "image": { "uploadId": "…", "alt": "…" } }`; leave out `image` for a post without one,
+and `alt` for no description. `uploadId` is the `id` that `POST /images` answered. No other field. `201` with `Location: /api/v1/posts/<id>` and the post.
 
-| Answer                 | When                                                                           |
-| ---------------------- | ------------------------------------------------------------------------------ |
-| `400 VALIDATION_ERROR` | the content breaks a rule above; `details` is `[{ path: "content", message }]` |
-| `401 UNAUTHENTICATED`  | no token, or the account was deleted while the token was still valid           |
-| `429 RATE_LIMITED`     | the 11th post within the window (`Retry-After`)                                |
+| Answer                 | When                                                                                                                                         |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400 VALIDATION_ERROR` | the content or description breaks a rule above; `details` is `[{ path: "content", message }]`                                                |
+| `400 VALIDATION_ERROR` | `image.uploadId`: the upload is unknown, someone else's, already used or expired ("This image is no longer available. Please add it again.") |
+| `401 UNAUTHENTICATED`  | no token, or the account was deleted while the token was still valid                                                                         |
+| `429 RATE_LIMITED`     | the 11th post within the window (`Retry-After`)                                                                                              |
 
 ### `PATCH /posts/:id`
 
 Credential: access token, author only. Rate limit: 30 per user per 15 minutes. Body
 `{ "content": "…", "expectedEditedAt": "2026-12-19T09:31:00.123Z" | null }`: the `editedAt` of the
 version being edited. The save happens only if the post is still at that version
-([ADR 0020](adr/0020-post-editing-with-a-version-precondition.md)):
+([ADR 0020](adr/0020-post-editing-with-a-version-precondition.md)).
+
+`image` says what happens to the image:
+
+| `image`                  | Effect                                                |
+| ------------------------ | ----------------------------------------------------- |
+| absent                   | it stays as it is                                     |
+| `null`                   | it is removed                                         |
+| `{ "uploadId", "alt"? }` | a new image; the old one and its description are gone |
+| `{ "alt" }`              | a new description of the same image; `null` clears it |
+
+The text and the image are one version: `expectedEditedAt` protects both.
 
 ```jsonc
 // someone saved a newer edit in another tab
@@ -545,18 +573,77 @@ version being edited. The save happens only if the post is still at that version
 }
 ```
 
-| Answer               | When                                                                                       |
-| -------------------- | ------------------------------------------------------------------------------------------ |
-| `200 { data: Post }` | saved. `editedAt` is set to the save time (and always grows); unchanged text keeps it      |
-| `400`                | the body breaks a rule (`expectedEditedAt` must be an ISO time with milliseconds, or null) |
-| `404 NOT_FOUND`      | no such post, or it is someone else's (the answer doesn't say which)                       |
-| `409 EDIT_CONFLICT`  | the post changed since that version: fetch it again (`GET /posts/:id`) before saving       |
-| `429 RATE_LIMITED`   | the 31st edit within the window                                                            |
+| Answer               | When                                                                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `200 { data: Post }` | saved. `editedAt` is set to the save time (and always grows); a save that changes nothing keeps it                                           |
+| `400`                | the body breaks a rule (`expectedEditedAt` must be an ISO time with milliseconds, or null), or `image.alt` describes a post without an image |
+| `404 NOT_FOUND`      | no such post, or it is someone else's (the answer doesn't say which)                                                                         |
+| `409 EDIT_CONFLICT`  | the post changed since that version: fetch it again (`GET /posts/:id`) before saving                                                         |
+| `400`                | `image.uploadId` can't be used, as above. Checked last, so a repeated save hears `409` and not that its own image is gone                    |
+| `429 RATE_LIMITED`   | the 31st edit within the window                                                                                                              |
 
 ### `DELETE /posts/:id`
 
 Credential: access token, author only. `204`; `404` for no such post or someone else's (a second
 delete of the same post is also `404`).
+
+## Images
+
+A profile photo, and one image per post ([ADR 0025](adr/0025-image-upload-through-the-api.md)). The
+request body **is the file**, with `Content-Type: image/jpeg`, `image/png` or `image/webp`: no form, no
+file name. The API turns the picture upright, removes its metadata, makes it fit and stores a new JPEG.
+
+**Delivered sizes.** Every `url` and `avatarUrl` of an uploaded picture is the stored JPEG. For a smaller
+WebP, put a transformation after `/image/upload/` and change `.jpg` to `.webp` (`deliveredImageUrl()` in
+`packages/shared/src/images.ts`). Only these exist; Cloudinary refuses any other with `401`:
+
+| Picture    | Stored                  | Transformations                                           |
+| ---------- | ----------------------- | --------------------------------------------------------- |
+| post image | fits inside 1600 × 1600 | `c_limit,f_webp,q_80,w_640`, `c_limit,f_webp,q_80,w_1280` |
+| avatar     | a square of at most 512 | `c_limit,f_webp,q_80,w_96`, `c_limit,f_webp,q_80,w_192`   |
+
+A GitHub photo (`avatars.githubusercontent.com`) takes its size as `s=96` instead.
+
+### `POST /images`
+
+Credential: access token. Stores a picture for a post that is being written:
+
+```json
+{
+  "id": "01953f2a-7c1e-7b40-9a11-3c5d2e8f4a12",
+  "url": "https://res.cloudinary.com/<cloud>/image/upload/v1/prod/posts/<id>.jpg",
+  "width": 1600,
+  "height": 900,
+  "expiresAt": "2026-12-25T10:00:00.000Z"
+}
+```
+
+`201`. Use the `id` as `image.uploadId`, once. Unused, the picture is deleted after `expiresAt` (24 hours).
+
+### `PUT /users/me/avatar`
+
+Credential: access token. Replaces the caller's photo: `200 { "avatarUrl": "…" }`. The picture is cut to a
+square around its centre.
+
+### `DELETE /users/me/avatar`
+
+Credential: access token. Removes the uploaded photo, also when there is none. `200 { "avatarUrl": … }` is
+what is shown from now on: the linked GitHub account's photo, or `null`.
+
+**Errors of both uploads**, in the order they are checked. Up to the `429` nothing of the file is read:
+
+| Answer                       | When                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `401`                        | no valid token. For a photo also, at the very end, when the account no longer exists                   |
+| `503 SERVICE_UNAVAILABLE`    | this server has no Cloudinary account ("Image upload isn't configured.")                               |
+| `415 UNSUPPORTED_MEDIA_TYPE` | another `Content-Type`; a compressed body too, noticed after the `429` check                           |
+| `413 PAYLOAD_TOO_LARGE`      | over 4 MB ("Choose an image of at most 4 MB.")                                                         |
+| `503 SERVICE_UNAVAILABLE`    | 5 uploads are in progress; `Retry-After: 5`. Costs no attempt                                          |
+| `429 RATE_LIMITED`           | the 21st upload within an hour, photos and post images together                                        |
+| `400 VALIDATION_ERROR`       | not a JPEG, PNG or WebP by its first bytes; animated; damaged; over 12,582,912 pixels (4096 × 3072)    |
+| `503 SERVICE_UNAVAILABLE`    | Cloudinary refused or didn't answer ("Images can't be saved right now. Please try again in a moment.") |
+
+A body that isn't complete after 60 seconds is cut off without an answer.
 
 ## Likes and viewer state
 
@@ -677,7 +764,6 @@ Credential: none. Query: `cursor`, `limit` (1–50, default 20). Newest follow f
 
 - `404 NOT_FOUND` for an unknown or malformed username; `[]` when there is nobody;
   `400 VALIDATION_ERROR` for a bad `limit` or `cursor` (a cursor of another kind of list included).
-  `avatarUrl` is `null` until Phase 10.
 - **What the cursor reveals.** It is base64url of `<time>|<username>`, so anyone can decode when the
   follow in a page's last row was made. The rows don't carry the time, and the cursor holds no id.
   Still treat it as opaque: the format may change.
@@ -693,7 +779,7 @@ can read them ([ADR 0022](adr/0022-comments.md)). The comment shape (`commentSch
   "id": "01953f2a-7c1e-7b40-9a11-3c5d2e8f4a11",
   "postId": "01953f2a-7c1e-7b40-9a11-3c5d2e8f4a10",
   "parentId": null,
-  "author": { "username": "sofia-rossi", "name": "Sofia Rossi" },
+  "author": { "username": "sofia-rossi", "name": "Sofia Rossi", "avatarUrl": null },
   "content": "Is a div with role=\"button\" enough?",
   "createdAt": "2026-12-23T12:28:00.123Z",
   "replyCount": 4
@@ -772,6 +858,13 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:4000/api/v1/posts' `
   -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' `
   -Body (@{ content = 'Hello from PowerShell' } | ConvertTo-Json)
 Invoke-RestMethod -Uri 'http://localhost:4000/api/v1/posts?limit=2'
+
+# Upload an image, then post it (needs the Cloudinary values in apps/api/.env)
+$image = (Invoke-RestMethod -Method Post -Uri 'http://localhost:4000/api/v1/images' -Headers $auth `
+  -ContentType 'image/png' -InFile .\screenshot.png).data
+$body = @{ content = 'Look'; image = @{ uploadId = $image.id; alt = 'What it shows' } } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri 'http://localhost:4000/api/v1/posts' -Headers $auth `
+  -ContentType 'application/json' -Body $body
 
 # Like a post, read your state for it, then unlike it
 $post = (Invoke-RestMethod -Uri 'http://localhost:4000/api/v1/posts?limit=1').data[0].id

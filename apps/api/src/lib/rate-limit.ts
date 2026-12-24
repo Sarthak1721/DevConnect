@@ -46,6 +46,8 @@ export const RATE_LIMITS = {
   followChangePerUser: { name: 'follow-change', limit: 50, windowSeconds: 15 * 60 },
   /** New comments and replies per user: a lively discussion, not a flood. */
   commentCreatePerUser: { name: 'comment-create', limit: 30, windowSeconds: 15 * 60 },
+  /** Uploaded images per user, photos and post images together: each costs CPU and storage. */
+  imageUploadPerUser: { name: 'image-upload', limit: 20, windowSeconds: 60 * 60 },
 } satisfies Record<string, RateLimitRule>;
 
 export type RateLimitCheck = { rule: RateLimitRule; key: string };

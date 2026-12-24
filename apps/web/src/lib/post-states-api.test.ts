@@ -4,8 +4,9 @@ import { applyLikeResult, idsOfKey, overlayPostState, postStateKeys } from './po
 
 const post: Post = {
   id: 'p1',
-  author: { username: 'ada', name: 'Ada' },
+  author: { username: 'ada', name: 'Ada', avatarUrl: null },
   content: 'hi',
+  image: null,
   createdAt: '2026-12-19T09:30:00.123Z',
   editedAt: null,
   likeCount: 3,

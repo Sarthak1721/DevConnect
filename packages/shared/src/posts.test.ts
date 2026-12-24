@@ -4,6 +4,8 @@ import {
   isPossiblePostId,
   postContentSchema,
   postUpdateSchema,
+  IMAGE_GONE_MESSAGE,
+  postCreateSchema,
 } from './posts';
 
 const ID = '01953f2a-7c1e-7b40-9a11-3c5d2e8f4a10';
@@ -80,6 +82,42 @@ describe('postUpdateSchema', () => {
     expect(
       postUpdateSchema.safeParse({ content: 'x', expectedEditedAt: null, authorId: ID }).success,
     ).toBe(false);
+  });
+});
+
+describe('the image of a post', () => {
+  const create = (image: unknown) => postCreateSchema.safeParse({ content: 'x', image });
+  const update = (image: unknown) =>
+    postUpdateSchema.safeParse({ content: 'x', expectedEditedAt: null, image });
+
+  it('is an upload with or without a description', () => {
+    expect(create(undefined).success).toBe(true);
+    expect(create({ uploadId: ID }).data?.image).toEqual({ uploadId: ID });
+    expect(create({ uploadId: ID, alt: '  A terminal ' }).data?.image?.alt).toBe('A terminal');
+    expect(create({ uploadId: ID, alt: '   ' }).data?.image?.alt).toBeNull();
+    for (const image of [null, {}, { alt: 'x' }, { uploadId: ID, url: 'x' }]) {
+      expect(create(image).success).toBe(false);
+    }
+  });
+
+  it('can also be removed or described in an edit', () => {
+    expect(update(null).data?.image).toBeNull();
+    expect(update({ alt: null }).data?.image).toEqual({ alt: null });
+    expect(update({ uploadId: ID }).success).toBe(true);
+    expect(update({}).success).toBe(false);
+  });
+
+  it('says what is wrong, and where', () => {
+    const issue = (image: unknown) => {
+      const [first] = create(image).error?.issues ?? [];
+      return [first?.path.join('.'), first?.message];
+    };
+    expect(issue({ uploadId: 'nope' })).toEqual(['image.uploadId', IMAGE_GONE_MESSAGE]);
+    const alt = (text: string) => issue({ uploadId: ID, alt: text });
+    expect(create({ uploadId: ID, alt: '😀'.repeat(500) }).success).toBe(true);
+    expect(alt('😀'.repeat(501))).toEqual(['image.alt', 'Use at most 500 characters.']);
+    expect(alt('two\nlines')).toEqual(['image.alt', 'Remove line breaks and control characters.']);
+    expect(alt('a\u202Eb')).toEqual(['image.alt', BIDI_CONTROLS_MESSAGE]);
   });
 });
 

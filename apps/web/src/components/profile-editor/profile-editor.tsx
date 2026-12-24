@@ -10,11 +10,13 @@ import { EducationSection } from './education-section';
 import { ExperienceSection } from './experience-section';
 import { GithubSection } from './github-section';
 import { LinksSection } from './links-section';
+import { PhotoSection } from './photo-section';
 import { SkillsSection } from './skills-section';
 
 /**
- * The profile editor: loads the caller's profile once (TanStack Query), then hands it to six
- * independent sections (seven with GitHub, which loads its own status). Each section starts from these values and saves only its own fields.
+ * The profile editor: loads the caller's profile once (TanStack Query), then hands it to seven
+ * independent sections (eight with GitHub, which loads its own status). Each section starts from
+ * these values and saves only its own fields.
  */
 export function ProfileEditor({ user }: { user: AuthUser }) {
   const profile = useQuery({
@@ -56,6 +58,7 @@ export function ProfileEditor({ user }: { user: AuthUser }) {
           /u/{user.username}
         </Link>
       </p>
+      <PhotoSection {...props} />
       <BasicsSection {...props} />
       <AboutSection {...props} />
       <LinksSection {...props} />

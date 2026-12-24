@@ -6,6 +6,7 @@ const row: ProfileRow = {
   username: 'ada',
   name: 'Ada Lovelace',
   avatar_url: null,
+  has_own_avatar: false,
   joined_at: '2026-12-18',
   headline: 'First programmer',
   bio: null,

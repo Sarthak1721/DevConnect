@@ -5,6 +5,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useId } from 'react';
 import { QueryProvider } from '@/components/providers/query-provider';
+import { Avatar } from '@/components/ui/avatar';
 import { useFollow } from '@/hooks/use-follow';
 import { useFollowStates } from '@/hooks/use-follow-states';
 import { useSession } from '@/hooks/use-session';
@@ -116,18 +117,21 @@ function Row({ user, viewer }: { user: FollowUser; viewer: FollowViewer }) {
       className="space-y-2 rounded-lg border border-line bg-surface p-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Link
-              id={headingId}
-              href={`/u/${user.username}`}
-              className="font-medium break-words hover:underline"
-            >
-              {user.name} <span className="font-mono text-sm text-muted">@{user.username}</span>
-            </Link>
-            {shown.followsMe && <FollowsYouBadge />}
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <Avatar person={user} size={40} />
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Link
+                id={headingId}
+                href={`/u/${user.username}`}
+                className="font-medium break-words hover:underline"
+              >
+                {user.name} <span className="font-mono text-sm text-muted">@{user.username}</span>
+              </Link>
+              {shown.followsMe && <FollowsYouBadge />}
+            </div>
+            {user.headline && <p className="text-sm break-words text-muted">{user.headline}</p>}
           </div>
-          {user.headline && <p className="text-sm break-words text-muted">{user.headline}</p>}
         </div>
         {canFollow && (
           <FollowButton
