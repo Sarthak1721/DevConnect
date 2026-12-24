@@ -647,6 +647,32 @@ browser's password manager right away (the smoke test's account was lost that wa
 
 Record what you saw, and any timings, in [Measurements](#measurements).
 
+**Results (2026-12-24).** Source: GitHub, Render's logs and the browser, read by Sarthak and his
+reviewer (measured, not invented).
+
+- Release: #27 merged into `develop` at 10:41:16 IST; release #28 merged with a merge commit at
+  10:51:23 IST (`main` `853cb07`). No migration.
+- A first Render Manual Deploy at 10:46:26 IST, before the release was merged, checked out the old
+  `fc4ef57` (Phase 7) and only restarted the same code ("Database reachable (1842 ms)"). Harmless,
+  and caught by checking the "Checking out commit" line.
+- The second Manual Deploy started at 10:51:54 IST, checked out `853cb07`, built `dist/server.js`
+  168.3 kB, logged "Database reachable (796 ms)" and was live at 10:52:44 IST (about 50 s).
+- The second test account (username `adimin17`) was registered at 10:49:32 IST (`POST /auth/register`
+  `201` in 557 ms).
+- The checks ran 11:01–11:04 IST, plus Sarthak's Incognito window for the signed-out ones.
+- Check 1 passed: signed out, the three counts and "Sign in to follow".
+- Check 2 passed with the roles swapped: `riya06` followed the second account, with "Unfollow" and the
+  count + 1 at once; a fast double click sent DELETE then PUT, in order, and ended following; a
+  reload kept it.
+- Check 3 passed: the second account saw "Follows you" on `riya06`'s profile; `riya06`'s own profile
+  had no button.
+- Check 4 passed: `riya06` was on the second account's followers list, with no button on their own row;
+  on `riya06`'s Following list an unfollowed row kept its place, its "Follow" button and the focus,
+  and was gone after a reload.
+- Check 5 passed: signed out, the cached count caught up on the second reload, about a minute later.
+- Check 6 passed: `user.followed` and `user.unfollowed` with `userId`, `followeeId` and `changed` only.
+- API durations: [Measurements](#measurements).
+
 ## Smoke-test checks
 
 Run them on the production URLs. In PowerShell, set these first:
@@ -732,8 +758,8 @@ options and accepts the bypass until rate limiting is reworked (Phase 12) or dep
 
 ## Measurements
 
-Measured on 2026-12-17/18 (smoke test), 2026-12-18 (Phase 4 release) and 2026-12-23 (Phase 6
-and Phase 7 releases).
+Measured on 2026-12-17/18 (smoke test), 2026-12-18 (Phase 4 release), 2026-12-23 (Phase 6
+and Phase 7 releases) and 2026-12-24 (Phase 8 release).
 
 | Metric                                                                                                                    | Value                                                                                                                                                                                                                                                               | How                                                                                                                                                                                                   |
 | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -763,7 +789,9 @@ and Phase 7 releases).
 | Like, comment and post-states API durations, **production**, account `riya06`, 2026-12-23                                 | `PUT` like 9–10 ms; `DELETE` like 8–10 ms; `GET` post-states 3–9 ms (median 4 of 8); `POST` comment 14 ms (top-level) and 9 ms (reply); `GET` comments 6–54 ms (54 ms when the cache first filled); `GET` replies 7 ms; `DELETE` comment 8 ms; `POST /posts` 103 ms | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 | First requests after an idle spell, **production** (Phase 7 release, 2026-12-23)                                          | `GET /posts` 1,156 ms; after a later cold start, "Database reachable (2375 ms)", then an auth refresh of 260 ms                                                                                                                                                     | Render logs, read by Sarthak and his reviewer                                                                                                                                                         |
 | Like burst and comment queries, **locally** (2026-12-23)                                                                  | See [database.md](database.md#comments-and-likes-phase-7): 50 likes of one post 102 ms median per request in the API log vs 50 ms over 50 posts; comment pages 0.46–0.79 ms (median of 5)                                                                           |
-| Follow, follow-states and follow-list API durations, **production** (Phase 8 release)                                     | To be measured                                                                                                                                                                                                                                                      | Render access log lines                                                                                                                                                                               |
+| Phase 8 release and deploy, **production** (2026-12-24)                                                                   | Release #28 merged 10:51:23 IST; Render Manual Deploy of `853cb07` started 10:51:54 IST and was live at 10:52:44 IST (about 50 s); "Database reachable (796 ms)"; `dist/server.js` 168.3 kB                                                                         | GitHub and Render logs, read by Sarthak and his reviewer                                                                                                                                              |
+| Follow, follow-states and follow-list API durations, **production** (Phase 8 release, 2026-12-24)                         | `PUT` follow 8–21 ms (n=3); `DELETE` follow 11–12 ms (n=2); `GET` follow-states 3–6 ms (median 4, n=7); `GET` followers 6–11 ms (n=2); `GET` following 5 ms (n=2)                                                                                                   | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
+| Registering an account, **production** (2026-12-24), one run                                                              | `POST /auth/register` 557 ms                                                                                                                                                                                                                                        | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 | Follow queries, **locally** (2026-12-23)                                                                                  | See [database.md](database.md#follows-phase-8): list pages 0.26–0.42 ms, follow-states for 50 names 0.37–0.45 ms, one follow 0.89 ms (medians of 5)                                                                                                                 | `EXPLAIN (ANALYZE, BUFFERS)` on `pnpm db:seed:large`                                                                                                                                                  |
 
 What both runs support: **a `304` used none of GitHub's request limit** (`rateLimitRemaining` stayed
