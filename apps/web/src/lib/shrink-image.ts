@@ -61,8 +61,9 @@ export async function shrinkImage(file: Blob): Promise<Blob> {
 
   let bitmap: ImageBitmap;
   try {
-    // Phones save photos sideways with a note to turn them. Applying the note is the default; asking
-    // for it ({ imageOrientation: 'from-image' }) is an error in Chrome 111.
+    // Phones save photos sideways with a note to turn them. Applying the note is the default. Don't
+    // ask for it: { imageOrientation: 'from-image' } is an error in Chrome 111 and in Safari before
+    // 17.2, whatever MDN's table says (WebKit's ImageBitmapOptions.idl), and then no picture works.
     bitmap = await createImageBitmap(file);
   } catch {
     throw new ImageFileError(UNUSABLE_IMAGE_MESSAGE);

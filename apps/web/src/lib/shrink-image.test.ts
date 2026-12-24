@@ -60,7 +60,8 @@ describe('shrinkImage', () => {
     vi.stubGlobal('createImageBitmap', decode);
     const halfJpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16])]);
     await expect(shrinkImage(halfJpeg)).rejects.toThrow(UNUSABLE_IMAGE_MESSAGE);
-    expect(decode).toHaveBeenCalledOnce();
+    // Without options: older browsers refuse 'from-image' (see shrinkImage).
+    expect(decode.mock.calls).toEqual([[halfJpeg]]);
   });
 
   it('refuses a file that is not a picture, whatever its type says', async () => {
