@@ -895,6 +895,21 @@ Pages read is the fair comparison: 444 / 4 = 111 times more work for OFFSET, bec
 discards 40,000 index entries. The times aren't comparable: the OFFSET query ran first after a
 Postgres restart (cold cache, 99 pages from disk), the keyset query ran warm.
 
+**Both warm (2026-12-24).** The same page of 1,000,000 posts without likes and comments, PostgreSQL
+18.7: one run to warm the cache, then the median of 5 with `EXPLAIN (ANALYZE, BUFFERS)`. Both queries
+select `id, created_at`, use an Index Only Scan on `posts_created_idx` and return the same 21 rows; the
+cursor is the row just before the page.
+
+| Query                                           | Pages read (all from cache) | Execution time, median of 5 |
+| ----------------------------------------------- | --------------------------- | --------------------------- |
+| `LIMIT 21 OFFSET 40000`                         | 271                         | 2.944 ms                    |
+| Keyset: `WHERE (created_at, id) < (…) LIMIT 21` | 4                           | 0.029 ms                    |
+
+OFFSET is still quick here, but it reads 40,021 index entries to return 21, and that number grows with
+every page further down. The keyset reads 21 at any depth. The table was vacuumed just before. Without
+that, after `pnpm bench:feed` had deleted its own posts, the medians were 3.628 ms (2,877 pages) and
+0.033 ms (6 pages): the index-only scan had to visit the table for 2,606 rows.
+
 ### Other
 
 | Metric                                                                                           | Value                                                                                                                                    |
@@ -908,7 +923,6 @@ Postgres restart (cold cache, 99 pages from disk), the keyset query ran warm.
 | `db:seed:large` GitHub step (1,000 accounts, 30,000 repositories), one run                       | 1.2 s (2026-12-18); whole seed 111.4 s that run                                                                                          |
 | `db:seed:large --posts 1000000` without likes and comments, one run (2026-12-24)                 | 105.0 s in total; posts step 60.5 s                                                                                                      |
 | Size of `posts` at 1,000,000 posts, without likes and comments (2026-12-24)                      | 247 MB data, 203 MB indexes                                                                                                              |
-| OFFSET vs keyset time, warm cache, median of 5 runs                                              | To be measured (Phase 9)                                                                                                                 |
 | `db:seed:large`, one run (2026-12-21)                                                            | 105.8 s in total; posts step 6.9 s                                                                                                       |
 | API time per request, dev seed, `pnpm dev:api` (2026-12-21)                                      | median of runs 2–6 (first run): `POST /posts` 10 ms (20), `GET /posts` 3 ms (5), `GET /posts/:id` 2 ms (3), `DELETE /posts/:id` 5 ms (8) |
 | `GET /posts?limit=20` response size, dev seed (17 posts, uncompressed)                           | 8,964 bytes                                                                                                                              |

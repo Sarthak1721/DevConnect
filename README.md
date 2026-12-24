@@ -133,6 +133,7 @@ Run from the repository root.
 | `pnpm test`             | Unit tests, once (`pnpm --filter @devconnect/api test:watch` to watch)    |
 | `pnpm test:integration` | Integration tests against Postgres + Redis (`pnpm infra:up` first)        |
 | `pnpm bench:password`   | Time Argon2id hashing with the API's real parameters on this machine      |
+| `pnpm bench:likes`      | Time a burst of likes on one post and on many (API running locally)       |
 | `pnpm bench:feed`       | Compare two feed queries on the local database (after `db:seed:large`)    |
 | `pnpm audit`            | Check every dependency against published security advisories              |
 | `pnpm infra:up`         | Start Postgres + Redis containers                                         |
@@ -214,7 +215,7 @@ Run from the repository root.
 - [x] Phase 6: Posts
 - [x] Phase 7: Comments and likes
 - [x] Phase 8: Follow system
-- [ ] Phase 9: Personalized feed
+- [x] Phase 9: Personalized feed
 - [ ] Phase 10: Image upload
 - [ ] Phase 11: Search
 - [ ] Phase 12: Security and rate limiting
