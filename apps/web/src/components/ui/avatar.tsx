@@ -21,6 +21,8 @@ export function Avatar({ person, size }: { person: Author; size: 32 | 40 | 56 | 
   if (avatarUrl !== null && avatarUrl !== failedUrl) {
     return (
       <Image
+        // A new element for a new photo: a reused one shows the old photo until the new one loads.
+        key={avatarUrl}
         loader={avatarLoader}
         src={avatarUrl}
         alt=""
