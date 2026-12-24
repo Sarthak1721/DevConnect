@@ -7,7 +7,7 @@ import { refreshPostPages } from '@/lib/actions/refresh-post-pages';
 import { ApiRequestError } from '@/lib/api-client';
 import { invalidateOwnFollowState } from '@/lib/follows-api';
 import { matchApiDetails } from '@/lib/form-errors';
-import { postKeys, type PostListData, prependPost, removePost, replacePost } from '@/lib/posts-api';
+import { addOwnPost, postKeys, type PostListData, removePost, replacePost } from '@/lib/posts-api';
 import { getAccessToken, getSnapshot } from '@/lib/session';
 
 /**
@@ -17,7 +17,8 @@ import { getAccessToken, getSnapshot } from '@/lib/session';
  *     fills an EMPTY cache, so a list loaded earlier in the session would never see the change on
  *     its own: the new post is put on top, an edited post replaced, a deleted one removed, in every
  *     cached list. The default staleTime (30 s, lib/query-client.ts) stays: it's what keeps a
- *     server-rendered first page from being fetched again the moment it mounts.
+ *     server-rendered first page from being fetched again the moment it mounts. The personalized
+ *     feed isn't one of these lists: it never holds the author's own posts (lib/feed-api.ts).
  *  2. The server's remote cache of the public pages, through the refreshPostPages Server Action.
  *     Its failure doesn't undo anything: the write has succeeded, and the pages catch up on their
  *     own (cacheLife).
@@ -40,13 +41,7 @@ export function usePostCache() {
 
   const afterCreate = useCallback(
     async (post: Post) => {
-      for (const key of [postKeys.latest(), postKeys.byUser(post.author.username)]) {
-        // Only a list that is cached gets the post. One that isn't loaded yet starts from the
-        // server's first page, which the action below has just expired, so it comes fresh.
-        if (queryClient.getQueryData<PostListData>(key)) {
-          queryClient.setQueryData<PostListData>(key, (data) => data && prependPost(data, post));
-        }
-      }
+      addOwnPost(queryClient, post);
       refreshOwnCounts();
       return refreshServer(post.id);
     },

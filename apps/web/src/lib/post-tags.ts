@@ -25,7 +25,7 @@ export function authorTag(username: string): string {
   return `author:${username.toLowerCase()}`;
 }
 
-/** The first page of /explore (and /feed): the latest posts from everyone. */
+/** The first page of /explore (and below an empty /feed): the latest posts from everyone. */
 export const LATEST_POSTS_TAG = 'latest-posts';
 
 /**

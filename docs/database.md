@@ -100,21 +100,22 @@ posts generated with `pnpm db:seed:large`; the development machine's numbers are
 [Measurements](#measurements). "Buffers" counts the 8 kB pages read: it shows how much work a
 query does, independent of how fast the machine is.
 
-| Query                                                               | Index                                                                  | Plan                                                                | Buffers |
-| ------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------- | ------- |
-| Explore, first page (`ORDER BY created_at DESC, id DESC LIMIT 21`)  | `posts_created_idx`                                                    | Index Only Scan                                                     | 4       |
-| Explore, next page (keyset: `WHERE (created_at, id) < (…)`)         | `posts_created_idx`                                                    | Index Only Scan                                                     | 4       |
-| Explore, page 2,000 with `OFFSET 40000`                             | `posts_created_idx`                                                    | Index Only Scan, 40,021 rows read and thrown away                   | 426     |
-| Profile timeline (`WHERE author_id = …`)                            | `posts_author_created_idx`                                             | Index Only Scan                                                     | 4       |
-| Comment thread (`WHERE post_id = … AND parent_id IS NULL`)          | `comments_post_created_idx`                                            | Index Scan + filter                                                 | 4       |
-| Followers list of the most-followed user                            | `follows_followee_created_idx`                                         | Index Only Scan                                                     | 4       |
-| "Which of these 20 posts did I like?"                               | `post_likes_pkey`                                                      | Index Only Scan                                                     | 3       |
-| Full-text search (`search_vector @@ websearch_to_tsquery(…)`)       | `posts_search_vector_idx` (GIN)                                        | Bitmap Index Scan                                                   | 54      |
-| "Has this session been revoked?" (every refresh, lesson 4)          | `refresh_tokens_revoked_family_idx` (partial)                          | Index Only Scan                                                     | 2       |
-| Public profile by username (users + profiles + skills, Phase 4)     | `users_username_key`, `profiles_pkey`, `user_skills_user_position_key` | Index Scans (dev machine, 2026-12-18)                               | 13      |
-| …plus the GitHub section (30 repos, Phase 5)                        | + `github_accounts_pkey`, `github_repositories_user_repo_key`          | Index Scan + Bitmap Heap Scan, top-N sort (dev machine, 2026-12-18) | 62      |
-| `/posts` as the API sends it, any page (content + authors, Phase 6) | `posts_created_idx`, `users_pkey`                                      | Index Scan + Memoize (dev machine, 2026-12-21)                      | 87      |
-| `/users/:username/posts`, any page (Phase 6)                        | `posts_author_created_idx`                                             | Index Scan (dev machine, 2026-12-21)                                | 24–25   |
+| Query                                                               | Index                                                                                  | Plan                                                                | Buffers |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------- |
+| Explore, first page (`ORDER BY created_at DESC, id DESC LIMIT 21`)  | `posts_created_idx`                                                                    | Index Only Scan                                                     | 4       |
+| Explore, next page (keyset: `WHERE (created_at, id) < (…)`)         | `posts_created_idx`                                                                    | Index Only Scan                                                     | 4       |
+| Explore, page 2,000 with `OFFSET 40000`                             | `posts_created_idx`                                                                    | Index Only Scan, 40,021 rows read and thrown away                   | 426     |
+| Profile timeline (`WHERE author_id = …`)                            | `posts_author_created_idx`                                                             | Index Only Scan                                                     | 4       |
+| Comment thread (`WHERE post_id = … AND parent_id IS NULL`)          | `comments_post_created_idx`                                                            | Index Scan + filter                                                 | 4       |
+| Followers list of the most-followed user                            | `follows_followee_created_idx`                                                         | Index Only Scan                                                     | 4       |
+| "Which of these 20 posts did I like?"                               | `post_likes_pkey`                                                                      | Index Only Scan                                                     | 3       |
+| Full-text search (`search_vector @@ websearch_to_tsquery(…)`)       | `posts_search_vector_idx` (GIN)                                                        | Bitmap Index Scan                                                   | 54      |
+| "Has this session been revoked?" (every refresh, lesson 4)          | `refresh_tokens_revoked_family_idx` (partial)                                          | Index Only Scan                                                     | 2       |
+| Public profile by username (users + profiles + skills, Phase 4)     | `users_username_key`, `profiles_pkey`, `user_skills_user_position_key`                 | Index Scans (dev machine, 2026-12-18)                               | 13      |
+| …plus the GitHub section (30 repos, Phase 5)                        | + `github_accounts_pkey`, `github_repositories_user_repo_key`                          | Index Scan + Bitmap Heap Scan, top-N sort (dev machine, 2026-12-18) | 62      |
+| `/posts` as the API sends it, any page (content + authors, Phase 6) | `posts_created_idx`, `users_pkey`                                                      | Index Scan + Memoize (dev machine, 2026-12-21)                      | 87      |
+| `/users/:username/posts`, any page (Phase 6)                        | `posts_author_created_idx`                                                             | Index Scan (dev machine, 2026-12-21)                                | 24–25   |
+| `/feed`, 48 followees, 1,000,000 posts (Phase 9)                    | `follows_follower_created_idx`, `posts_author_created_idx`, `posts_pkey`, `users_pkey` | LATERAL top-21 per followee, then a sort (dev machine, 2026-12-24)  | 296     |
 
 Reproduce any of them with `pnpm db:psql` and `EXPLAIN (ANALYZE, BUFFERS) <query>;`.
 
@@ -704,6 +705,107 @@ Response sizes: the dev seed's largest followers page (6 rows) is 790 bytes. Com
 (not measured; every name and headline at its limit in 4-byte characters): 15,464 bytes for 20
 rows, 38,474 for 50.
 
+## Feed (Phase 9)
+
+`/feed` is built when it is read ([ADR 0024](adr/0024-feed.md)): no feed table, no migration, no new
+index. Two queries were measured. Both find the ids of the page first and read the text of only those
+21 rows; they differ in how they find the ids.
+
+```sql
+-- A: semi-join. Only in scripts/bench-feed.ts.
+select k.id from posts as k
+ where k.author_id in (select f.followee_id from follows as f where f.follower_id = $me)
+   and (k.created_at, k.id) < ($c, $id)                    -- with a cursor only
+ order by k.created_at desc, k.id desc limit 21;
+
+-- B: the newest 21 of each followed author, then the newest 21 of those. feedQuery() in the API.
+select k.id from follows as f
+ cross join lateral (
+   select p.id, p.created_at from posts as p
+    where p.author_id = f.followee_id and (p.created_at, p.id) < ($c, $id)
+    order by p.created_at desc, p.id desc limit 21         -- one author may fill the whole page
+ ) as k
+ where f.follower_id = $me
+ order by k.created_at desc, k.id desc limit 21;
+```
+
+```text
+B, typical viewer, 1,000,000 posts          A, short feed, 1,000,000 posts
+Limit (rows=21, buffers=149)                Limit (rows=6, buffers=1,044,561)
+  Sort (rows=21)                              Nested Loop (rows=6)
+    Nested Loop (rows=1,008)                    Index Scan posts_created_idx (rows=1,002,100)
+      Index Only Scan follows_follower_…        Memoize (loops=1,002,100)
+        (rows=48)                                 Index Only Scan follows_pkey (loops=12,050)
+      Limit (rows=21, loops=48)
+        Index Only Scan posts_author_created_idx
+```
+
+**A walks the newest posts and asks of each "is this author followed?"**, until it has 21. That is quick
+when many recent posts match and very slow when few do: with fewer than 21 posts in the feed it reads
+every post on the site. **B asks each followed author for their newest posts**, so its work depends on
+how many people are followed and not on how many posts exist.
+
+### Measured (dev machine, 2026-12-24)
+
+`pnpm bench:feed`, PostgreSQL 18.7, Docker Desktop on Windows 11, `shared_buffers` 128 MB. Median of 5
+runs, timed by the client over one connection; buffers (hit + read) from `EXPLAIN (ANALYZE, BUFFERS)`.
+Both queries returned the same rows for every viewer.
+
+| Viewer        | What they follow                                              |
+| ------------- | ------------------------------------------------------------- |
+| Typical       | 48 seeded authors (the median)                                |
+| Quiet         | 50 authors with 2 posts each                                  |
+| Many          | 2,000 seeded authors                                          |
+| Nobody        | no one                                                        |
+| Typical, deep | the typical viewer, after 2,000 feed posts                    |
+| Short feed    | 3 authors, 6 posts in all: every new user                     |
+| Gone quiet    | 2,000 authors with one post each, older than every other post |
+
+**1,000,000 posts, no likes or comments** (the data the choice was made on):
+
+| Viewer        | A ms     | A buffers | B ms  | B buffers |
+| ------------- | -------- | --------- | ----- | --------- |
+| Typical       | 7.93     | 4,030     | 3.53  | 296       |
+| Quiet         | 623.26   | 236,244   | 3.18  | 303       |
+| Many          | 3.49     | 499       | 28.03 | 6,207     |
+| Nobody        | 3,032.12 | 1,044,560 | 2.90  | 3         |
+| Typical, deep | 5.55     | 3,332     | 3.56  | 298       |
+| Short feed    | 2,999.94 | 1,044,603 | 3.37  | 56        |
+| Gone quiet    | 3,024.60 | 1,036,782 | 7.90  | 6,170     |
+
+**100,000 posts**, without and with the default likes and comments:
+
+| Viewer        | A ms, without | B ms, without | A ms, with | B ms, with |
+| ------------- | ------------- | ------------- | ---------- | ---------- |
+| Typical       | 3.76          | 2.26          | 2.59       | 2.17       |
+| Quiet         | 22.01         | 2.15          | 2.43       | 3.97       |
+| Many          | 2.50          | 10.99         | 2.59       | 10.57      |
+| Nobody        | 64.89         | 1.82          | 2.00       | 2.92       |
+| Typical, deep | 2.68          | 2.25          | 3.50       | 3.60       |
+| Short feed    | 67.65         | 2.33          | 1.97       | 1.83       |
+| Gone quiet    | 67.87         | 5.27          | 61.77      | 5.46       |
+
+- **Ten times the posts** ("without" at 100,000 against 1,000,000): A's worst case went from 67.87 ms to
+  3,032.12 ms, B's from 10.99 ms to 28.03 ms.
+- **A's plan isn't stable.** With likes and comments the `posts` table is about three times larger (74 MB
+  against 25 MB), and Postgres then collected and sorted the followees' posts for the typical, quiet,
+  short and empty feeds instead of walking the newest posts.
+- **A wins only for Many**, where every few recent posts match. "Gone quiet" follows just as many people
+  and is A's worst kind of viewer, so the number of followees can't tell when A would be safe.
+- **B was chosen:** its worst median (28.03 ms) is under the 50 ms limit set before measuring; A's isn't.
+
+The best case for B is a freshly vacuumed table, because it reads posts index-only. A like rewrites the
+post's row, and until the next vacuum such pages are visited in the table too. With index-only scans
+switched off, at 1,000,000 posts, B took 3.31 ms and 1,124 buffers (Typical) and 40.85 ms and 34,121
+buffers (Many).
+
+The first runs after the seed (no Postgres restart, `EXPLAIN` time) were 1.22 ms for B's typical viewer
+and 55.19 ms for Many. A ran first each time, so B found part of its pages already cached.
+
+`GET /feed` at 1,000,000 posts, typical viewer, `pnpm dev:api`, from the API log: 7 ms median of runs 2–6
+(first run 16 ms; the slowest of the five 24 ms, with the web app running on the same machine). A page
+of 20 generated posts is 5,442 bytes, uncompressed; real posts are longer or shorter.
+
 ## Triggers
 
 Migration `0002_counters_and_rules.sql`:
@@ -736,7 +838,7 @@ old one).
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm db:seed`                       | 8 fictional developers with profiles, skills, posts, likes, comments and follows; `aarav-mehta` has a linked GitHub account with 8 repositories. Password for every account: `seed-password-for-local-dev`                                                                                               |
 | `pnpm db:seed:large`                 | 10,000 users, 100,000 posts, ~480,000 follows, ~300,000 likes, 100,000 comments plus one busy post (5,000 top-level comments, 2,000 replies to one of them; `--busy-comments`, `--busy-replies`); every 10th user has a linked GitHub account with 30 repositories (1,000 accounts, 30,000 repositories) |
-| `pnpm db:seed:large --posts 1000000` | the size for the Phase 9 feed benchmark                                                                                                                                                                                                                                                                  |
+| `pnpm db:seed:large --posts 1000000` | ten times the posts. The feed benchmark adds `--likes-per-post 0 --comments-per-post 0 --busy-comments 0 --busy-replies 0` ([Feed](#feed-phase-9))                                                                                                                                                       |
 
 Both replace all data and refuse to run against anything but a database on this machine. The seeded
 GitHub logins contain two hyphens in a row (`devconnect--seed-aarav`, `devconnect--load-<n>`),
@@ -793,6 +895,21 @@ Pages read is the fair comparison: 444 / 4 = 111 times more work for OFFSET, bec
 discards 40,000 index entries. The times aren't comparable: the OFFSET query ran first after a
 Postgres restart (cold cache, 99 pages from disk), the keyset query ran warm.
 
+**Both warm (2026-12-24).** The same page of 1,000,000 posts without likes and comments, PostgreSQL
+18.7: one run to warm the cache, then the median of 5 with `EXPLAIN (ANALYZE, BUFFERS)`. Both queries
+select `id, created_at`, use an Index Only Scan on `posts_created_idx` and return the same 21 rows; the
+cursor is the row just before the page.
+
+| Query                                           | Pages read (all from cache) | Execution time, median of 5 |
+| ----------------------------------------------- | --------------------------- | --------------------------- |
+| `LIMIT 21 OFFSET 40000`                         | 271                         | 2.944 ms                    |
+| Keyset: `WHERE (created_at, id) < (…) LIMIT 21` | 4                           | 0.029 ms                    |
+
+OFFSET is still quick here, but it reads 40,021 index entries to return 21, and that number grows with
+every page further down. The keyset reads 21 at any depth. The table was vacuumed just before. Without
+that, after `pnpm bench:feed` had deleted its own posts, the medians were 3.628 ms (2,877 pages) and
+0.033 ms (6 pages): the index-only scan had to visit the table for 2,606 rows.
+
 ### Other
 
 | Metric                                                                                           | Value                                                                                                                                    |
@@ -804,12 +921,12 @@ Postgres restart (cold cache, 99 pages from disk), the keyset query ran warm.
 | Revoked-session check (lesson 4), one run                                                        | 2 pages, 0.14 ms with the partial index; 4,513 pages, 20.9 ms without it (Seq Scan)                                                      |
 | Integration test suite (137 tests, Phase 4)                                                      | 36.6 s (one run, 2026-12-18, no servers running)                                                                                         |
 | `db:seed:large` GitHub step (1,000 accounts, 30,000 repositories), one run                       | 1.2 s (2026-12-18); whole seed 111.4 s that run                                                                                          |
-| `pnpm db:seed:large --posts 1000000` total time                                                  | To be measured                                                                                                                           |
-| Size of `posts` at 1,000,000 posts                                                               | To be measured                                                                                                                           |
-| OFFSET vs keyset time, warm cache, median of 5 runs                                              | To be measured (Phase 9)                                                                                                                 |
+| `db:seed:large --posts 1000000` without likes and comments, one run (2026-12-24)                 | 105.0 s in total; posts step 60.5 s                                                                                                      |
+| Size of `posts` at 1,000,000 posts, without likes and comments (2026-12-24)                      | 247 MB data, 203 MB indexes                                                                                                              |
 | `db:seed:large`, one run (2026-12-21)                                                            | 105.8 s in total; posts step 6.9 s                                                                                                       |
 | API time per request, dev seed, `pnpm dev:api` (2026-12-21)                                      | median of runs 2–6 (first run): `POST /posts` 10 ms (20), `GET /posts` 3 ms (5), `GET /posts/:id` 2 ms (3), `DELETE /posts/:id` 5 ms (8) |
 | `GET /posts?limit=20` response size, dev seed (17 posts, uncompressed)                           | 8,964 bytes                                                                                                                              |
+| `pnpm bench:feed` run time (2026-12-24)                                                          | 6.3 s and 5.6 s at 100,000 posts (with and without likes and comments); 127.2 s at 1,000,000                                             |
 | `GET /posts` worst case, computed (3,000 four-byte code points per post)                         | 249,132 bytes for 20 posts; 622,632 bytes for 50 (uncompressed)                                                                          |
 | `db:seed:large` with the busy post, one run (2026-12-23)                                         | 1 min 51.1 s for the whole command (`time`, including pnpm and tsx startup)                                                              |
 | `GET /posts/:id/comments` response size, dev seed (2 comments, uncompressed)                     | 742 bytes                                                                                                                                |

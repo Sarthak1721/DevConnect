@@ -1,5 +1,5 @@
 import { type Post, listMetaSchema, type PostPage, postSchema } from '@devconnect/shared';
-import type { InfiniteData } from '@tanstack/react-query';
+import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiFetch, apiFetchWithMeta } from './api-client';
 
@@ -7,7 +7,7 @@ import { apiFetch, apiFetchWithMeta } from './api-client';
  * The browser's calls to the post endpoints, their TanStack Query keys, and the functions that
  * keep cached lists right after the author's own change.
  *
- * Lists are public data, keyed ['posts', …] (not ['me', userId, …]): the same for everyone.
+ * These lists are public data, keyed ['posts', …] (not ['me', userId, …]): the same for everyone.
  * The query cache is still cleared when the signed-in user changes (lib/query-client.ts).
  */
 export const postKeys = {
@@ -21,11 +21,18 @@ export type PostListData = InfiniteData<PostPage, string | null>;
 
 const postList = z.array(postSchema);
 
-async function fetchPage(path: string, cursor: string | null, signal?: AbortSignal) {
+/** One page of a post list. `auth`: for a private list (the feed, lib/feed-api.ts). */
+export async function fetchPage(
+  path: string,
+  cursor: string | null,
+  signal?: AbortSignal,
+  { auth = false }: { auth?: boolean } = {},
+): Promise<PostPage> {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
   const { data, meta } = await apiFetchWithMeta(`${path}${query}`, {
     schema: postList,
     metaSchema: listMetaSchema,
+    auth,
     signal,
   });
   return { posts: data, nextCursor: meta.nextCursor };
@@ -79,6 +86,19 @@ export function prependPost(data: PostListData, post: Post): PostListData {
   if (!first) return data;
   if (first.posts.some((existing) => existing.id === post.id)) return data;
   return { ...data, pages: [{ ...first, posts: [post, ...first.posts] }, ...rest] };
+}
+
+/**
+ * The author's own new post, on top of the cached public lists it belongs to. Only a list that is
+ * cached gets it: one that isn't loaded yet starts from the server's first page, which
+ * refreshPostPages expires after a create, so it comes fresh.
+ */
+export function addOwnPost(queryClient: QueryClient, post: Post): void {
+  for (const key of [postKeys.latest(), postKeys.byUser(post.author.username)]) {
+    if (queryClient.getQueryData<PostListData>(key)) {
+      queryClient.setQueryData<PostListData>(key, (data) => data && prependPost(data, post));
+    }
+  }
 }
 
 /** The post replaced wherever it appears. */

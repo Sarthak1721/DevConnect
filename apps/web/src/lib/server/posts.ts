@@ -89,7 +89,7 @@ async function fetchUserPostsFirstPage(username: string): Promise<PostPage | nul
   return toPage(await response.json());
 }
 
-/** The first page of the latest posts from everyone, for /explore and /feed. */
+/** The first page of the latest posts from everyone, for /explore and below an empty /feed. */
 export async function getLatestPostsFirstPage(): Promise<PostPage> {
   'use cache: remote';
   cacheTag(LATEST_POSTS_TAG);

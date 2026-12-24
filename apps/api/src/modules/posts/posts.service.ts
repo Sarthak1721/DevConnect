@@ -60,6 +60,15 @@ export async function listByAuthor(
   return toPage(await repo.listAuthorPosts(author, cursor, limit + 1), limit);
 }
 
+/** The posts of the people this user follows; empty when they follow nobody. */
+export async function listFeed(
+  viewerId: string,
+  cursor: KeysetCursor | undefined,
+  limit: number,
+): Promise<PostList> {
+  return toPage(await repo.listFeedPosts(viewerId, cursor, limit + 1), limit);
+}
+
 /**
  * Creates a post. Undefined when the caller's account no longer exists: a deleted user's access
  * token stays valid for up to 15 minutes, and the foreign key then refuses the insert.
