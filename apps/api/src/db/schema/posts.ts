@@ -30,6 +30,10 @@ export const posts = pgTable(
     content: text('content').notNull(),
     imageUrl: text('image_url'),
     imagePublicId: text('image_public_id'),
+    // The stored picture's size, so a page can reserve its space before it loads.
+    imageWidth: integer('image_width'),
+    imageHeight: integer('image_height'),
+    imageAlt: text('image_alt'), // the author's description; optional
     // Maintained by triggers (migration 0002), never written by the API.
     likeCount: integer('like_count').notNull().default(0),
     commentCount: integer('comment_count').notNull().default(0),
@@ -41,7 +45,7 @@ export const posts = pgTable(
       .generatedAlwaysAs(sql`to_tsvector('english', content)`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
-    editedAt: timestamptz('edited_at'), // set when the content changes (shown as "edited")
+    editedAt: timestamptz('edited_at'), // set when the text or the image changes (shown as "edited")
   },
   (t) => [
     // 1–3,000 characters and not only whitespace.
@@ -54,8 +58,16 @@ export const posts = pgTable(
     check('posts_image_url_https', sql`${t.imageUrl} ~ '^https://'`),
     check(
       'posts_image_fields_together',
-      sql`(${t.imageUrl} is null) = (${t.imagePublicId} is null)`,
+      sql`num_nulls(${t.imageUrl}, ${t.imagePublicId}, ${t.imageWidth}, ${t.imageHeight}) in (0, 4)`,
     ),
+    check('posts_image_size_positive', sql`${t.imageWidth} > 0 and ${t.imageHeight} > 0`),
+    // One line of 1–500 characters, not only whitespace, and only together with an image.
+    check(
+      'posts_image_alt_valid',
+      sql`char_length(${t.imageAlt}) between 1 and 500 and ${t.imageAlt} ~ '[^[:space:]]' and ${t.imageAlt} !~ '[\\t\\n]'`,
+    ),
+    check('posts_image_alt_characters', allowedTextCharacters(t.imageAlt)),
+    check('posts_image_alt_needs_image', sql`${t.imageAlt} is null or ${t.imageUrl} is not null`),
     check('posts_counts_non_negative', sql`${t.likeCount} >= 0 and ${t.commentCount} >= 0`),
     // Profile timeline and the personalized feed ("posts by these authors, newest first"),
     // keyset-paginated by (created_at, id). Also makes deleting a user's posts fast.
