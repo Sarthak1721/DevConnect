@@ -143,6 +143,12 @@ export async function listByAuthor(req: Request, res: Response): Promise<void> {
   sendList(res, list);
 }
 
+/** GET /api/v1/feed?cursor&limit (access token): the posts of the people the caller follows. */
+export async function listFeed(req: Request, res: Response): Promise<void> {
+  const { cursor, limit } = listQuerySchema.parse(req.query);
+  sendList(res, await postsService.listFeed(authOf(req).userId, cursor, limit));
+}
+
 /** PUT /api/v1/posts/:id/like (access token): 201 when this request created the like, else 200. */
 export async function likePost(req: Request, res: Response): Promise<void> {
   await changeLike(req, res, true);

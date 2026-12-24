@@ -2,7 +2,8 @@
 //
 // Compares two ways to write the personalized feed's query (docs/adr/0024), on the local database:
 //   A. semi-join: posts whose author is IN the people the viewer follows;
-//   B. LATERAL:   the newest posts of each followed author, then the newest of those.
+//   B. LATERAL:   the newest posts of each followed author, then the newest of those. This is the
+//                 one the API uses, imported from the posts module; A lives only here.
 //
 // Seven viewers, because each variant has its own worst case. The seeded data provides the typical
 // one; the script creates the others, and the authors who rarely post, itself. That way they are the
@@ -19,6 +20,7 @@ import { createDatabase } from '../src/db/client';
 import { findCounterDrift } from '../src/db/counter-drift';
 import { assertLocalDevelopmentDatabase } from '../src/db/seed/guard';
 import { iso } from '../src/db/sql-helpers';
+import { feedQuery } from '../src/modules/posts/posts.repository';
 
 const RUNS = 5;
 const LIMIT = 21; // a page of 20 plus the row that says whether another page exists
@@ -30,13 +32,22 @@ type Variant = 'A' | 'B';
 type Viewer = { name: string; id: string; cursor?: Cursor };
 
 // ---------------------------------------------------------------------------------------------
-// The two variants: the same outer query, and two ways to find the page's ids
+// Variant A, written like the API's query (B): find the page's ids, then read those rows
 // ---------------------------------------------------------------------------------------------
 
-/** The ids come first and only the rows shown are read in full, instead of every candidate's. */
-function withRows(page: SQL): SQL {
+function semiJoin(viewerId: string, cursor: Cursor | undefined, limit: number): SQL {
+  const after = cursor
+    ? sql`and (k.created_at, k.id) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)`
+    : sql``;
   return sql`
-    with page as (${page})
+    with page as (
+      select k.id
+        from posts as k
+       where k.author_id in (select f.followee_id from follows as f where f.follower_id = ${viewerId})
+             ${after}
+       order by k.created_at desc, k.id desc
+       limit ${limit}
+    )
     select p.id, p.content, ${iso(sql`p.created_at`)} as created_at,
            ${iso(sql`p.edited_at`)} as edited_at, p.like_count, p.comment_count, u.username, u.name
       from page
@@ -45,39 +56,7 @@ function withRows(page: SQL): SQL {
      order by p.created_at desc, p.id desc`;
 }
 
-function semiJoin(viewerId: string, cursor: Cursor | undefined, limit: number): SQL {
-  const after = cursor
-    ? sql`and (k.created_at, k.id) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)`
-    : sql``;
-  return withRows(sql`
-    select k.id
-      from posts as k
-     where k.author_id in (select f.followee_id from follows as f where f.follower_id = ${viewerId})
-           ${after}
-     order by k.created_at desc, k.id desc
-     limit ${limit}`);
-}
-
-function lateral(viewerId: string, cursor: Cursor | undefined, limit: number): SQL {
-  const after = cursor
-    ? sql`and (p.created_at, p.id) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)`
-    : sql``;
-  return withRows(sql`
-    select k.id
-      from follows as f
-     cross join lateral (
-             select p.id, p.created_at
-               from posts as p
-              where p.author_id = f.followee_id ${after}
-              order by p.created_at desc, p.id desc
-              limit ${limit}
-           ) as k
-     where f.follower_id = ${viewerId}
-     order by k.created_at desc, k.id desc
-     limit ${limit}`);
-}
-
-const VARIANTS: Record<Variant, typeof semiJoin> = { A: semiJoin, B: lateral };
+const VARIANTS: Record<Variant, typeof semiJoin> = { A: semiJoin, B: feedQuery };
 const queryOf = (variant: Variant, viewer: Viewer) =>
   VARIANTS[variant](viewer.id, viewer.cursor, LIMIT);
 

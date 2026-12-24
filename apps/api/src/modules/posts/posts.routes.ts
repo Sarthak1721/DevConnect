@@ -21,3 +21,8 @@ postsRouter.delete('/:id/like', authenticate, posts.unlikePost);
 // A post's comments (Phase 7): handled by the comments module.
 postsRouter.get('/:id/comments', comments.listForPost);
 postsRouter.post('/:id/comments', authenticate, comments.createComment);
+
+/** /api/v1/feed (Phase 9): the caller's personalized feed, a list of posts like the others. */
+export const feedRouter = Router();
+
+feedRouter.get('/', authenticate, posts.listFeed);
