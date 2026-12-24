@@ -417,7 +417,9 @@ describe('post lists', () => {
     expect((await request(app).get(`/api/v1/posts?cursor=${good}`)).status).toBe(200);
     // One character changed (whichever it is), so the cursor is no longer one we issued.
     const tampered = `${good.slice(0, -1)}${good.endsWith('A') ? 'B' : 'A'}`;
-    for (const cursor of ['nope!', tampered, wrongDate, wrongId, '']) {
+    // A real instant in JavaScript, but Postgres has no year 0 and used to answer with a 500.
+    const yearZero = encodeCursor({ createdAt: '0000-01-01T00:00:00.000Z', id: UNKNOWN_ID });
+    for (const cursor of ['nope!', tampered, wrongDate, wrongId, yearZero, '']) {
       const response = await request(app).get(`/api/v1/posts?cursor=${cursor}`);
       expect(response.status, cursor).toBe(400);
     }

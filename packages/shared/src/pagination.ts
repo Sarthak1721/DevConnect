@@ -38,7 +38,8 @@ export function isPossibleUuid(value: unknown): value is string {
 export type KeysetCursor = { createdAt: string; id: string };
 
 const CURSOR_MAX_LENGTH = 128;
-const ISO_MILLISECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+/** Not the year 0000: JavaScript accepts it, but Postgres has no year 0 and would answer an error. */
+const ISO_MILLISECONDS = /^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 /**
  * The cursor is opaque to clients: base64url (no padding) of "<createdAt>|<id>". Opaque so that
