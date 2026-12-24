@@ -7,6 +7,7 @@ export * from './errors';
 export * from './follows';
 export * from './github';
 export * from './health';
+export * from './images';
 export * from './pagination';
 export * from './password-policy';
 export * from './post-states';

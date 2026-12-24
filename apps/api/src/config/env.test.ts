@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { githubOAuthConfig, parseEnv } from './env';
+import { cloudinaryConfig, githubOAuthConfig, parseEnv } from './env';
 
 // A made-up value in GitHub's format (40 hex characters): not a real secret.
 const GITHUB_SECRET = '0123456789abcdef0123456789abcdef01234567';
+
+// Made-up values in Cloudinary's format.
+const CLOUDINARY = {
+  CLOUDINARY_CLOUD_NAME: 'example-cloud',
+  CLOUDINARY_API_KEY: '123456789012345',
+  CLOUDINARY_API_SECRET: 'not_a_real_secret_0123456789',
+};
 
 // The variables without a default. Every test starts from them.
 const required = {
@@ -30,6 +37,10 @@ describe('parseEnv', () => {
       GITHUB_CLIENT_SECRET: undefined,
       GITHUB_OAUTH_URL: 'https://github.com',
       GITHUB_API_URL: 'https://api.github.com',
+      CLOUDINARY_CLOUD_NAME: undefined,
+      CLOUDINARY_API_KEY: undefined,
+      CLOUDINARY_API_SECRET: undefined,
+      CLOUDINARY_API_URL: 'https://api.cloudinary.com',
     });
   });
 
@@ -119,7 +130,21 @@ describe('parseEnv with NODE_ENV=production', () => {
     REDIS_URL: 'rediss://default:pw@cache.example.com:6379',
     GITHUB_CLIENT_ID: 'Ov23liExampleClientId',
     GITHUB_CLIENT_SECRET: GITHUB_SECRET,
+    ...CLOUDINARY,
   };
+
+  it.each(Object.keys(CLOUDINARY))('requires %s', (name) => {
+    expect(() => parseEnv({ ...production, [name]: '' })).toThrow(`Set ${name} in production`);
+  });
+
+  it('refuses another Cloudinary address, but accepts the real one', () => {
+    expect(() =>
+      parseEnv({ ...production, CLOUDINARY_API_URL: 'https://cloudinary.example.com' }),
+    ).toThrow("CLOUDINARY_API_URL can't be overridden in production");
+    expect(() =>
+      parseEnv({ ...production, CLOUDINARY_API_URL: 'https://api.cloudinary.com' }),
+    ).not.toThrow();
+  });
 
   it('accepts a complete production configuration', () => {
     expect(parseEnv(production)).toMatchObject({
@@ -217,6 +242,7 @@ describe('GitHub OAuth settings', () => {
     REDIS_URL: 'rediss://default:pw@cache.example.com:6379',
     GITHUB_CLIENT_ID: 'Ov23liExampleClientId',
     GITHUB_CLIENT_SECRET: GITHUB_SECRET,
+    ...CLOUDINARY,
   };
 
   it('is optional outside production: linking is then unavailable', () => {
@@ -296,5 +322,28 @@ describe('GitHub OAuth settings', () => {
         GITHUB_API_URL: 'https://api.github.com/',
       }),
     ).not.toThrow();
+  });
+});
+
+describe('Cloudinary', () => {
+  it('is off without its variables, and on with all three', () => {
+    expect(cloudinaryConfig(parseEnv(required))).toBeNull();
+    expect(cloudinaryConfig(parseEnv({ ...required, ...CLOUDINARY }))).toEqual({
+      cloudName: CLOUDINARY.CLOUDINARY_CLOUD_NAME,
+      apiKey: CLOUDINARY.CLOUDINARY_API_KEY,
+      apiSecret: CLOUDINARY.CLOUDINARY_API_SECRET,
+      apiUrl: 'https://api.cloudinary.com',
+    });
+  });
+
+  it.each(Object.keys(CLOUDINARY))('refuses two values without %s', (name) => {
+    expect(() => parseEnv({ ...required, ...CLOUDINARY, [name]: '' })).toThrow(`Set ${name} too`);
+  });
+
+  it.each(Object.keys(CLOUDINARY))('never quotes a wrong %s', (name) => {
+    const value = 'wrong value!';
+    const parse = () => parseEnv({ ...required, ...CLOUDINARY, [name]: value });
+    expect(parse).toThrow(`${name} has an unexpected format`);
+    expect(parse).not.toThrow(value);
   });
 });

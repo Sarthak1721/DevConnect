@@ -31,6 +31,11 @@ export default defineConfig({
       GITHUB_CLIENT_SECRET: 'integration_tests_only_not_a_real_secret',
       GITHUB_OAUTH_URL: 'http://127.0.0.1:4011',
       GITHUB_API_URL: 'http://127.0.0.1:4011',
+      // Cloudinary, faked the same way: tests/helpers/fake-cloudinary.ts.
+      CLOUDINARY_CLOUD_NAME: 'integration-tests',
+      CLOUDINARY_API_KEY: '123456789012345',
+      CLOUDINARY_API_SECRET: 'integration_tests_only_not_real',
+      CLOUDINARY_API_URL: 'http://127.0.0.1:4012',
     },
     hookTimeout: 30_000,
   },

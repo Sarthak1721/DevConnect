@@ -1,9 +1,9 @@
 import { crc32 } from 'node:zlib';
+import type { ImageKind } from '@devconnect/shared';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { detectImageType, isAnimatedPng } from './image-type';
 import {
-  type ImageKind,
   ImageRefusedError,
   processImage,
   type RefusalReason,

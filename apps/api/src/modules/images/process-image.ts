@@ -1,3 +1,4 @@
+import type { ImageKind } from '@devconnect/shared';
 import sharp from 'sharp';
 import { detectImageType, isAnimatedPng } from './image-type';
 
@@ -36,8 +37,6 @@ export const AVATAR_MAX_SIDE = 512;
  * brings that back (numbers in docs/adr/0025).
  */
 const JPEG_OPTIONS = { quality: 88, chromaSubsampling: '4:4:4' } as const;
-
-export type ImageKind = 'post' | 'avatar';
 
 export type RefusalReason =
   | 'type'
