@@ -705,6 +705,29 @@ old API answers `404`, so the feed would show "Your feed couldn't be loaded". No
 
 Record what you saw, and any timings, in [Measurements](#measurements).
 
+**Results (2026-12-24).** Source: GitHub, Render's logs and the browser, read by Sarthak and his
+reviewer (measured, not invented).
+
+- Release: #29 squash-merged into `develop` at 13:42:21 IST (`420138e`); release #30 merged with a
+  merge commit at 13:46:46 IST (`main` `18b3ab3`). No migration.
+- The Render Manual Deploy, started after the merge, logged "Checking out commit 18b3ab3…" at
+  13:47:22 IST, built `dist/server.js` 169.6 kB, logged "Database reachable (1811 ms)" and was live
+  at 13:48:02 IST.
+- The checks ran 13:49–13:53 IST, and all six passed.
+- Check 1: `riya06`'s feed showed the second account's post.
+- Check 2: after an unfollow it was gone. The old posts show for a moment while the new answer loads.
+- Check 3: the empty feed, seen by both accounts.
+- Check 4: "Posted. View your post" opened the post, and the message was gone on the way back. The
+  author's own post was not in the feed. The test post was deleted.
+- Check 5: signed out, `/feed` led to `/login?next=/feed`, and back to the feed after signing in.
+- Check 6: log lines with durations, ids and lengths only.
+- API durations: [Measurements](#measurements).
+- **Finding: the first `auth.refresh_token_reused` on production,** at 08:19:52 UTC for `riya06`, with
+  no attack. The session's last good refresh was at 05:51:51 UTC and none followed 14 minutes later,
+  so the browser most likely never kept that answer's cookie (tab or browser closed, laptop asleep or
+  out of memory; not provable). The whole session was revoked and the user signed in again: the safe
+  outcome, but a false alarm. See [Known limitations](#known-limitations).
+
 ## Smoke-test checks
 
 Run them on the production URLs. In PowerShell, set these first:
@@ -791,7 +814,7 @@ options and accepts the bypass until rate limiting is reworked (Phase 12) or dep
 ## Measurements
 
 Measured on 2026-12-17/18 (smoke test), 2026-12-18 (Phase 4 release), 2026-12-23 (Phase 6
-and Phase 7 releases) and 2026-12-24 (Phase 8 release).
+and Phase 7 releases) and 2026-12-24 (Phase 8 and Phase 9 releases).
 
 | Metric                                                                                                                    | Value                                                                                                                                                                                                                                                               | How                                                                                                                                                                                                   |
 | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -826,7 +849,9 @@ and Phase 7 releases) and 2026-12-24 (Phase 8 release).
 | Registering an account, **production** (2026-12-24), one run                                                              | `POST /auth/register` 557 ms                                                                                                                                                                                                                                        | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 | Follow queries, **locally** (2026-12-23)                                                                                  | See [database.md](database.md#follows-phase-8): list pages 0.26–0.42 ms, follow-states for 50 names 0.37–0.45 ms, one follow 0.89 ms (medians of 5)                                                                                                                 | `EXPLAIN (ANALYZE, BUFFERS)` on `pnpm db:seed:large`                                                                                                                                                  |
 | Feed query, **locally** (2026-12-24)                                                                                      | See [database.md](database.md#feed-phase-9): 3.53 ms for a typical viewer, 28.03 ms for 2,000 followees, at 1,000,000 posts (medians of 5)                                                                                                                          | `pnpm bench:feed`                                                                                                                                                                                     |
-| `GET /feed` API duration, **production** (Phase 9 release)                                                                | To be measured                                                                                                                                                                                                                                                      | Render access log lines                                                                                                                                                                               |
+| Phase 9 release and deploy, **production** (2026-12-24)                                                                   | Release #30 merged 13:46:46 IST; Render Manual Deploy checked out `18b3ab3` at 13:47:22 IST and was live at 13:48:02 IST; "Database reachable (1811 ms)"; `dist/server.js` 169.6 kB                                                                                 | GitHub and Render logs, read by Sarthak and his reviewer                                                                                                                                              |
+| `GET /feed` API duration, **production** (Phase 9 release, 2026-12-24)                                                    | 3–11 ms (median 4, n=5)                                                                                                                                                                                                                                             | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
+| Other API durations, **production** (Phase 9 release, 2026-12-24)                                                         | `POST /posts` 79 and 13 ms; `PUT` follow 12 ms; `DELETE` follow 11 ms; `GET` post-states 3–8 ms (median 4, n=8); `DELETE /posts/:id` 12 ms; login 459 ms (right after the deploy) and 160 ms; auth refresh 14 and 15 ms                                             | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 
 What both runs support: **a `304` used none of GitHub's request limit** (`rateLimitRemaining` stayed
 at 4,999 throughout, locally and on production). Whether a `304` also saves time is open: locally
@@ -839,7 +864,8 @@ bound, so the margin rests on the documented figure: a refresh should succeed, j
 ever failed _after_ the API had rotated the token, the browser would keep the old cookie;
 presenting it again more than 10 s later looks exactly like a stolen token
 (`auth.refresh_token_reused`), and the session would be revoked. Look for that event in the logs
-after every cold start (none so far).
+after every cold start. It has happened once, on 2026-12-24, most likely through a lost answer rather
+than a cold start ([Phase 9 release](#phase-9-release), Results).
 
 ## Smoke-test results (2026-12-17/18)
 
@@ -909,6 +935,10 @@ Findings:
 - **Direct access to Render** lets a caller choose the IP its login and sign-up attempts count
   against: confirmed by check F, and accepted until Phase 12/16
   ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)). The per-account limit still holds.
+- **A lost refresh answer signs the person out.** If the API rotates the refresh token but the browser
+  never keeps the new cookie (tab closed, laptop asleep, connection lost), the next refresh presents
+  the old one, which looks like a stolen token: the whole session is revoked. Safe, but a false alarm;
+  seen once on production (2026-12-24, [Phase 9 release](#phase-9-release)). Planned for Phase 12.
 - **Argon2 on 0.1 CPU.** The hashing parameters were sized for a full core
   ([auth.md](auth.md#what-the-hashing-cost-buys)); on a tenth of one, each login takes longer and
   fewer fit in a second. Measured: a whole successful login, as the API times it (Argon2 plus the
