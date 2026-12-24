@@ -1,5 +1,6 @@
 import type { PublicProfile, SocialLinks } from '@devconnect/shared';
 import { displayUrl, formatJoined, formatYearMonth, safeHttpUrl } from '@/lib/profile-format';
+import { ProfileFollowBar } from '../follows/profile-follow-bar';
 import { GithubSection } from './github-section';
 import { OwnerEditLink } from './owner-edit-link';
 import { ExternalLink, Section } from './parts';
@@ -37,6 +38,15 @@ export function ProfileView({ profile }: { profile: PublicProfile }) {
           {profile.location && <span className="break-words">{profile.location} · </span>}
           Joined {formatJoined(profile.joinedAt)}
         </p>
+        <ProfileFollowBar
+          username={profile.username}
+          name={profile.name}
+          counts={{
+            followerCount: profile.followerCount,
+            followingCount: profile.followingCount,
+            postCount: profile.postCount,
+          }}
+        />
         {(portfolio || links.length > 0) && (
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {portfolio && (

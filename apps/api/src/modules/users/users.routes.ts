@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate';
+import * as follows from '../follows/follows.controller';
 import * as github from '../github/github.controller';
 import * as posts from '../posts/posts.controller';
 import * as users from './users.controller';
@@ -24,6 +25,13 @@ usersRouter.post('/me/github/sync', authenticate, github.sync);
 usersRouter.put('/me/github/featured', authenticate, github.setFeatured);
 // Likes and live counts of a page of posts, for this viewer (Phase 7, docs/adr/0021).
 usersRouter.get('/me/post-states', authenticate, posts.getPostStates);
+// Who follows whom, and live counts of a page of users, for this viewer (Phase 8, docs/adr/0023).
+usersRouter.get('/me/follow-states', authenticate, follows.getFollowStates);
 usersRouter.get('/:username', users.getPublicProfile);
 // One author's posts (Phase 6): handled by the posts module.
 usersRouter.get('/:username/posts', posts.listByAuthor);
+// Follows (Phase 8): the caller's own follow (PUT and DELETE, idempotent), and the public lists.
+usersRouter.put('/:username/follow', authenticate, follows.followUser);
+usersRouter.delete('/:username/follow', authenticate, follows.unfollowUser);
+usersRouter.get('/:username/followers', follows.listFollowers);
+usersRouter.get('/:username/following', follows.listFollowing);

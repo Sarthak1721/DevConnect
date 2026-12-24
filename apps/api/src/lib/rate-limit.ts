@@ -42,6 +42,8 @@ export const RATE_LIMITS = {
   postEditPerUser: { name: 'post-edit', limit: 30, windowSeconds: 15 * 60 },
   /** Likes and unlikes per user, together: a lot of reading and liking, but not a script. */
   likeChangePerUser: { name: 'like-change', limit: 100, windowSeconds: 15 * 60 },
+  /** Follows and unfollows per user, together: stops follow/unfollow churn by a script. */
+  followChangePerUser: { name: 'follow-change', limit: 50, windowSeconds: 15 * 60 },
   /** New comments and replies per user: a lively discussion, not a flood. */
   commentCreatePerUser: { name: 'comment-create', limit: 30, windowSeconds: 15 * 60 },
 } satisfies Record<string, RateLimitRule>;

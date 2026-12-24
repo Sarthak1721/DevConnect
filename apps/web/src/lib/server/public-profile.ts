@@ -42,9 +42,9 @@ async function fetchPublicProfile(username: string): Promise<PublicProfile | nul
   }
   if (!response.ok) throw new Error(`Profile request failed with HTTP ${response.status}`);
 
-  // Profiles change through the editor, which expires this entry at once (updateTag). The long
-  // lifetime only bounds how stale a change made some other way can get, and lets a stale copy
-  // be served instantly while the API wakes up.
-  cacheLife('days');
+  // The owner's edits expire this entry at once (updateTag). 'frequent', not 'days' as before
+  // Phase 8: the counts change through other people's follows, which expire nothing
+  // (docs/adr/0021, 0023). A stale copy is still served instantly while the API wakes up.
+  cacheLife('frequent');
   return responseSchema.parse(await response.json()).data;
 }

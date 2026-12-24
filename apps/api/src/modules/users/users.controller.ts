@@ -18,7 +18,7 @@ import * as usersService from './users.service';
  * Events are logged with ids and field names only: never the values people typed.
  */
 
-function profileNotFound(): AppError {
+export function profileNotFound(): AppError {
   return new AppError(404, 'NOT_FOUND', 'No developer with this username.');
 }
 

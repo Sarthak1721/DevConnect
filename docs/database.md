@@ -90,6 +90,8 @@ Conventions (ADR 0009): `uuid DEFAULT uuidv7()` keys, `timestamptz(3)` timestamp
 | An edit is based on the current version  | `edited_at IS NOT DISTINCT FROM $v` in the `UPDATE`          | — (one statement; see Posts below)                |
 | Comment text characters (Phase 7)        | `commentContentSchema`: friendly messages                    | `comments_content_characters` (0007)              |
 | Who may delete a comment (Phase 7)       | `USING posts … AND (c.author_id = $me OR p.author_id = $me)` | — (one statement; see Comments and likes)         |
+| One follow per pair (Phase 8)            | `ON CONFLICT DO NOTHING`: a repeat is a `200`                | `follows_pkey` (follower_id, followee_id)         |
+| Nobody follows themselves (Phase 8)      | translates 23514 into a `400`                                | `follows_not_self`                                |
 
 ## Indexes and the queries they serve
 
@@ -608,6 +610,99 @@ the script, network and JSON included:
 
 The difference is the queue on the one post row's lock. After every round the post's
 `like_count` was exactly 50, and there was no counter drift after the run.
+
+## Follows (Phase 8)
+
+`follows`, its indexes and its counters exist since migrations 0001 and 0002; Phase 8 adds the API
+that writes them, and no migration.
+
+### A follow: two statements, two locked users
+
+```sql
+insert into follows (follower_id, followee_id)
+select $me, id from users where username = $name
+    on conflict do nothing returning 1;                    -- a row back: created (201)
+-- (unfollow: delete from follows f using users u
+--   where u.username = $name and f.followee_id = u.id and f.follower_id = $me returning 1)
+select id, follower_count from users where username = $name; -- no row: unknown user (404)
+```
+
+Two autocommit statements for the reasons given for [a like](#a-like-two-statements-no-transaction).
+The database decides the refusals, by constraint name: 23514 `follows_not_self` (yourself, 400),
+23503 `follows_follower_id_users_id_fk` (the caller's account is gone, 401) and
+`follows_followee_id_users_id_fk` (the other user was deleted meanwhile, 404).
+
+**Why both users are locked in id order.** One follow changes two rows: the follower's
+`following_count` and the followee's `follower_count`. If each request locked "its own" user first,
+A following B while B follows A could leave each holding the row the other needs: a deadlock. The
+trigger locks both rows with `ORDER BY id … FOR NO KEY UPDATE` before updating, so whoever comes
+second waits at the first row, holding nothing. An integration test runs that pair 20 times.
+
+### Lists: the username breaks ties
+
+```sql
+select u.username, u.name, p.headline, u.avatar_url, f.created_at
+  from follows f
+  join users u on u.id = f.follower_id
+  left join profiles p on p.user_id = u.id
+ where f.followee_id = $user
+   and f.created_at <= $c and (f.created_at < $c or u.username < $name)  -- with a cursor only
+ order by f.created_at desc, u.username desc limit 21;
+-- following: the same with follower_id and followee_id swapped (follows_follower_created_idx)
+```
+
+The other lists page by `(created_at, id)`, but a user id must not leave the API, so it can't be in a
+cursor ([ADR 0023](adr/0023-follows.md)). `created_at <= $c` is the part the index uses: the scan
+starts at the cursor. The second condition only drops rows of the cursor's own millisecond that
+were already shown. The index's last column (the user id) doesn't match the username order, so
+Postgres adds an **Incremental Sort**: rows arrive sorted by `created_at`, only equal times are
+sorted by username, and it stops after one page.
+
+```text
+Limit (actual time=0.176..0.180 rows=21.00 loops=1)                     -- the page after 5,000
+  Buffers: shared hit=139
+  ->  Incremental Sort (rows=21.00)
+        Sort Key: f.created_at DESC, u.username DESC
+        Presorted Key: f.created_at
+        ->  Nested Loop Left Join (rows=22.00)
+              ->  Nested Loop (rows=22.00)
+                    ->  Index Only Scan using follows_followee_created_idx on follows f (rows=23.00)
+                          Index Cond: (followee_id = … AND created_at <= …)
+                          Buffers: shared hit=4
+                    ->  Index Scan using users_pkey on users u (loops=23)
+                          Filter: (f.created_at < … OR username < …)
+              ->  Index Scan using profiles_pkey on profiles p (loops=22)
+```
+
+### Follow states
+
+`findFollowStates` reads up to 50 users by `users_username_key` and answers two `EXISTS` per user.
+Postgres picks the cheaper way for each: a viewer's small set of follows is read once, index-only;
+for a viewer with thousands of followers, "follows me" becomes 50 lookups in `follows_pkey`.
+
+### Measured (dev machine, 2026-12-23)
+
+On `pnpm db:seed:large` (478,229 follows; PostgreSQL 18.7, Docker Desktop on Windows 11).
+`EXPLAIN (ANALYZE, BUFFERS)`: the first run after the seed (no Postgres restart, so not a cold disk),
+then the median of the next 5. The most-followed user has 8,999 followers. A script error (it chose
+the same user as follower) meant the last three rows ran a few minutes later, for another user.
+
+| Query                                                          | Buffers (median runs) | First run                   | Median of 5                 |
+| -------------------------------------------------------------- | --------------------- | --------------------------- | --------------------------- |
+| Most-followed user's followers, first page                     | 136                   | 0.976 ms                    | 0.419 ms                    |
+| The page after 5,000 followers                                 | 139                   | 0.776 ms                    | 0.271 ms                    |
+| follow-states, 50 names, the most-followed user as viewer      | 283                   | 0.558 ms                    | 0.454 ms                    |
+| A following list, first page                                   | 136                   | 0.898 ms                    | 0.257 ms                    |
+| follow-states, 50 names, an ordinary viewer                    | 137                   | 0.847 ms                    | 0.370 ms                    |
+| One follow of that user (`BEGIN … ROLLBACK`), two users locked | 18                    | 5.146 ms (trigger 4.244 ms) | 0.890 ms (trigger 0.572 ms) |
+
+- **Against Phase 2's 4 buffers:** the followers index still costs 4. The other 132 are the lookups
+  Phase 2 didn't need: 22 users and 22 profiles, 3 pages each, for names and headlines.
+- **Depth costs nothing:** 139 buffers after 5,000 followers, 136 on the first page.
+
+Response sizes: the dev seed's largest followers page (6 rows) is 790 bytes. Computed worst case
+(not measured; every name and headline at its limit in 4-byte characters): 15,464 bytes for 20
+rows, 38,474 for 50.
 
 ## Triggers
 

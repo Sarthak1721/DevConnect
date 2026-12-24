@@ -33,6 +33,9 @@ export function toPublicProfile(row: repo.ProfileRow): PublicProfile {
     experience: row.experience,
     education: row.education,
     skills: row.skills,
+    followerCount: row.follower_count,
+    followingCount: row.following_count,
+    postCount: row.post_count,
     github: row.github && {
       login: row.github.login,
       profileUrl: githubProfileUrl(row.github.login),
