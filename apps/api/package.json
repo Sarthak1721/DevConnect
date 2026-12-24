@@ -17,7 +17,8 @@
     "db:seed": "tsx --env-file-if-exists=.env src/db/seed/dev.ts",
     "db:seed:large": "tsx --env-file-if-exists=.env src/db/seed/large.ts",
     "bench:password": "tsx scripts/bench-password.ts",
-    "bench:likes": "tsx --env-file-if-exists=.env scripts/bench-likes.ts"
+    "bench:likes": "tsx --env-file-if-exists=.env scripts/bench-likes.ts",
+    "bench:feed": "tsx --env-file-if-exists=.env scripts/bench-feed.ts"
   },
   "dependencies": {
     "@devconnect/shared": "workspace:*",

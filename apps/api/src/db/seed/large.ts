@@ -2,9 +2,12 @@
 // for performance work (feed and search benchmarks, EXPLAIN ANALYZE, load tests).
 //
 //   pnpm db:seed:large                                  10,000 users, 100,000 posts (default)
-//   pnpm db:seed:large --posts 1000000                  the Phase 9 benchmark size
+//   pnpm db:seed:large --posts 1000000                  ten times the posts (Phase 9, with the
+//                                                       four zero options below: pnpm bench:feed)
 //   pnpm db:seed:large --users 2000 --posts 20000       a quick one
-//   pnpm db:seed:large --busy-comments 0                no busy post (Phase 7 measurements)
+//   pnpm db:seed:large --busy-comments 0 --busy-replies 0    no busy post (Phase 7 measurements)
+//   pnpm db:seed:large --likes-per-post 0 --comments-per-post 0 --busy-comments 0 --busy-replies 0
+//                                                       posts and follows only
 //
 // Every row is generated INSIDE Postgres with generate_series(): one INSERT ... SELECT per table,
 // instead of sending millions of rows from Node one by one. The counter triggers stay on: they run
