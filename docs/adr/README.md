@@ -31,6 +31,8 @@ new ADR that supersedes the old one and update the old one's status.
 | [0020](0020-post-editing-with-a-version-precondition.md) | Editing posts: any time, marked edited, with a version precondition        | Accepted |
 | [0021](0021-likes-and-counts-on-cached-pages.md)         | Likes: idempotent PUT/DELETE, live viewer counts over cached pages         | Accepted |
 | [0022](0022-comments.md)                                 | Comments: one level of replies, deleted with their replies, never edited   | Accepted |
+| [0023](0023-follows.md)                                  | Follows: one-way, public lists, and cursors without user ids               | Accepted |
+| [0024](0024-feed.md)                                     | The feed: built on read, newest posts per followed author                  | Accepted |
 
 ## Template
 

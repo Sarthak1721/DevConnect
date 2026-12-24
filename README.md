@@ -133,6 +133,7 @@ Run from the repository root.
 | `pnpm test`             | Unit tests, once (`pnpm --filter @devconnect/api test:watch` to watch)    |
 | `pnpm test:integration` | Integration tests against Postgres + Redis (`pnpm infra:up` first)        |
 | `pnpm bench:password`   | Time Argon2id hashing with the API's real parameters on this machine      |
+| `pnpm bench:feed`       | Compare two feed queries on the local database (after `db:seed:large`)    |
 | `pnpm audit`            | Check every dependency against published security advisories              |
 | `pnpm infra:up`         | Start Postgres + Redis containers                                         |
 | `pnpm infra:down`       | Stop them (data is kept)                                                  |
