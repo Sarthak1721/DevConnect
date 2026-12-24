@@ -87,8 +87,9 @@ a reason:
 `.env.example`. The library keeps freed memory in pools ("arenas") to hand it out again, by default up to 8
 per CPU core, and each pool keeps its own. Decoding a picture takes and frees a lot of memory on several
 threads, so the pools add up. In the reviewer's tests (Linux, 512 MB, no swap, peak of the whole process)
-60 pictures ended at 461 MB without the setting and at 283 MB with two pools. Render's free plan has
-512 MB, and a process that needs more is killed.
+the API peaked at 292 MB after 60 usual pictures with two pools. Without the setting it was at 480 MB, and
+then killed during the next, larger ones ([Measurements](#memory-while-uploading-phase-10)). Render's free
+plan has 512 MB.
 
 ### Web app: Vercel project settings
 
@@ -102,6 +103,16 @@ Vercel's settings live in its dashboard for now:
 | `API_ORIGIN`                   | `https://<api>.onrender.com` (Production and Preview)   | Where the rewrite sends `/api/*`. Read at build time; the build fails without an https:// value.     |
 | `ENABLE_EXPERIMENTAL_COREPACK` | `1`                                                     | Without it Vercel picks pnpm 9 or 10 from the lockfile version; with it, pnpm 12.11.2.               |
 | Function region                | `sin1`, from `apps/web/vercel.json` (not the dashboard) | Next to Render and Neon. Hobby allows one region; the default would be `iad1` (Washington, D.C.).    |
+
+### Cloudinary: account settings
+
+They live in Cloudinary's dashboard, under Settings → Security:
+
+| Setting                              | Value   | Why                                                                                               |
+| ------------------------------------ | ------- | ------------------------------------------------------------------------------------------------- |
+| Strict transformations               | Enabled | Only the sizes made at upload are delivered. Otherwise anyone can order others at our cost.       |
+| Allowed strict referral domains      | empty   | Pages on a domain listed here could order any size.                                               |
+| Restricted image types → Fetched URL | ticked  | Our cloud name is public. Otherwise anyone can use it to fetch other sites' pictures at our cost. |
 
 ### Environment variables
 
@@ -752,7 +763,9 @@ Phase 10 adds profile photos and one image per post ([api.md](api.md#images), AD
 and [0027](adr/0027-which-photo-is-shown.md)): **migration 0008, three new values in Render, and a changed
 `render.yaml`, so the merge deploys the API by itself.** In this order:
 
-**0. Cloudinary:** **Strict transformations** is on (Settings → Security). Pictures are stored under
+**0. Cloudinary,** Settings → Security, all three ([why](#cloudinary-account-settings)): **Strict
+transformations** is Enabled, **Allowed strict referral domains** is empty, and **Fetched URL** is ticked
+under **Restricted image types**. Pictures are stored under
 `prod/`, development's under `dev/`, so both can share one account.
 
 **1. Pre-check,** in Neon's SQL editor. Nothing ever wrote these columns, so expect `0 | 0`; stop if not:
@@ -919,7 +932,7 @@ and Phase 7 releases) and 2026-12-24 (Phase 8 and Phase 9 releases).
 | Phase 9 release and deploy, **production** (2026-12-24)                                                                   | Release #30 merged 13:46:46 IST; Render Manual Deploy checked out `18b3ab3` at 13:47:22 IST and was live at 13:48:02 IST; "Database reachable (1811 ms)"; `dist/server.js` 169.6 kB                                                                                 | GitHub and Render logs, read by Sarthak and his reviewer                                                                                                                                              |
 | `GET /feed` API duration, **production** (Phase 9 release, 2026-12-24)                                                    | 3–11 ms (median 4, n=5)                                                                                                                                                                                                                                             | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 | Phase 10 release, and uploads on **production**                                                                           | To be measured                                                                                                                                                                                                                                                      | [Phase 10 release](#phase-10-release), step 5                                                                                                                                                         |
-| Memory of the API while uploading                                                                                         | To be measured (Linux, 512 MB)                                                                                                                                                                                                                                      | The reviewer's test of the committed code                                                                                                                                                             |
+| Memory of the API while uploading                                                                                         | At most 468 MB of 512 MB: [table below](#memory-while-uploading-phase-10)                                                                                                                                                                                           | The reviewer's test of the committed code                                                                                                                                                             |
 | Image processing and uploads, **locally** (2026-12-24)                                                                    | See [database.md](database.md#images-phase-10): 109 ms of CPU time for a shrunk photo, 344 ms for a phone photo (medians of 10); whole upload 1,740 and 2,342 ms (medians of 5)                                                                                     | `pnpm bench:images`; requests to the local API                                                                                                                                                        |
 | Other API durations, **production** (Phase 9 release, 2026-12-24)                                                         | `POST /posts` 79 and 13 ms; `PUT` follow 12 ms; `DELETE` follow 11 ms; `GET` post-states 3–8 ms (median 4, n=8); `DELETE /posts/:id` 12 ms; login 459 ms (right after the deploy) and 160 ms; auth refresh 14 and 15 ms                                             | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 
@@ -936,6 +949,26 @@ presenting it again more than 10 s later looks exactly like a stolen token
 (`auth.refresh_token_reused`), and the session would be revoked. Look for that event in the logs
 after every cold start. It has happened once, on 2026-12-24, most likely through a lost answer rather
 than a cold start ([Phase 9 release](#phase-9-release), Results).
+
+### Memory while uploading (Phase 10)
+
+Measured by the reviewer on 2026-12-24: the built API of `e21eb53`, Node.js 24.22, Linux, 512 MB without
+swap, `MALLOC_ARENA_MAX=2`, and a stand-in for Cloudinary that answers at once. The numbers are the peak of
+the whole process since its start; the steps ran one after another in the same process.
+
+| Step                                                                                                      | Peak             |
+| --------------------------------------------------------------------------------------------------------- | ---------------- |
+| Started                                                                                                   | 148 MB           |
+| 60 usual pictures, one after another (2048 × 1536 photo, 2560 × 1440 screenshot, 4032 × 3024 phone photo) | 292 MB           |
+| 15 worst files, one after another (16-bit interlaced PNG, 4096 × 3072, 156 kB)                            | 388 MB           |
+| 60 uploads at once of the worst file, padded to 3.9 MB, plus 8 logins; twice                              | 460, then 468 MB |
+| 100 uploads that never finish, then 200 clients that send a picture and hang up                           | 468 MB           |
+
+- Without `MALLOC_ARENA_MAX`: 480 MB after the 60 usual pictures, then killed during the worst files.
+- After 2,160 uploads cut off at random moments, all 5 places were free again.
+- With a tenth of a CPU, the whole request took 1.6 s for a shrunk photo, 2.2 s for a screenshot, 2.8 s for a
+  phone photo and 8.0 s for the worst file. `GET /posts` took a median of 5 ms alone and 50 ms while a picture
+  was processed.
 
 ## Smoke-test results (2026-12-17/18)
 

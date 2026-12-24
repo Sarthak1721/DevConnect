@@ -51,13 +51,15 @@ has to deal with it has a tenth of a CPU and 512 MB. Cloudinary stores and deliv
 
   Halving the colour resolution costs more than any quality setting brings back.
 
-- Memory, from the reviewer's tests (Linux, 512 MB, no swap, peak of the whole process): 452–473 MB with
-  the pixel limit first planned, 399–437 MB with this one. After 60 pictures: 461 MB without
-  `MALLOC_ARENA_MAX`, 283 MB with it. The finished code on Linux: to be measured.
+- Memory, from the reviewer's first tests (Linux, 512 MB, no swap, peak of the whole process): 452–473
+  MB with the pixel limit first planned, 399–437 MB with this one. After 60 pictures: 461 MB without
+  `MALLOC_ARENA_MAX`, 283 MB with it. The finished code under the same conditions: 292 MB after 60 usual
+  pictures, 388 MB after the worst files, and at most 468 MB with 60 uploads at once. Without the
+  setting it was killed ([deployment.md](../deployment.md#memory-while-uploading-phase-10)).
 - Time, from the same tests at a tenth of a CPU: about 1 s for a photo the browser has shrunk, about 3 s
-  for a 12-megapixel one, 9–10 s for the worst file found. On the development machine
-  `pnpm bench:images` measures 109, 344 and 31 ms of CPU time for a shrunk photo, a phone photo and a
-  screenshot ([database.md](../database.md#images-phase-10)).
+  for a 12-megapixel one, 9–10 s for the worst file found. The finished code, whole request: 1.6, 2.8
+  and 8.0 s. On the development machine `pnpm bench:images` measures 109, 344 and 31 ms of CPU time for
+  a shrunk photo, a phone photo and a screenshot ([database.md](../database.md#images-phase-10)).
 - Uploads from everyone share one queue. Under load some people get "try again in a moment". With more
   users, processing belongs in a worker of its own.
 - Every picture crosses our API twice. Render's bandwidth pays for that.

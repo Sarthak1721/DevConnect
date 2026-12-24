@@ -927,7 +927,8 @@ accounts have no photo address; the lookup reads the same row either way.
 | Code screenshot | 198,014    | 2,342 ms (2743, 2342, 2303, 2980, 2228) | 170,457 | 19,640           | 68,104  |
 | Shrunk photo    | 352,642    | 1,740 ms (1568, 1470, 1743, 1740, 2457) | 127,401 | 7,732            | 33,884  |
 
-Peak memory of the API while uploading: To be measured (Linux, 512 MB).
+Peak memory of the API while uploading, on Linux with 512 MB: at most 468 MB
+([deployment.md](deployment.md#memory-while-uploading-phase-10)).
 
 ## Triggers
 
