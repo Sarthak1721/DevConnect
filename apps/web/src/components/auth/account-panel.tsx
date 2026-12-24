@@ -3,6 +3,7 @@
 import type { AuthUser } from '@devconnect/shared';
 import Link from 'next/link';
 import { useState } from 'react';
+import { Avatar } from '@/components/ui/avatar';
 import { logout, logoutEverywhere } from '@/lib/auth';
 
 /** Who is signed in, their profile links, and the two ways to sign out. */
@@ -24,12 +25,15 @@ export function AccountPanel({ user }: { user: AuthUser }) {
 
   return (
     <section className="space-y-6 rounded-lg border border-line bg-surface p-6">
-      <div className="space-y-1">
-        <p className="text-sm text-muted">Signed in as</p>
-        <p className="text-xl font-semibold">{user.name}</p>
-        <p className="font-mono text-sm text-muted">
-          @{user.username} · {user.email}
-        </p>
+      <div className="flex items-center gap-4">
+        <Avatar person={user} size={56} />
+        <div className="min-w-0 space-y-1">
+          <p className="text-sm text-muted">Signed in as</p>
+          <p className="text-xl font-semibold break-words">{user.name}</p>
+          <p className="font-mono text-sm break-words text-muted">
+            @{user.username} · {user.email}
+          </p>
+        </div>
       </div>
 
       <nav aria-label="Your profile" className="flex flex-wrap gap-4 text-sm font-medium">

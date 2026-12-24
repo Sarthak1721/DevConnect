@@ -85,6 +85,11 @@ account. To try it, create your own development OAuth App with one Redirect URI,
 `http://localhost:3000/api/v1/github/callback`, wildcard matching off
 ([docs/auth.md](docs/auth.md#github-account-linking)), and put its two values in `apps/api/.env`.
 
+Image upload (Phase 10) is optional locally too: without the three `CLOUDINARY_…` values, uploads answer
+"Image upload isn't configured" and everything else works. To try it, create a free Cloudinary account,
+switch on **Strict transformations** (Settings → Security), put its three values in `apps/api/.env`, and
+check them with `pnpm --filter @devconnect/api check:cloudinary`.
+
 Then give the API its own secret for signing access tokens. Generate 32 random bytes and paste the
 output after `JWT_ACCESS_SECRET=` in `apps/api/.env`:
 
@@ -135,6 +140,7 @@ Run from the repository root.
 | `pnpm bench:password`   | Time Argon2id hashing with the API's real parameters on this machine      |
 | `pnpm bench:likes`      | Time a burst of likes on one post and on many (API running locally)       |
 | `pnpm bench:feed`       | Compare two feed queries on the local database (after `db:seed:large`)    |
+| `pnpm bench:images`     | CPU time and bytes of processing an uploaded image (nothing needs to run) |
 | `pnpm audit`            | Check every dependency against published security advisories              |
 | `pnpm infra:up`         | Start Postgres + Redis containers                                         |
 | `pnpm infra:down`       | Stop them (data is kept)                                                  |
@@ -216,7 +222,7 @@ Run from the repository root.
 - [x] Phase 7: Comments and likes
 - [x] Phase 8: Follow system
 - [x] Phase 9: Personalized feed
-- [ ] Phase 10: Image upload
+- [x] Phase 10: Image upload
 - [ ] Phase 11: Search
 - [ ] Phase 12: Security and rate limiting
 - [ ] Phase 13: Testing

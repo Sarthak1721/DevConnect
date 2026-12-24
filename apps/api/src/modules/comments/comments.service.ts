@@ -15,7 +15,7 @@ export function toComment(row: repo.CommentRow): Comment {
     id: row.id,
     postId: row.post_id,
     parentId: row.parent_id,
-    author: { username: row.username, name: row.name },
+    author: { username: row.username, name: row.name, avatarUrl: row.avatar_url },
     content: row.content,
     createdAt: row.created_at,
     replyCount: row.reply_count,

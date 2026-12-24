@@ -18,7 +18,9 @@
     "db:seed:large": "tsx --env-file-if-exists=.env src/db/seed/large.ts",
     "bench:password": "tsx scripts/bench-password.ts",
     "bench:likes": "tsx --env-file-if-exists=.env scripts/bench-likes.ts",
-    "bench:feed": "tsx --env-file-if-exists=.env scripts/bench-feed.ts"
+    "bench:feed": "tsx --env-file-if-exists=.env scripts/bench-feed.ts",
+    "bench:images": "tsx scripts/bench-images.ts",
+    "check:cloudinary": "tsx --env-file-if-exists=.env scripts/check-cloudinary.ts"
   },
   "dependencies": {
     "@devconnect/shared": "workspace:*",
@@ -33,6 +35,7 @@
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
+    "sharp": "^0.35.6",
     "zod": "catalog:"
   },
   "devDependencies": {

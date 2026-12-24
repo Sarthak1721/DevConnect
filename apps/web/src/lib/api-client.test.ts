@@ -58,3 +58,27 @@ describe('apiFetchWithMeta', () => {
     );
   });
 });
+
+describe('the request body', () => {
+  it('is JSON, but a file is sent as it is with its own type', async () => {
+    answer({ success: true, data: null });
+    const file = new Blob(['bytes'], { type: 'image/webp' });
+
+    await apiFetch('/x', { method: 'POST', body: { a: 1 } });
+    await apiFetch('/x', { method: 'PUT', body: file });
+
+    expect(fetch).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/x',
+      expect.objectContaining({
+        body: '{"a":1}',
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/x',
+      expect.objectContaining({ body: file, headers: { 'Content-Type': 'image/webp' } }),
+    );
+  });
+});

@@ -33,6 +33,9 @@ new ADR that supersedes the old one and update the old one's status.
 | [0022](0022-comments.md)                                 | Comments: one level of replies, deleted with their replies, never edited   | Accepted |
 | [0023](0023-follows.md)                                  | Follows: one-way, public lists, and cursors without user ids               | Accepted |
 | [0024](0024-feed.md)                                     | The feed: built on read, newest posts per followed author                  | Accepted |
+| [0025](0025-image-upload-through-the-api.md)             | Image upload: through our API, re-encoded, one at a time                   | Accepted |
+| [0026](0026-unattached-images-and-their-cleaner.md)      | No forgotten images: a list, triggers and a cleaner                        | Accepted |
+| [0027](0027-which-photo-is-shown.md)                     | Which photo is shown: their own, GitHub's, or initials                     | Accepted |
 
 ## Template
 

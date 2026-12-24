@@ -70,3 +70,17 @@ services:
       # Phase 5 release). Without it, production startup fails and the previous deploy keeps serving.
       - key: GITHUB_CLIENT_SECRET
         sync: false
+      # Cloudinary, where uploaded images are stored (Phase 10, ADR 0025). Added by hand in the
+      # Dashboard before the merge, like GITHUB_CLIENT_SECRET above (Phase 10 release): without
+      # them the new version refuses to start.
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      # Read by Linux's C library, not by our code: at most 2 memory pools instead of 8 per core.
+      # Each pool keeps freed memory for itself, and decoding pictures frees a lot of it: without
+      # this, memory grows with every upload towards this plan's 512 MB (ADR 0025).
+      - key: MALLOC_ARENA_MAX
+        value: '2'

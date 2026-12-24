@@ -9,9 +9,10 @@ import { redis } from '../../src/lib/redis';
  * Empties every table before each test, so tests can't affect each other.
  * TRUNCATE is far faster than DELETE (it drops the data files instead of removing rows one by
  * one). users and skills are the roots; CASCADE empties every table that references them.
+ * unattached_images references nothing (on purpose), so it's named.
  */
 export async function resetDatabase(): Promise<void> {
-  await db.execute(sql`TRUNCATE users, skills CASCADE`);
+  await db.execute(sql`TRUNCATE users, skills, unattached_images CASCADE`);
 }
 
 /** Empties the test Redis database (rate-limit counters), so no test inherits another's attempts. */

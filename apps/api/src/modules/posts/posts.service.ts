@@ -1,5 +1,14 @@
-import { encodeCursor, type KeysetCursor, type Post, type PostState } from '@devconnect/shared';
+import {
+  encodeCursor,
+  type KeysetCursor,
+  type Post,
+  type PostCreate,
+  type PostImage,
+  type PostState,
+  type PostUpdate,
+} from '@devconnect/shared';
 import { isPgError, PG_ERROR_CODES } from '../../lib/pg-errors';
+import { cleanUpImages } from '../images/images.service';
 import * as repo from './posts.repository';
 
 /**
@@ -9,18 +18,24 @@ import * as repo from './posts.repository';
 
 /**
  * Builds the Post JSON from a database row, field by field: adding a column to a query can never
- * put it in a response by accident (no updated_at, no image fields yet).
+ * put it in a response by accident (no updated_at, no image_public_id).
  */
 export function toPost(row: repo.PostRow): Post {
   return {
     id: row.id,
-    author: { username: row.username, name: row.name },
+    author: { username: row.username, name: row.name, avatarUrl: row.avatar_url },
     content: row.content,
+    image: toPostImage(row),
     createdAt: row.created_at,
     editedAt: row.edited_at,
     likeCount: row.like_count,
     commentCount: row.comment_count,
   };
+}
+
+function toPostImage(row: repo.PostRow): PostImage | null {
+  const { image_url: url, image_width: width, image_height: height, image_alt: alt } = row;
+  return url === null || width === null || height === null ? null : { url, width, height, alt };
 }
 
 export type PostList = { posts: Post[]; nextCursor: string | null };
@@ -69,44 +84,83 @@ export async function listFeed(
   return toPage(await repo.listFeedPosts(viewerId, cursor, limit + 1), limit);
 }
 
+export type CreateResult =
+  { outcome: 'created'; post: Post } | { outcome: 'image_gone' } | { outcome: 'session_ended' };
+
 /**
- * Creates a post. Undefined when the caller's account no longer exists: a deleted user's access
- * token stays valid for up to 15 minutes, and the foreign key then refuses the insert.
+ * Creates a post, with an uploaded image or without. Session ended: the caller's account no longer
+ * exists; a deleted user's access token stays valid for up to 15 minutes, and the foreign key then
+ * refuses the insert.
  */
-export async function createPost(userId: string, content: string): Promise<Post | undefined> {
+export async function createPost(
+  userId: string,
+  { content, image }: PostCreate,
+): Promise<CreateResult> {
   try {
-    return toPost(await repo.insertPost(userId, content));
+    const row = await repo.insertPost(
+      userId,
+      content,
+      image && { uploadId: image.uploadId, alt: image.alt ?? null },
+    );
+    return row ? { outcome: 'created', post: toPost(row) } : { outcome: 'image_gone' };
   } catch (error) {
     if (isPgError(error, PG_ERROR_CODES.FOREIGN_KEY_VIOLATION, 'posts_author_id_users_id_fk'))
-      return undefined;
+      return { outcome: 'session_ended' };
     throw error;
   }
 }
 
+/** The PATCH body's image (see postUpdateSchema) as what to do. */
+export function toImageEdit(image: PostUpdate['image']): repo.ImageEdit | undefined {
+  if (image === undefined) return undefined;
+  if (image === null) return { kind: 'remove' };
+  const { uploadId, alt = null } = image;
+  return uploadId === undefined ? { kind: 'describe', alt } : { kind: 'replace', uploadId, alt };
+}
+
 export type EditResult =
-  | { outcome: 'saved'; post: Post; changed: boolean }
+  | { outcome: 'saved'; post: Post; changed: boolean; image: repo.ImageEdit['kind'] | undefined }
   | { outcome: 'conflict' }
-  | { outcome: 'not_found' };
+  | { outcome: 'not_found' }
+  /** The new image can't be used. */
+  | { outcome: 'image_gone' }
+  /** A description for a post without an image. */
+  | { outcome: 'no_image' };
 
 /**
- * Saves new content if the post is the caller's and still at the version they loaded. When the
- * update matches no row, one more question tells why: the caller's post exists, so it changed in
- * the meantime (conflict); or it doesn't, because it's someone else's or gone (not found). A
- * delete between the two queries correctly ends as "not found".
+ * Saves an edit if the post is the caller's and still at the version they loaded. When nothing
+ * could be saved, one more question tells why. A delete between the two queries correctly ends as
+ * "not found".
  */
 export async function editPost(
   id: string,
   userId: string,
-  content: string,
-  expectedEditedAt: string | null,
+  { content, expectedEditedAt, image: imageInput }: PostUpdate,
 ): Promise<EditResult> {
-  const saved = await repo.updatePostContent(id, userId, content, expectedEditedAt);
-  if (saved) return { outcome: 'saved', post: toPost(saved.post), changed: saved.changed };
-  return (await repo.postExists(id, userId)) ? { outcome: 'conflict' } : { outcome: 'not_found' };
+  const image = toImageEdit(imageInput);
+  const saved = await repo.updatePost(id, userId, { content, expectedEditedAt, image });
+  if (saved) {
+    // A replaced or removed image is on the list now: have it deleted at Cloudinary.
+    if (image?.kind === 'replace' || image?.kind === 'remove') cleanUpImages();
+    return {
+      outcome: 'saved',
+      post: toPost(saved.post),
+      changed: saved.changed,
+      image: image?.kind,
+    };
+  }
+  const refusal = await repo.findRefusal(id, userId, expectedEditedAt);
+  if (refusal !== 'image') return { outcome: refusal };
+  // The version still matches, so it was the image. (Without one in the request that can't happen:
+  // versions only move forward.)
+  return { outcome: image?.kind === 'describe' ? 'no_image' : 'image_gone' };
 }
 
+/** Deletes the post; the trigger has put its image, if any, on the list to be deleted too. */
 export async function deletePost(id: string, userId: string): Promise<boolean> {
-  return repo.deletePost(id, userId);
+  const deleted = await repo.deletePost(id, userId);
+  if (deleted) cleanUpImages();
+  return deleted;
 }
 
 // ---------------------------------------------------------------------------------------------

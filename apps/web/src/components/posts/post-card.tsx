@@ -3,15 +3,25 @@
 import type { Post } from '@devconnect/shared';
 import Link from 'next/link';
 import { type Ref, useState } from 'react';
+import { Avatar } from '@/components/ui/avatar';
+import { useImageDraft } from '@/hooks/use-image-draft';
 import { useSession } from '@/hooks/use-session';
 import { ApiRequestError } from '@/lib/api-client';
+import { imageChange } from '@/lib/image-draft';
 import { overlayPostState, type Viewer } from '@/lib/post-states-api';
 import { deletePost, fetchPost, updatePost } from '@/lib/posts-api';
 import { formatUtcDateTime } from '@/lib/profile-format';
+import { ImageField } from './image-field';
 import { LikeButton } from './like-button';
 import { PostContent } from './post-content';
+import { PostImage } from './post-image';
 import { PostTextField } from './post-text-field';
-import { contentProblem, postErrorMessage, usePostCache } from './use-post-mutations';
+import {
+  contentProblem,
+  imageGoneMessage,
+  postErrorMessage,
+  usePostCache,
+} from './use-post-mutations';
 
 const BUTTON =
   'rounded-md border border-line px-3 py-1 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60';
@@ -59,22 +69,25 @@ export function PostCard({
       aria-labelledby={`post-${post.id}-author`}
       className="space-y-3 rounded-lg border border-line bg-surface p-4 focus-visible:outline-2 focus-visible:outline-accent"
     >
-      <header className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
-        <Link
-          id={`post-${post.id}-author`}
-          href={`/u/${post.author.username}`}
-          className="font-medium break-words hover:underline"
-        >
-          {post.author.name} <span className="font-mono text-muted">@{post.author.username}</span>
-        </Link>
-        <Link href={`/p/${post.id}`} className="text-muted hover:underline">
-          <time dateTime={post.createdAt}>{formatUtcDateTime(post.createdAt)}</time>
-        </Link>
-        {post.editedAt && (
-          <span className="text-muted">
-            · edited <time dateTime={post.editedAt}>{formatUtcDateTime(post.editedAt)}</time>
-          </span>
-        )}
+      <header className="flex items-center gap-3 text-sm">
+        <Avatar person={post.author} size={40} />
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <Link
+            id={`post-${post.id}-author`}
+            href={`/u/${post.author.username}`}
+            className="font-medium break-words hover:underline"
+          >
+            {post.author.name} <span className="font-mono text-muted">@{post.author.username}</span>
+          </Link>
+          <Link href={`/p/${post.id}`} className="text-muted hover:underline">
+            <time dateTime={post.createdAt}>{formatUtcDateTime(post.createdAt)}</time>
+          </Link>
+          {post.editedAt && (
+            <span className="text-muted">
+              · edited <time dateTime={post.editedAt}>{formatUtcDateTime(post.editedAt)}</time>
+            </span>
+          )}
+        </div>
       </header>
 
       {editing ? (
@@ -87,7 +100,10 @@ export function PostCard({
           onReloaded={(latest) => onSaved?.(latest)}
         />
       ) : (
-        <PostContent content={post.content} />
+        <>
+          <PostContent content={post.content} />
+          {post.image && <PostImage image={post.image} />}
+        </>
       )}
 
       <footer className="flex flex-wrap items-center gap-3">
@@ -215,36 +231,55 @@ function PostEditor({
   const [draft, setDraft] = useState(post.content);
   const [error, setError] = useState<string>();
   const [conflict, setConflict] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'uploading' | 'saving' | null>(null);
+  const image = useImageDraft(post.image);
+  const [imageProblem, setImageProblem] = useState<string>();
 
   async function save() {
+    setImageProblem(undefined);
     const problem = contentProblem(draft);
     if (problem) {
       setError(problem);
       return;
     }
-    setBusy(true);
     setError(undefined);
+    setBusy('uploading');
+    const ready = await image.whenReady();
+    if (!ready.ok) {
+      setImageProblem(ready.problem);
+      setBusy(null);
+      return;
+    }
+    setBusy('saving');
     try {
-      const saved = await updatePost(base.id, draft, base.editedAt);
+      const saved = await updatePost(base.id, {
+        content: draft,
+        expectedEditedAt: base.editedAt,
+        image: imageChange(base.image, ready.draft),
+      });
+      image.reset(saved.image); // frees the preview: the editor closes
       onDone(saved);
       await afterEdit(saved);
     } catch (caught) {
+      const gone = imageGoneMessage(caught);
       if (caught instanceof ApiRequestError && caught.code === 'EDIT_CONFLICT') {
         setConflict(true);
+      } else if (gone) {
+        image.markGone(gone);
       } else {
         setError(postErrorMessage(caught));
       }
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   async function reload() {
-    setBusy(true);
+    setBusy('saving');
     try {
       const latest = await fetchPost(base.id);
       setBase(latest);
       setDraft(latest.content);
+      image.reset(latest.image);
       setConflict(false);
       setError(undefined);
       onReloaded(latest); // this page's own copy (/p/<id>)
@@ -252,7 +287,12 @@ function PostEditor({
     } catch (caught) {
       setError(postErrorMessage(caught));
     }
-    setBusy(false);
+    setBusy(null);
+  }
+
+  function cancel() {
+    image.reset(null); // stops a running upload and frees the preview
+    onDone();
   }
 
   return (
@@ -262,16 +302,22 @@ function PostEditor({
         value={draft}
         onChange={setDraft}
         error={error}
-        disabled={busy}
+        disabled={busy !== null}
         autoFocus
       />
+      <ImageField controls={image} disabled={busy !== null || conflict} />
+      {imageProblem && (
+        <p role="alert" className="text-sm text-danger">
+          {imageProblem}
+        </p>
+      )}
       {conflict && (
         <div role="alert" className="space-y-2 rounded-md border border-danger p-3 text-sm">
           <p>
-            This post was changed in another tab. Reload it to see that version; your text here will
-            be replaced.
+            This post was changed in another tab. Reload it to see that version; your text and image
+            here will be replaced.
           </p>
-          <button type="button" onClick={reload} disabled={busy} className={BUTTON}>
+          <button type="button" onClick={reload} disabled={busy !== null} className={BUTTON}>
             Reload post
           </button>
         </div>
@@ -280,12 +326,12 @@ function PostEditor({
         <button
           type="button"
           onClick={save}
-          disabled={busy || conflict}
+          disabled={busy !== null || conflict}
           className="rounded-md bg-accent px-3 py-1 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
         >
-          {busy && !conflict ? 'Saving…' : 'Save'}
+          {busy === 'uploading' ? 'Uploading image…' : busy && !conflict ? 'Saving…' : 'Save'}
         </button>
-        <button type="button" onClick={() => onDone()} disabled={busy} className={BUTTON}>
+        <button type="button" onClick={cancel} disabled={busy !== null} className={BUTTON}>
           Cancel
         </button>
       </div>

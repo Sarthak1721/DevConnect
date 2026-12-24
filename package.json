@@ -32,7 +32,8 @@
     "db:psql": "docker compose exec postgres psql -U devconnect -d devconnect",
     "bench:password": "pnpm --filter @devconnect/api bench:password",
     "bench:likes": "pnpm --filter @devconnect/api bench:likes",
-    "bench:feed": "pnpm --filter @devconnect/api bench:feed"
+    "bench:feed": "pnpm --filter @devconnect/api bench:feed",
+    "bench:images": "pnpm --filter @devconnect/api bench:images"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

@@ -22,6 +22,7 @@ import {
 } from '../schema';
 import { CONVERSATIONS, DEVELOPERS, FOLLOWS, SEED_GITHUB, SKILLS } from './dev-data';
 import { SEED_PASSWORD_HASH, assertLocalDevelopmentDatabase } from './guard';
+import { emptyAllTables } from './wipe';
 
 function lookup<K, V>(map: Map<K, V>, key: K): V {
   const value = map.get(key);
@@ -34,8 +35,8 @@ const { pool, db } = createDatabase({ maxConnections: 1 });
 
 try {
   await db.transaction(async (tx) => {
-    // 1. Start from empty. users and skills are the roots; CASCADE empties every other table.
-    await tx.execute(sql`TRUNCATE users, skills CASCADE`);
+    // 1. Start from empty.
+    await emptyAllTables(tx);
 
     // 2. Skills.
     const skillRows = await tx

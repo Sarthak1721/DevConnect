@@ -16,7 +16,7 @@ function comment(content: string): Comment {
     id: '01953f2a-7c1e-7b40-9a11-000000000001',
     postId: '01953f2a-7c1e-7b40-9a11-0000000000ff',
     parentId: null,
-    author: { username: 'mallory', name: `Mallory ${attack}` },
+    author: { username: 'mallory', name: `Mallory ${attack}`, avatarUrl: null },
     content,
     createdAt: '2026-12-19T09:30:00.123Z',
     replyCount: 2,

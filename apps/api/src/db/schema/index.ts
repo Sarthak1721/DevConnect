@@ -3,6 +3,7 @@
 export * from './auth';
 export * from './follows';
 export * from './github';
+export * from './images';
 export * from './posts';
 export * from './skills';
 export * from './users';

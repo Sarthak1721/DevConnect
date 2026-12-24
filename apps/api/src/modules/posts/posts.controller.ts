@@ -1,5 +1,6 @@
 import {
   type ApiSuccess,
+  IMAGE_GONE_MESSAGE,
   isPossiblePostId,
   type LikeResult,
   isPossibleUsername,
@@ -19,8 +20,8 @@ import { sessionEnded } from '../users/users.controller';
 import * as postsService from './posts.service';
 
 /**
- * The HTTP side of posts. Events are logged with ids and lengths only: never the content, which
- * is what people wrote.
+ * The HTTP side of posts. Events are logged with ids and lengths only: never the content or an
+ * image's description, which are what people wrote.
  *
  * Someone else's post answers 404, exactly like a post that doesn't exist: a 403 would confirm
  * that the id is real.
@@ -28,6 +29,13 @@ import * as postsService from './posts.service';
 
 function postNotFound(): AppError {
   return new AppError(404, 'NOT_FOUND', 'No post with this id.');
+}
+
+/** 400 for the image part of a body that is well-formed but can't be done. */
+function imageRefused(field: 'uploadId' | 'alt', message: string): AppError {
+  return new AppError(400, 'VALIDATION_ERROR', message, {
+    details: [{ path: `image.${field}`, message }],
+  });
 }
 
 /** The post id from the path; anything that can't be one gets the same 404, without a query. */
@@ -59,15 +67,23 @@ function sendList(res: Response, list: postsService.PostList): void {
 /** POST /api/v1/posts (access token) */
 export async function createPost(req: Request, res: Response): Promise<void> {
   // Validation first: a typo in the composer shouldn't use up one of the 10 attempts.
-  const { content } = postCreateSchema.parse(req.body);
+  const input = postCreateSchema.parse(req.body);
   const { userId } = authOf(req);
   await enforceRateLimits([{ rule: RATE_LIMITS.postCreatePerUser, key: `user:${userId}` }]);
 
-  const post = await postsService.createPost(userId, content);
-  if (!post) throw sessionEnded();
+  const result = await postsService.createPost(userId, input);
+  if (result.outcome === 'session_ended') throw sessionEnded();
+  if (result.outcome === 'image_gone') throw imageRefused('uploadId', IMAGE_GONE_MESSAGE);
+  const { post } = result;
 
   req.log.info(
-    { event: 'post.created', postId: post.id, userId, length: lengthOf(content) },
+    {
+      event: 'post.created',
+      postId: post.id,
+      userId,
+      length: lengthOf(input.content),
+      hasImage: post.image !== null,
+    },
     'Post created',
   );
   res.location(`/api/v1/posts/${post.id}`);
@@ -84,11 +100,11 @@ export async function getPost(req: Request, res: Response): Promise<void> {
 /** PATCH /api/v1/posts/:id (access token, the author only) */
 export async function editPost(req: Request, res: Response): Promise<void> {
   const id = postIdOf(req);
-  const { content, expectedEditedAt } = postUpdateSchema.parse(req.body);
+  const input = postUpdateSchema.parse(req.body);
   const { userId } = authOf(req);
   await enforceRateLimits([{ rule: RATE_LIMITS.postEditPerUser, key: `user:${userId}` }]);
 
-  const result = await postsService.editPost(id, userId, content, expectedEditedAt);
+  const result = await postsService.editPost(id, userId, input);
   switch (result.outcome) {
     case 'not_found':
       throw postNotFound();
@@ -99,14 +115,19 @@ export async function editPost(req: Request, res: Response): Promise<void> {
         'EDIT_CONFLICT',
         'This post was changed somewhere else. Reload it before saving.',
       );
+    case 'image_gone':
+      throw imageRefused('uploadId', IMAGE_GONE_MESSAGE);
+    case 'no_image':
+      throw imageRefused('alt', 'This post has no image to describe.');
     case 'saved':
       req.log.info(
         {
           event: 'post.edited',
           postId: id,
           userId,
-          length: lengthOf(content),
+          length: lengthOf(input.content),
           changed: result.changed,
+          image: result.image ?? 'unchanged',
         },
         'Post edited',
       );

@@ -4,6 +4,7 @@ import type { Comment } from '@devconnect/shared';
 import Link from 'next/link';
 import { type Ref, useRef, useState } from 'react';
 import { PostContent } from '@/components/posts/post-content';
+import { Avatar } from '@/components/ui/avatar';
 import { useSession } from '@/hooks/use-session';
 import { ApiRequestError } from '@/lib/api-client';
 import { deleteComment } from '@/lib/comments-api';
@@ -97,19 +98,22 @@ export function CommentItem({
       aria-labelledby={authorId}
       className="space-y-2 rounded-md focus-visible:outline-2 focus-visible:outline-accent"
     >
-      <header className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
-        <Link
-          id={authorId}
-          href={`/u/${comment.author.username}`}
-          className="font-medium break-words hover:underline"
-        >
-          {comment.author.name}{' '}
-          <span className="font-mono text-muted">@{comment.author.username}</span>
-        </Link>
-        <time dateTime={comment.createdAt} className="text-muted">
-          {formatUtcDateTime(comment.createdAt)}
-        </time>
-        {ownReply && <span className="text-muted">· your reply</span>}
+      <header className="flex items-center gap-2 text-sm">
+        <Avatar person={comment.author} size={32} />
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <Link
+            id={authorId}
+            href={`/u/${comment.author.username}`}
+            className="font-medium break-words hover:underline"
+          >
+            {comment.author.name}{' '}
+            <span className="font-mono text-muted">@{comment.author.username}</span>
+          </Link>
+          <time dateTime={comment.createdAt} className="text-muted">
+            {formatUtcDateTime(comment.createdAt)}
+          </time>
+          {ownReply && <span className="text-muted">· your reply</span>}
+        </div>
       </header>
 
       <PostContent content={comment.content} />
