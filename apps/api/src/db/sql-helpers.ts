@@ -15,3 +15,6 @@ export const iso = (column: SQL) =>
  */
 export const avatarUrlOf = (user: SQL) =>
   sql`coalesce(${user}.avatar_url, (select g.avatar_url from github_accounts as g where g.user_id = ${user}.id))`;
+
+/** The columns every author needs, for a query whose authors are `u`. */
+export const AUTHOR_COLUMNS = sql`u.username, u.name, ${avatarUrlOf(sql`u`)} as avatar_url`;

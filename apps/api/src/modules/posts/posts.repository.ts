@@ -1,7 +1,7 @@
 import type { KeysetCursor } from '@devconnect/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../../db/client';
-import { iso } from '../../db/sql-helpers';
+import { AUTHOR_COLUMNS, iso } from '../../db/sql-helpers';
 
 /**
  * Every SQL statement of the posts module, written with Drizzle's `sql` tag: each ${value} is
@@ -17,6 +17,7 @@ export type PostRow = {
   id: string;
   username: string;
   name: string;
+  avatar_url: string | null;
   content: string;
   created_at: string;
   edited_at: string | null;
@@ -41,7 +42,7 @@ function after(cursor: KeysetCursor | undefined): SQL {
 /** One post with its author, or undefined. */
 export async function findPost(id: string): Promise<PostRow | undefined> {
   const { rows } = await db.execute<PostRow>(sql`
-    select ${POST_COLUMNS}, u.username, u.name
+    select ${POST_COLUMNS}, ${AUTHOR_COLUMNS}
       from posts as p
       join users as u on u.id = p.author_id
      where p.id = ${id}
@@ -62,7 +63,7 @@ export async function listLatestPosts(
   limit: number,
 ): Promise<PostRow[]> {
   const { rows } = await db.execute<PostRow>(sql`
-    select ${POST_COLUMNS}, u.username, u.name
+    select ${POST_COLUMNS}, ${AUTHOR_COLUMNS}
       from posts as p
       join users as u on u.id = p.author_id
      where true ${after(cursor)}
@@ -72,18 +73,18 @@ export async function listLatestPosts(
   return rows;
 }
 
-export type AuthorRow = { id: string; username: string; name: string };
+export type AuthorRow = { id: string; username: string; name: string; avatar_url: string | null };
 
 /** The user with this (lower-case) username, for their post list. */
 export async function findAuthorByUsername(username: string): Promise<AuthorRow | undefined> {
   const { rows } = await db.execute<AuthorRow>(
-    sql`select id, username, name from users where username = ${username}`,
+    sql`select u.id, ${AUTHOR_COLUMNS} from users as u where u.username = ${username}`,
   );
   return rows[0];
 }
 
 /**
- * One author's posts, newest first (posts_author_created_idx). The author's name comes from
+ * One author's posts, newest first (posts_author_created_idx). The author's name and photo come from
  * findAuthorByUsername, so no join.
  */
 export async function listAuthorPosts(
@@ -91,14 +92,15 @@ export async function listAuthorPosts(
   cursor: KeysetCursor | undefined,
   limit: number,
 ): Promise<PostRow[]> {
-  const { rows } = await db.execute<Omit<PostRow, 'username' | 'name'>>(sql`
+  const { rows } = await db.execute<Omit<PostRow, 'username' | 'name' | 'avatar_url'>>(sql`
     select ${POST_COLUMNS}
       from posts as p
      where p.author_id = ${author.id} ${after(cursor)}
      order by p.created_at desc, p.id desc
      limit ${limit}
   `);
-  return rows.map((row) => ({ ...row, username: author.username, name: author.name }));
+  const { username, name, avatar_url } = author;
+  return rows.map((row) => ({ ...row, username, name, avatar_url }));
 }
 
 /**
@@ -130,7 +132,7 @@ export function feedQuery(viewerId: string, cursor: KeysetCursor | undefined, li
        order by k.created_at desc, k.id desc
        limit ${limit}
     )
-    select ${POST_COLUMNS}, u.username, u.name
+    select ${POST_COLUMNS}, ${AUTHOR_COLUMNS}
       from page
       join posts as p on p.id = page.id
       join users as u on u.id = p.author_id
@@ -158,7 +160,7 @@ export async function insertPost(authorId: string, content: string): Promise<Pos
       insert into posts (author_id, content) values (${authorId}, ${content})
       returning ${RETURNED}
     )
-    select ${POST_COLUMNS}, u.username, u.name
+    select ${POST_COLUMNS}, ${AUTHOR_COLUMNS}
       from p join users as u on u.id = p.author_id
   `);
   const row = rows[0];
@@ -200,7 +202,7 @@ export async function updatePostContent(
          and edited_at is not distinct from ${expectedEditedAt}::timestamptz
       returning ${RETURNED}, (edited_at is distinct from ${expectedEditedAt}::timestamptz) as changed
     )
-    select ${POST_COLUMNS}, p.changed, u.username, u.name
+    select ${POST_COLUMNS}, p.changed, ${AUTHOR_COLUMNS}
       from p join users as u on u.id = p.author_id
   `);
   const row = rows[0];

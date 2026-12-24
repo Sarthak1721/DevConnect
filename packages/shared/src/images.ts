@@ -18,8 +18,41 @@ export const DELIVERED_WIDTHS = {
 /** At most this many bytes per upload. */
 export const IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
+/**
+ * At most this many pixels (4096 × 3072): a 12-megapixel phone photo (4032 × 3024) fits, and the
+ * browser shrinks anything larger. The limit is about the API's memory (docs/adr/0025): a PNG of
+ * 0.6 MB can hold 50 megapixels.
+ */
+export const IMAGE_MAX_PIXELS = 12_582_912;
+
 /** The Content-Types an upload may have. */
 export const IMAGE_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
+export type ImageContentType = (typeof IMAGE_CONTENT_TYPES)[number];
+
+export const WRONG_IMAGE_TYPE_MESSAGE = 'Choose a JPEG, PNG or WebP image.';
+
+/** How many bytes imageTypeOf needs to see. */
+export const IMAGE_SIGNATURE_BYTES = 12;
+
+const startsWith = (file: Uint8Array, bytes: readonly number[], offset = 0) =>
+  bytes.every((byte, index) => file[offset + index] === byte);
+
+/**
+ * What a file really is, read from its first bytes. A name or a Content-Type is only what the
+ * sender claims: a JPEG labelled as PNG is a JPEG.
+ */
+export function imageTypeOf(file: Uint8Array): ImageContentType | null {
+  // JPEG: the start-of-image marker (FF D8), then the first byte of the next marker (FF).
+  if (startsWith(file, [0xff, 0xd8, 0xff])) return 'image/jpeg';
+  // PNG: its 8-byte signature.
+  if (startsWith(file, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+  // WebP: a RIFF container, "RIFF", four bytes of length, "WEBP".
+  if (startsWith(file, [0x52, 0x49, 0x46, 0x46]) && startsWith(file, [0x57, 0x45, 0x42, 0x50], 8)) {
+    return 'image/webp';
+  }
+  return null;
+}
 
 /**
  * WebP at a stated quality, at most `width` wide: c_limit never enlarges. The quality is written

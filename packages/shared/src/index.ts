@@ -10,6 +10,7 @@ export * from './health';
 export * from './images';
 export * from './pagination';
 export * from './password-policy';
+export * from './people';
 export * from './post-states';
 export * from './posts';
 export * from './profile';

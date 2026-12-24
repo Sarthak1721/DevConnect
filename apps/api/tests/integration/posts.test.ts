@@ -76,7 +76,7 @@ describe('POST /posts', () => {
     expect(response.headers.location).toBe(`/api/v1/posts/${post.id}`);
     expect(post).toEqual({
       id: post.id,
-      author: { username: 'ada', name: 'Ada Lovelace' },
+      author: { username: 'ada', name: 'Ada Lovelace', avatarUrl: null },
       // Trimmed, and the Windows line ending stored as \n.
       content: 'Fixed it:\n```ts\nconst x = 1;\n```',
       createdAt: post.createdAt,
@@ -424,7 +424,7 @@ describe('post lists', () => {
     expect(body.data).toHaveLength(1);
     expect(body.data[0]).toMatchObject({
       content: "Ada's",
-      author: { username: 'ada', name: 'Ada Lovelace' },
+      author: { username: 'ada', name: 'Ada Lovelace', avatarUrl: null },
     });
     expect(body.meta.nextCursor).toBeNull();
   });

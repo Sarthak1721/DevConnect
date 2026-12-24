@@ -23,6 +23,7 @@ import { queryKeys } from '@/lib/profile-api';
 import { formatUtcDateTime, formatUtcDay, safeHttpUrl } from '@/lib/profile-format';
 import { getAccessToken } from '@/lib/session';
 import { secondaryButton } from './section-form';
+import { usePhoto } from './use-photo';
 import { savedMessage } from './use-profile-save';
 
 type LinkedAccount = NonNullable<GithubStatus['account']>;
@@ -205,6 +206,7 @@ function LinkedPanel({
 }) {
   const queryClient = useQueryClient();
   const key = queryKeys.github(userId);
+  const { reloadPhoto } = usePhoto(userId);
   const refresh = useMutation({ mutationFn: refreshGithub });
   const unlink = useMutation({ mutationFn: unlinkGithub });
   const [confirming, setConfirming] = useState(false);
@@ -227,6 +229,7 @@ function LinkedPanel({
         announce({ tone: 'alert', text: next.account.lastSyncError ?? 'The refresh failed.' });
         return;
       }
+      void reloadPhoto();
       const updated = await refreshPublicPage();
       announce({
         tone: 'status',
@@ -244,6 +247,7 @@ function LinkedPanel({
   async function onConfirmUnlink() {
     try {
       await unlink.mutateAsync();
+      void reloadPhoto();
       const updated = await refreshPublicPage();
       queryClient.setQueryData<GithubStatus>(key, { linkingAvailable, account: null });
       onUnlinked(updated);

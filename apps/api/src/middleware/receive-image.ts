@@ -1,14 +1,10 @@
-import { IMAGE_CONTENT_TYPES, IMAGE_MAX_BYTES } from '@devconnect/shared';
+import { IMAGE_CONTENT_TYPES, IMAGE_MAX_BYTES, WRONG_IMAGE_TYPE_MESSAGE } from '@devconnect/shared';
 import express, { type Request, type RequestHandler, type Response } from 'express';
 import { AppError } from '../lib/errors';
 import { enforceRateLimits, RATE_LIMITS } from '../lib/rate-limit';
 import { type UploadPlaces, uploadPlaces } from '../modules/images/image-queue';
 import { assertImageUploadAvailable } from '../modules/images/images.service';
-import {
-  ImageRefusedError,
-  type RefusalReason,
-  WRONG_TYPE_MESSAGE,
-} from '../modules/images/process-image';
+import { ImageRefusedError, type RefusalReason } from '../modules/images/process-image';
 import { authOf } from './authenticate';
 
 /** Handles a completely received file. */
@@ -98,7 +94,7 @@ function checkHeaders(req: Request): { reason: RefusalReason; error: AppError } 
   if (!IMAGE_CONTENT_TYPES.some((type) => type === contentType)) {
     return {
       reason: 'type',
-      error: new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', WRONG_TYPE_MESSAGE),
+      error: new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', WRONG_IMAGE_TYPE_MESSAGE),
     };
   }
   if (Number(req.get('content-length') ?? 0) > IMAGE_MAX_BYTES) {

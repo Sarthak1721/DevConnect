@@ -3,6 +3,7 @@
 import type { Post } from '@devconnect/shared';
 import Link from 'next/link';
 import { type Ref, useState } from 'react';
+import { Avatar } from '@/components/ui/avatar';
 import { useSession } from '@/hooks/use-session';
 import { ApiRequestError } from '@/lib/api-client';
 import { overlayPostState, type Viewer } from '@/lib/post-states-api';
@@ -59,22 +60,25 @@ export function PostCard({
       aria-labelledby={`post-${post.id}-author`}
       className="space-y-3 rounded-lg border border-line bg-surface p-4 focus-visible:outline-2 focus-visible:outline-accent"
     >
-      <header className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
-        <Link
-          id={`post-${post.id}-author`}
-          href={`/u/${post.author.username}`}
-          className="font-medium break-words hover:underline"
-        >
-          {post.author.name} <span className="font-mono text-muted">@{post.author.username}</span>
-        </Link>
-        <Link href={`/p/${post.id}`} className="text-muted hover:underline">
-          <time dateTime={post.createdAt}>{formatUtcDateTime(post.createdAt)}</time>
-        </Link>
-        {post.editedAt && (
-          <span className="text-muted">
-            · edited <time dateTime={post.editedAt}>{formatUtcDateTime(post.editedAt)}</time>
-          </span>
-        )}
+      <header className="flex items-center gap-3 text-sm">
+        <Avatar person={post.author} size={40} />
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <Link
+            id={`post-${post.id}-author`}
+            href={`/u/${post.author.username}`}
+            className="font-medium break-words hover:underline"
+          >
+            {post.author.name} <span className="font-mono text-muted">@{post.author.username}</span>
+          </Link>
+          <Link href={`/p/${post.id}`} className="text-muted hover:underline">
+            <time dateTime={post.createdAt}>{formatUtcDateTime(post.createdAt)}</time>
+          </Link>
+          {post.editedAt && (
+            <span className="text-muted">
+              · edited <time dateTime={post.editedAt}>{formatUtcDateTime(post.editedAt)}</time>
+            </span>
+          )}
+        </div>
       </header>
 
       {editing ? (

@@ -1,7 +1,7 @@
 import type { FollowCursor } from '@devconnect/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../../db/client';
-import { iso } from '../../db/sql-helpers';
+import { avatarUrlOf, iso } from '../../db/sql-helpers';
 
 /**
  * Every SQL statement of the follows module, written with Drizzle's `sql` tag: each ${value} is
@@ -143,7 +143,7 @@ async function listFollows(
           and (f.created_at < ${cursor.createdAt}::timestamptz or u.username < ${cursor.username})`
     : sql``;
   const { rows } = await db.execute<FollowUserRow>(sql`
-    select u.username, u.name, p.headline, u.avatar_url, ${iso(sql`f.created_at`)} as followed_at
+    select u.username, u.name, p.headline, ${avatarUrlOf(sql`u`)} as avatar_url, ${iso(sql`f.created_at`)} as followed_at
       from follows as f
       join users as u on u.id = ${listedUser}
       left join profiles as p on p.user_id = u.id

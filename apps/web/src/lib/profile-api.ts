@@ -1,7 +1,7 @@
 import {
+  type OwnProfile,
+  ownProfileSchema,
   type ProfileUpdateInput,
-  type PublicProfile,
-  publicProfileSchema,
   type Skill,
   skillListSchema,
 } from '@devconnect/shared';
@@ -17,17 +17,17 @@ export const queryKeys = {
   skillSearch: (query: string) => ['skills', 'search', query] as const,
 };
 
-export function fetchOwnProfile(signal?: AbortSignal): Promise<PublicProfile> {
-  return apiFetch('/users/me/profile', { auth: true, schema: publicProfileSchema, signal });
+export function fetchOwnProfile(signal?: AbortSignal): Promise<OwnProfile> {
+  return apiFetch('/users/me/profile', { auth: true, schema: ownProfileSchema, signal });
 }
 
 /** PATCH: only the fields given change. Returns the whole updated profile. */
-export function updateOwnProfile(update: ProfileUpdateInput): Promise<PublicProfile> {
+export function updateOwnProfile(update: ProfileUpdateInput): Promise<OwnProfile> {
   return apiFetch('/users/me/profile', {
     method: 'PATCH',
     body: update,
     auth: true,
-    schema: publicProfileSchema,
+    schema: ownProfileSchema,
   });
 }
 

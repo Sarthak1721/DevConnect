@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isPossibleUuid } from './pagination';
+import { authorSchema } from './people';
 import { requiredText } from './text';
 
 /**
@@ -66,7 +67,7 @@ export type PostUpdate = z.output<typeof postUpdateSchema>;
 
 export const postSchema = z.object({
   id: z.string(),
-  author: z.object({ username: z.string(), name: z.string() }),
+  author: authorSchema,
   content: z.string(),
   /** ISO 8601 in UTC, with milliseconds. */
   createdAt: z.string(),

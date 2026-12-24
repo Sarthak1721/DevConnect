@@ -79,7 +79,7 @@ describe('POST /posts/:id/comments', () => {
       id: comment.id,
       postId: post.id,
       parentId: null,
-      author: { username: ada.username, name: 'Ada' },
+      author: { username: ada.username, name: 'Ada', avatarUrl: null },
       content: 'Nice, `code` too',
       createdAt: comment.createdAt,
       replyCount: 0,

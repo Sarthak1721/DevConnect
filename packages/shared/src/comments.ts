@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isPossibleUuid } from './pagination';
+import { authorSchema } from './people';
 import { rejectBidiControls } from './posts';
 import { requiredText } from './text';
 
@@ -44,7 +45,7 @@ export const commentSchema = z.object({
   postId: z.string(),
   /** The top-level comment this replies to, or null for a top-level comment. */
   parentId: z.string().nullable(),
-  author: z.object({ username: z.string(), name: z.string() }),
+  author: authorSchema,
   content: z.string(),
   /** ISO 8601 in UTC, with milliseconds. */
   createdAt: z.string(),

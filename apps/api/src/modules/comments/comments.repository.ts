@@ -1,7 +1,7 @@
 import type { KeysetCursor } from '@devconnect/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../../db/client';
-import { iso } from '../../db/sql-helpers';
+import { AUTHOR_COLUMNS, iso } from '../../db/sql-helpers';
 
 /**
  * Every SQL statement of the comments module (docs/adr/0022), written with Drizzle's `sql` tag:
@@ -16,6 +16,7 @@ export type CommentRow = {
   parent_id: string | null;
   username: string;
   name: string;
+  avatar_url: string | null;
   content: string;
   created_at: string;
   reply_count: number;
@@ -29,7 +30,7 @@ export type CommentRow = {
  * reply has no replies, so it counts 0 without a special case.
  */
 const COMMENT_COLUMNS = sql`c.id, c.post_id, c.parent_id, c.content,
-  ${iso(sql`c.created_at`)} as created_at, u.username, u.name,
+  ${iso(sql`c.created_at`)} as created_at, ${AUTHOR_COLUMNS},
   (select count(*) from comments as r where r.parent_id = c.id)::int as reply_count`;
 
 /** Whether a post with this id exists (a post's comment list answers 404 otherwise). */
@@ -130,7 +131,7 @@ export async function insertComment(
       returning id, post_id, author_id, parent_id, content, created_at
     )
     select c.id, c.post_id, c.parent_id, c.content, ${iso(sql`c.created_at`)} as created_at,
-           u.username, u.name, 0 as reply_count
+           ${AUTHOR_COLUMNS}, 0 as reply_count
       from c join users as u on u.id = c.author_id
   `);
   const row = rows[0];

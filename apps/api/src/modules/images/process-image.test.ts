@@ -1,8 +1,8 @@
 import { crc32 } from 'node:zlib';
-import type { ImageKind } from '@devconnect/shared';
+import { type ImageKind, imageTypeOf } from '@devconnect/shared';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { detectImageType, isAnimatedPng } from './image-type';
+import { isAnimatedPng } from './image-type';
 import {
   ImageRefusedError,
   processImage,
@@ -49,18 +49,18 @@ function animate(png: Buffer): Buffer {
   return Buffer.concat([png.subarray(0, 33), chunk, png.subarray(33)]);
 }
 
-describe('detectImageType', () => {
+describe('the first-bytes check', () => {
   it('knows JPEG, PNG and WebP by their first bytes', async () => {
     const image = picture(8, 8);
-    expect(detectImageType(await image.clone().jpeg().toBuffer())).toBe('jpeg');
-    expect(detectImageType(await image.clone().png().toBuffer())).toBe('png');
-    expect(detectImageType(await image.clone().webp().toBuffer())).toBe('webp');
+    expect(imageTypeOf(await image.clone().jpeg().toBuffer())).toBe('image/jpeg');
+    expect(imageTypeOf(await image.clone().png().toBuffer())).toBe('image/png');
+    expect(imageTypeOf(await image.clone().webp().toBuffer())).toBe('image/webp');
   });
 
   it.each(['', 'GIF89a', '<svg xmlns="http://www.w3.org/2000/svg"/>', 'RIFF1234WAVE', '%PDF-1.7'])(
     'refuses %j',
     async (start) => {
-      expect(detectImageType(Buffer.from(start))).toBeNull();
+      expect(imageTypeOf(Buffer.from(start))).toBeNull();
       expect(await refusal(Buffer.from(start))).toBe('type');
     },
   );

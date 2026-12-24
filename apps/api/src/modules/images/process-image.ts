@@ -1,6 +1,11 @@
-import type { ImageKind } from '@devconnect/shared';
+import {
+  IMAGE_MAX_PIXELS,
+  type ImageKind,
+  imageTypeOf,
+  WRONG_IMAGE_TYPE_MESSAGE,
+} from '@devconnect/shared';
 import sharp from 'sharp';
-import { detectImageType, isAnimatedPng } from './image-type';
+import { isAnimatedPng } from './image-type';
 
 /**
  * Turns an uploaded file into the picture we store: checked, upright, small enough and without any
@@ -20,11 +25,6 @@ sharp.unblock({
   operation: ['VipsForeignLoadJpegBuffer', 'VipsForeignLoadPngBuffer', 'VipsForeignLoadWebpBuffer'],
 });
 
-/**
- * 4096 × 3072: a 12-megapixel phone photo (4032 × 3024) fits, and the browser shrinks anything
- * larger. The limit is about memory: a PNG of 0.6 MB can hold 50 megapixels.
- */
-export const MAX_INPUT_PIXELS = 12_582_912;
 const TIMEOUT_SECONDS = 20;
 
 /** A post image fits inside this square; an avatar is at most this square. */
@@ -49,7 +49,6 @@ export type RefusalReason =
   | 'body_timeout'
   | 'client_gone';
 
-export const WRONG_TYPE_MESSAGE = 'Choose a JPEG, PNG or WebP image.';
 const ANIMATED_MESSAGE = "Animated images aren't supported. Choose a still picture.";
 const UNUSABLE_MESSAGE =
   "This image can't be used. Try another one, or save it again as a JPEG or PNG.";
@@ -76,14 +75,14 @@ export function refusalReasonOf(error: unknown): RefusalReason {
 export type ProcessedImage = { data: Buffer; width: number; height: number };
 
 export async function processImage(file: Buffer, kind: ImageKind): Promise<ProcessedImage> {
-  const type = detectImageType(file);
-  if (type === null) throw new ImageRefusedError('type', WRONG_TYPE_MESSAGE);
+  const type = imageTypeOf(file);
+  if (type === null) throw new ImageRefusedError('type', WRONG_IMAGE_TYPE_MESSAGE);
 
   try {
     // failOn stays at sharp's default ('warning'), its strictest advice for untrusted files.
-    const image = sharp(file, { limitInputPixels: MAX_INPUT_PIXELS });
+    const image = sharp(file, { limitInputPixels: IMAGE_MAX_PIXELS });
     const metadata = await image.metadata();
-    if ((metadata.pages ?? 1) > 1 || (type === 'png' && isAnimatedPng(file))) {
+    if ((metadata.pages ?? 1) > 1 || (type === 'image/png' && isAnimatedPng(file))) {
       throw new ImageRefusedError('animated', ANIMATED_MESSAGE);
     }
 

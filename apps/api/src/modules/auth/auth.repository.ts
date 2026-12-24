@@ -3,6 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import { env } from '../../config/env';
 import { db, type Executor, type Transaction } from '../../db/client';
 import { profiles, users } from '../../db/schema';
+import { avatarUrlOf } from '../../db/sql-helpers';
 
 /**
  * Every SQL statement the auth module runs. The service decides WHAT should happen; this file
@@ -24,7 +25,7 @@ const authUserColumns = {
   username: users.username,
   name: users.name,
   email: users.email,
-  avatarUrl: users.avatarUrl,
+  avatarUrl: sql<string | null>`${avatarUrlOf(sql`users`)}`,
 };
 
 export type NewUser = { name: string; username: string; email: string; passwordHash: string };

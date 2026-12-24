@@ -14,7 +14,7 @@ import * as repo from './posts.repository';
 export function toPost(row: repo.PostRow): Post {
   return {
     id: row.id,
-    author: { username: row.username, name: row.name },
+    author: { username: row.username, name: row.name, avatarUrl: row.avatar_url },
     content: row.content,
     createdAt: row.created_at,
     editedAt: row.edited_at,

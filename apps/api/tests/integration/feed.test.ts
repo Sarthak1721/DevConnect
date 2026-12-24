@@ -90,7 +90,7 @@ describe('GET /feed', () => {
     const body = response.body as { data: unknown[]; meta: unknown };
     expect(body.data[2]).toEqual({
       id: oldest.id,
-      author: { username: ada.username, name: ada.name },
+      author: { username: ada.username, name: ada.name, avatarUrl: null },
       content: 'oldest',
       createdAt: '2026-12-20T09:30:00.123Z',
       editedAt: null,

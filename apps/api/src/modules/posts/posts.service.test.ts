@@ -8,6 +8,7 @@ function row(n: number): PostRow {
     id: `01953f2a-7c1e-7b40-9a11-${String(n).padStart(12, '0')}`,
     username: 'ada',
     name: 'Ada Lovelace',
+    avatar_url: 'https://example.com/ada.jpg',
     content: `post ${n}`,
     created_at: `2026-12-19T09:30:0${n}.123Z`,
     edited_at: null,
@@ -20,7 +21,11 @@ describe('toPost', () => {
   it('maps the row field by field', () => {
     expect(toPost(row(1))).toEqual({
       id: '01953f2a-7c1e-7b40-9a11-000000000001',
-      author: { username: 'ada', name: 'Ada Lovelace' },
+      author: {
+        username: 'ada',
+        name: 'Ada Lovelace',
+        avatarUrl: 'https://example.com/ada.jpg',
+      },
       content: 'post 1',
       createdAt: '2026-12-19T09:30:01.123Z',
       editedAt: null,

@@ -1,4 +1,5 @@
 import type { PublicProfile, SocialLinks } from '@devconnect/shared';
+import { Avatar } from '@/components/ui/avatar';
 import { displayUrl, formatJoined, formatYearMonth, safeHttpUrl } from '@/lib/profile-format';
 import { ProfileFollowBar } from '../follows/profile-follow-bar';
 import { GithubSection } from './github-section';
@@ -27,9 +28,12 @@ export function ProfileView({ profile }: { profile: PublicProfile }) {
     <article className="space-y-10">
       <header className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 space-y-1">
-            <h1 className="text-3xl font-semibold tracking-tight break-words">{profile.name}</h1>
-            <p className="font-mono text-sm text-muted">@{profile.username}</p>
+          <div className="flex min-w-0 flex-wrap items-center gap-4">
+            <Avatar person={profile} size={96} />
+            <div className="min-w-0 space-y-1">
+              <h1 className="text-3xl font-semibold tracking-tight break-words">{profile.name}</h1>
+              <p className="font-mono text-sm text-muted">@{profile.username}</p>
+            </div>
           </div>
           <OwnerEditLink username={profile.username} />
         </div>
