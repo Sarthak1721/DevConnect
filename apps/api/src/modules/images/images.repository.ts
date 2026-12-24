@@ -1,6 +1,6 @@
-import { sql } from 'drizzle-orm';
+import { sql, TransactionRollbackError } from 'drizzle-orm';
 import { db, type Transaction } from '../../db/client';
-import { iso } from '../../db/sql-helpers';
+import { avatarUrlOf, iso } from '../../db/sql-helpers';
 
 /**
  * The list of stored images that no post and no profile uses (docs/adr/0026). An image's life:
@@ -98,4 +98,43 @@ export async function takeDueImages(limit = CLEANER_BATCH): Promise<DueImage[]> 
 export async function forgetImages(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   await db.execute(sql`delete from unattached_images where id = any(${sql.param(ids)}::uuid[])`);
+}
+
+/**
+ * Makes an uploaded image the user's photo, in one transaction: claimed and used, or neither. The
+ * trigger puts their previous photo on the list. Returns the photo shown, or null when the image or
+ * the account is gone.
+ */
+export async function setAvatar(userId: string, imageId: string): Promise<string | null> {
+  return db
+    .transaction(async (tx) => {
+      const image = await claimImage(tx, imageId, userId);
+      if (!image) return null;
+      const { rows } = await tx.execute(sql`
+      update users
+         set avatar_url = ${image.url}, avatar_public_id = ${image.public_id}, updated_at = now()
+       where id = ${userId}
+      returning id
+    `);
+      // Without the account, the image has to stay on the list: nothing uses it.
+      if (rows.length === 0) tx.rollback();
+      return image.url;
+    })
+    .catch((error: unknown) => {
+      if (error instanceof TransactionRollbackError) return null;
+      throw error;
+    });
+}
+
+/** Removes the user's own photo, if any. Undefined when the account is gone. */
+export async function clearAvatar(
+  userId: string,
+): Promise<{ avatar_url: string | null } | undefined> {
+  const { rows } = await db.execute<{ avatar_url: string | null }>(sql`
+    update users as u
+       set avatar_url = null, avatar_public_id = null, updated_at = now()
+     where u.id = ${userId}
+    returning ${avatarUrlOf(sql`u`)} as avatar_url
+  `);
+  return rows[0];
 }

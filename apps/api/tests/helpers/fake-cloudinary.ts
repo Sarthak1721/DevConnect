@@ -106,11 +106,9 @@ export class FakeCloudinary {
     json(200, {
       public_id: publicId,
       secure_url: address('', 'jpg'),
-      eager: eager
-        .split('|')
-        .map((size) => ({
-          secure_url: address(`${mode === 'wrong_sizes' ? 'w_1' : size}/`, 'webp'),
-        })),
+      eager: eager.split('|').map((size) => ({
+        secure_url: address(`${mode === 'wrong_sizes' ? 'w_1' : size}/`, 'webp'),
+      })),
     });
   }
 }

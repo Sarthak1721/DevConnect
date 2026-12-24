@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /**
  * Images (Phase 10, docs/adr/0025): the sizes Cloudinary delivers, defined once. The API asks for
  * them when it uploads a picture, and the web app builds the same addresses from the stored one.
@@ -41,3 +43,24 @@ export function deliveredImageUrl(storedUrl: string, width: number): string {
     .replace(UPLOAD_PATH, `${UPLOAD_PATH}${imageTransformation(width)}/`)
     .replace(/\.jpg$/, '.webp');
 }
+
+// ---------------------------------------------------------------------------------------------
+// Responses
+// ---------------------------------------------------------------------------------------------
+
+/** POST /images: a stored picture that waits for its post. */
+export const uploadedImageSchema = z.object({
+  id: z.string(),
+  url: z.string(),
+  width: z.number(),
+  height: z.number(),
+  /** ISO 8601. If no post uses the picture by then, it's deleted. */
+  expiresAt: z.string(),
+});
+
+export type UploadedImage = z.infer<typeof uploadedImageSchema>;
+
+/** PUT and DELETE /users/me/avatar: the photo shown from now on (maybe the GitHub account's). */
+export const avatarResultSchema = z.object({ avatarUrl: z.string().nullable() });
+
+export type AvatarResult = z.infer<typeof avatarResultSchema>;
