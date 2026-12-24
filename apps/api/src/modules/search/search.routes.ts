@@ -5,3 +5,4 @@ import * as search from './search.controller';
 export const searchRouter = Router();
 
 searchRouter.get('/posts', search.searchPosts);
+searchRouter.get('/people', search.searchPeople);

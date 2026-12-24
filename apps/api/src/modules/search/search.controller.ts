@@ -1,12 +1,15 @@
 import {
   type ApiSuccess,
+  type FoundPerson,
   type ListMeta,
+  peopleSearchQuerySchema,
   type Post,
   postSearchQuerySchema,
 } from '@devconnect/shared';
 import type { Request, Response } from 'express';
 import { AppError } from '../../lib/errors';
 import { enforceRateLimits, ipKey, RATE_LIMITS } from '../../lib/rate-limit';
+import { MAX_PEOPLE_WORDS, type PeopleTextProblem, readPeopleText } from './people-words';
 import * as searchService from './search.service';
 
 /**
@@ -39,6 +42,31 @@ export async function searchPosts(req: Request, res: Response): Promise<void> {
     success: true,
     data: result.list.posts,
     meta: { nextCursor: result.list.nextCursor },
+  };
+  res.json(body);
+}
+
+const PEOPLE_TEXT_MESSAGES: Record<PeopleTextProblem, string> = {
+  email: "Email addresses can't be searched. Use a name, a username or a skill.",
+  no_words: 'Use at least one letter or digit.',
+};
+
+/** GET /api/v1/search/people?q&cursor&limit (public) */
+export async function searchPeople(req: Request, res: Response): Promise<void> {
+  const input = peopleSearchQuerySchema.parse(req.query);
+  const text = readPeopleText(input.q);
+  if (typeof text === 'string') throw searchRefused(PEOPLE_TEXT_MESSAGES[text]);
+  // The limit on words needs the database (a long skill name is fine), so it's counted.
+  await countSearch(req);
+
+  const result = await searchService.searchPeople(text, input);
+  if (result.outcome === 'too_many_words') {
+    throw searchRefused(`Search for people with at most ${MAX_PEOPLE_WORDS} words.`);
+  }
+  const body: ApiSuccess<FoundPerson[], ListMeta> = {
+    success: true,
+    data: result.people,
+    meta: { nextCursor: result.nextCursor },
   };
   res.json(body);
 }
