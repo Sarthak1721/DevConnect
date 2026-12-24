@@ -1,5 +1,5 @@
-import { WRONG_IMAGE_TYPE_MESSAGE } from '@devconnect/shared';
-import { describe, expect, it } from 'vitest';
+import { UNUSABLE_IMAGE_MESSAGE, WRONG_IMAGE_TYPE_MESSAGE } from '@devconnect/shared';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isHeavyPng, shrinkImage, shrinkPlan } from './shrink-image';
 
 const MB = 1024 * 1024;
@@ -51,6 +51,18 @@ describe('shrinkPlan', () => {
 });
 
 describe('shrinkImage', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('says that a damaged picture is damaged, not that it has the wrong type', async () => {
+    const decode = vi.fn().mockRejectedValue(new Error('The source image could not be decoded.'));
+    vi.stubGlobal('createImageBitmap', decode);
+    const halfJpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16])]);
+    await expect(shrinkImage(halfJpeg)).rejects.toThrow(UNUSABLE_IMAGE_MESSAGE);
+    expect(decode).toHaveBeenCalledOnce();
+  });
+
   it('refuses a file that is not a picture, whatever its type says', async () => {
     const file = new Blob(['GIF89a, or anything else'], { type: 'image/png' });
     await expect(shrinkImage(file)).rejects.toThrow(WRONG_IMAGE_TYPE_MESSAGE);

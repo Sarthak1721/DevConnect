@@ -2,6 +2,7 @@ import {
   IMAGE_MAX_PIXELS,
   type ImageKind,
   imageTypeOf,
+  UNUSABLE_IMAGE_MESSAGE,
   WRONG_IMAGE_TYPE_MESSAGE,
 } from '@devconnect/shared';
 import sharp from 'sharp';
@@ -50,8 +51,6 @@ export type RefusalReason =
   | 'client_gone';
 
 const ANIMATED_MESSAGE = "Animated images aren't supported. Choose a still picture.";
-const UNUSABLE_MESSAGE =
-  "This image can't be used. Try another one, or save it again as a JPEG or PNG.";
 
 /** A file we don't accept. The message is for the person; the reason is for the log. */
 export class ImageRefusedError extends Error {
@@ -99,7 +98,7 @@ export async function processImage(file: Buffer, kind: ImageKind): Promise<Proce
     return { data, width: info.width, height: info.height };
   } catch (error) {
     if (error instanceof ImageRefusedError) throw error;
-    throw new ImageRefusedError(refusalReasonOf(error), UNUSABLE_MESSAGE, { cause: error });
+    throw new ImageRefusedError(refusalReasonOf(error), UNUSABLE_IMAGE_MESSAGE, { cause: error });
   }
 }
 

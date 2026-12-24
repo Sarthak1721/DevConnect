@@ -1,5 +1,5 @@
 import { DELIVERED_WIDTHS, deliveredImageUrl } from '@devconnect/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import nextConfig from '../../next.config';
 import { avatarLoader, postImageLoader } from './image-loader';
 
@@ -13,6 +13,10 @@ const configured = [
 ];
 
 describe('the image loaders', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('knows exactly the sizes that are made', () => {
     expect(configured).toEqual([...DELIVERED_WIDTHS.avatar, ...DELIVERED_WIDTHS.post]);
   });
@@ -27,6 +31,16 @@ describe('the image loaders', () => {
     expect(postImageLoader({ src: POST, width })).toBe(deliveredImageUrl(POST, post));
     expect(avatarLoader({ src: AVATAR, width })).toBe(deliveredImageUrl(AVATAR, avatar));
     expect(avatarLoader({ src: GITHUB, width })).toBe(`${GITHUB}&s=${avatar}`);
+  });
+
+  it('works in a browser without URL.parse (Safari 17, Chrome 125)', () => {
+    class OlderUrl extends URL {}
+    Object.defineProperty(OlderUrl, 'parse', { value: undefined });
+    vi.stubGlobal('URL', OlderUrl);
+    expect(URL.parse).toBeUndefined();
+
+    expect(avatarLoader({ src: AVATAR, width: 96 })).toBe(deliveredImageUrl(AVATAR, 96));
+    expect(avatarLoader({ src: GITHUB, width: 96 })).toBe(`${GITHUB}&s=96`);
   });
 
   it('leaves an address it does not know alone', () => {

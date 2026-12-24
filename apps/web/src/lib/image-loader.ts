@@ -13,6 +13,8 @@ function madeWidth(kind: ImageKind, width: number): number {
   return widths.find((made) => made >= width) ?? Math.max(...widths);
 }
 
+const GITHUB_PHOTOS = 'https://avatars.githubusercontent.com/';
+
 type LoaderInput = { src: string; width: number };
 
 export function postImageLoader({ src, width }: LoaderInput): string {
@@ -22,9 +24,9 @@ export function postImageLoader({ src, width }: LoaderInput): string {
 /** An avatar is an uploaded photo or a GitHub one, which GitHub resizes through `s`. */
 export function avatarLoader({ src, width }: LoaderInput): string {
   const size = madeWidth('avatar', width);
-  if (URL.parse(src)?.hostname !== 'avatars.githubusercontent.com') {
-    return deliveredImageUrl(src, size);
-  }
+  // Not URL.parse(): Safari 17 and Chrome 125 don't have it, and an error here takes the whole page
+  // down.
+  if (!src.startsWith(GITHUB_PHOTOS)) return deliveredImageUrl(src, size);
   const url = new URL(src);
   url.searchParams.set('s', String(size));
   return url.toString();

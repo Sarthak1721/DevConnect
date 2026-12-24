@@ -4,6 +4,7 @@ import {
   IMAGE_SIGNATURE_BYTES,
   type ImageContentType,
   imageTypeOf,
+  UNUSABLE_IMAGE_MESSAGE,
   WRONG_IMAGE_TYPE_MESSAGE,
 } from '@devconnect/shared';
 
@@ -60,10 +61,11 @@ export async function shrinkImage(file: Blob): Promise<Blob> {
 
   let bitmap: ImageBitmap;
   try {
-    // Phones save photos sideways with a note to turn them: this applies the note.
-    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    // Phones save photos sideways with a note to turn them. Applying the note is the default; asking
+    // for it ({ imageOrientation: 'from-image' }) is an error in Chrome 111.
+    bitmap = await createImageBitmap(file);
   } catch {
-    throw new ImageFileError(WRONG_IMAGE_TYPE_MESSAGE);
+    throw new ImageFileError(UNUSABLE_IMAGE_MESSAGE);
   }
 
   try {
@@ -93,7 +95,7 @@ function draw(
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d');
-  if (context === null) throw new ImageFileError(WRONG_IMAGE_TYPE_MESSAGE);
+  if (context === null) throw new ImageFileError(UNUSABLE_IMAGE_MESSAGE);
   if (background !== undefined) {
     context.fillStyle = background;
     context.fillRect(0, 0, width, height);
@@ -105,6 +107,6 @@ function draw(
 
 async function encode(canvas: HTMLCanvasElement, type: ImageContentType): Promise<Blob> {
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, QUALITY));
-  if (blob === null) throw new ImageFileError(WRONG_IMAGE_TYPE_MESSAGE);
+  if (blob === null) throw new ImageFileError(UNUSABLE_IMAGE_MESSAGE);
   return blob;
 }

@@ -32,6 +32,10 @@ export type ImageContentType = (typeof IMAGE_CONTENT_TYPES)[number];
 
 export const WRONG_IMAGE_TYPE_MESSAGE = 'Choose a JPEG, PNG or WebP image.';
 
+/** For a file of the right type that can't be opened: damaged, or unusual. */
+export const UNUSABLE_IMAGE_MESSAGE =
+  "This image can't be used. Try another one, or save it again as a JPEG or PNG.";
+
 /** How many bytes imageTypeOf needs to see. */
 export const IMAGE_SIGNATURE_BYTES = 12;
 
