@@ -5,6 +5,7 @@ import { githubRouter } from './modules/github/github.routes';
 import { healthRouter } from './modules/health/health.routes';
 import { imagesRouter } from './modules/images/images.routes';
 import { feedRouter, postsRouter } from './modules/posts/posts.routes';
+import { searchRouter } from './modules/search/search.routes';
 import { skillsRouter } from './modules/skills/skills.routes';
 import { usersRouter } from './modules/users/users.routes';
 
@@ -23,3 +24,4 @@ apiRouter.use('/posts', postsRouter);
 apiRouter.use('/feed', feedRouter);
 apiRouter.use('/comments', commentsRouter);
 apiRouter.use('/images', imagesRouter);
+apiRouter.use('/search', searchRouter);

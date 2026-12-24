@@ -61,34 +61,55 @@ export function decodeCursor(value: string): KeysetCursor | null {
  * (follows.ts), where user ids must not leave the API.
  */
 export function encodeCursorParts(createdAt: string, key: string): string {
-  return toBase64Url(`${createdAt}|${key}`);
+  return encodeCursorText([createdAt, key]);
 }
 
-/**
- * Strict on purpose: exactly one spelling per cursor (re-encoding must give the input back), a
- * real instant with milliseconds, and a key that passes `isKey`. A cursor goes into SQL as bound
- * parameters only, but a strict check turns a broken client into a clear 400 instead of a
- * confusing page.
- */
 export function decodeCursorParts(
   value: string,
   isKey: (key: string) => boolean,
 ): { createdAt: string; key: string } | null {
+  const [createdAt, key] = decodeCursorText(value, 2) ?? [];
+  if (createdAt === undefined || key === undefined) return null;
+  return isCursorInstant(createdAt) && isKey(key) ? { createdAt, key } : null;
+}
+
+/** The parts of any cursor, joined and encoded. No part may contain a "|". */
+export function encodeCursorText(parts: readonly (string | number)[]): string {
+  return toBase64Url(parts.join('|'));
+}
+
+/**
+ * The `count` parts of a cursor, or null when it isn't one we issued. Strict on purpose: exactly one
+ * spelling per cursor (re-encoding must give the input back), and the callers check each part. A
+ * cursor goes into SQL as bound parameters only, but a strict check turns a broken client into a
+ * clear 400 instead of a confusing page.
+ */
+export function decodeCursorText(value: string, count: number): string[] | null {
   if (value.length === 0 || value.length > CURSOR_MAX_LENGTH) return null;
   const text = fromBase64Url(value);
   if (text === null || toBase64Url(text) !== value) return null;
-
   const parts = text.split('|');
-  if (parts.length !== 2) return null;
-  const [createdAt, key] = parts as [string, string];
-  if (!ISO_MILLISECONDS.test(createdAt)) return null;
-  const date = new Date(createdAt);
-  if (Number.isNaN(date.getTime()) || date.toISOString() !== createdAt) return null;
-  if (!isKey(key)) return null;
-  return { createdAt, key };
+  return parts.length === count ? parts : null;
 }
 
-const CURSOR_MESSAGE = 'Use the nextCursor of the previous page.';
+/** A real instant with milliseconds, as Postgres formats it for us. */
+export function isCursorInstant(value: string): boolean {
+  if (!ISO_MILLISECONDS.test(value)) return false;
+  const date = new Date(value);
+  return !Number.isNaN(date.getTime()) && date.toISOString() === value;
+}
+
+/** Postgres's largest int: a bigger number in a made-up cursor would make the query fail. */
+const MAX_INT = 2_147_483_647;
+
+/** A whole number from 0 that fits a Postgres int, written the one normal way; else null. */
+export function readCursorInt(value: string): number | null {
+  if (!/^(0|[1-9]\d{0,9})$/.test(value)) return null;
+  const number = Number(value);
+  return number <= MAX_INT ? number : null;
+}
+
+export const CURSOR_MESSAGE = 'Use the nextCursor of the previous page.';
 const LIMIT_MESSAGE = `Use a whole number from 1 to ${LIST_PAGE_MAX}.`;
 
 /**
