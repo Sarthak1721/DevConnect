@@ -1,4 +1,5 @@
-import { sql, TransactionRollbackError } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
+import { allOrNothing } from '../../db/all-or-nothing';
 import { db, type Transaction } from '../../db/client';
 import { avatarUrlOf, iso } from '../../db/sql-helpers';
 
@@ -106,24 +107,19 @@ export async function forgetImages(ids: string[]): Promise<void> {
  * the account is gone.
  */
 export async function setAvatar(userId: string, imageId: string): Promise<string | null> {
-  return db
-    .transaction(async (tx) => {
-      const image = await claimImage(tx, imageId, userId);
-      if (!image) return null;
-      const { rows } = await tx.execute(sql`
+  const url = await allOrNothing(async (tx) => {
+    const image = await claimImage(tx, imageId, userId);
+    if (!image) return undefined;
+    const { rows } = await tx.execute(sql`
       update users
          set avatar_url = ${image.url}, avatar_public_id = ${image.public_id}, updated_at = now()
        where id = ${userId}
       returning id
     `);
-      // Without the account, the image has to stay on the list: nothing uses it.
-      if (rows.length === 0) tx.rollback();
-      return image.url;
-    })
-    .catch((error: unknown) => {
-      if (error instanceof TransactionRollbackError) return null;
-      throw error;
-    });
+    // Without the account, the image has to stay on the list: nothing uses it.
+    return rows.length > 0 ? image.url : undefined;
+  });
+  return url ?? null;
 }
 
 /** Removes the user's own photo, if any. Undefined when the account is gone. */

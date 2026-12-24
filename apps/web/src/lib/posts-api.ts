@@ -1,4 +1,11 @@
-import { type Post, listMetaSchema, type PostPage, postSchema } from '@devconnect/shared';
+import {
+  type Post,
+  listMetaSchema,
+  type PostCreate,
+  type PostPage,
+  postSchema,
+  type PostUpdate,
+} from '@devconnect/shared';
 import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiFetch, apiFetchWithMeta } from './api-client';
@@ -54,19 +61,15 @@ export function fetchPost(id: string): Promise<Post> {
   return apiFetch(`/posts/${id}`, { schema: postSchema });
 }
 
-export function createPost(content: string): Promise<Post> {
-  return apiFetch('/posts', { method: 'POST', body: { content }, auth: true, schema: postSchema });
+export function createPost(input: PostCreate): Promise<Post> {
+  return apiFetch('/posts', { method: 'POST', body: input, auth: true, schema: postSchema });
 }
 
 /** expectedEditedAt: the editedAt the editor loaded; a newer edit answers 409 EDIT_CONFLICT. */
-export function updatePost(
-  id: string,
-  content: string,
-  expectedEditedAt: string | null,
-): Promise<Post> {
+export function updatePost(id: string, input: PostUpdate): Promise<Post> {
   return apiFetch(`/posts/${id}`, {
     method: 'PATCH',
-    body: { content, expectedEditedAt },
+    body: input,
     auth: true,
     schema: postSchema,
   });

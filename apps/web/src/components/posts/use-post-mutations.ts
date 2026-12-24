@@ -79,10 +79,20 @@ export function contentProblem(content: string): string | undefined {
   return postContentSchema.safeParse(content).error?.issues[0]?.message;
 }
 
+/** The API's message when the uploaded image can't be used any more (a day old, or used). */
+export function imageGoneMessage(error: unknown): string | undefined {
+  if (!(error instanceof ApiRequestError)) return undefined;
+  const isUpload = (path: string): path is 'image.uploadId' => path === 'image.uploadId';
+  return matchApiDetails(error.details, isUpload)[0]?.message;
+}
+
 /** What to tell the author when the API refused a write. */
 export function postErrorMessage(error: unknown): string {
   if (!(error instanceof ApiRequestError)) return 'Something went wrong. Please try again.';
-  const [field] = matchApiDetails(error.details, (path): path is 'content' => path === 'content');
+  const [field] = matchApiDetails(
+    error.details,
+    (path): path is 'content' | 'image.alt' => path === 'content' || path === 'image.alt',
+  );
   if (field) return field.message;
   if (error.code === 'RATE_LIMITED' && error.retryAfterSeconds !== undefined) {
     const minutes = Math.ceil(error.retryAfterSeconds / 60);

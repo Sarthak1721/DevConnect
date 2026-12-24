@@ -7,6 +7,7 @@ function post(n: number, content = `post ${n}`): Post {
     id: `01953f2a-7c1e-7b40-9a11-${String(n).padStart(12, '0')}`,
     author: { username: 'ada', name: 'Ada', avatarUrl: null },
     content,
+    image: null,
     createdAt: '2026-12-19T09:30:00.123Z',
     editedAt: null,
     likeCount: 0,

@@ -79,17 +79,27 @@ describe('POST /posts', () => {
       author: { username: 'ada', name: 'Ada Lovelace', avatarUrl: null },
       // Trimmed, and the Windows line ending stored as \n.
       content: 'Fixed it:\n```ts\nconst x = 1;\n```',
+      image: null,
       createdAt: post.createdAt,
       editedAt: null,
       likeCount: 0,
       commentCount: 0,
     });
     expect(post.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-    // Exactly these keys (read before a schema strips unknown ones): no updated_at, no image
-    // fields, no author id.
+    // Exactly these keys (read before a schema strips unknown ones): no updated_at, no
+    // public id of an image, no author id.
     const { data } = z.object({ data: z.record(z.string(), z.unknown()) }).parse(response.body);
     expect(Object.keys(data).sort()).toEqual(
-      ['author', 'commentCount', 'content', 'createdAt', 'editedAt', 'id', 'likeCount'].sort(),
+      [
+        'author',
+        'commentCount',
+        'content',
+        'createdAt',
+        'editedAt',
+        'id',
+        'image',
+        'likeCount',
+      ].sort(),
     );
     expect((await userCounts(ada.id))?.postCount).toBe(1);
   });

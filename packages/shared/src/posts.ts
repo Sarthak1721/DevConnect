@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isPossibleUuid } from './pagination';
 import { authorSchema } from './people';
-import { requiredText } from './text';
+import { nullableText, requiredText } from './text';
 
 /**
  * Posts (Phase 6): what the composer and the API accept, and what the API returns. The database
@@ -38,12 +38,30 @@ export const postContentSchema = requiredText(POST_MAX_LENGTH, { multiline: true
   rejectBidiControls,
 );
 
+/** An image description has at most this many characters. */
+export const IMAGE_ALT_MAX_LENGTH = 500;
+
+/** The author's description of the image: one line, or null for none (also when it's empty). */
+export const imageAltSchema = nullableText(IMAGE_ALT_MAX_LENGTH).check((ctx) => {
+  if (ctx.value !== null) rejectBidiControls({ value: ctx.value, issues: ctx.issues });
+});
+
+export const IMAGE_GONE_MESSAGE = 'This image is no longer available. Please add it again.';
+
+/** The id that POST /images answered. */
+const uploadIdSchema = z
+  .string({ error: IMAGE_GONE_MESSAGE })
+  .refine(isPossibleUuid, { error: IMAGE_GONE_MESSAGE });
+
 // ---------------------------------------------------------------------------------------------
 // Requests
 // ---------------------------------------------------------------------------------------------
 
 /** Body of POST /posts. */
-export const postCreateSchema = z.strictObject({ content: postContentSchema });
+export const postCreateSchema = z.strictObject({
+  content: postContentSchema,
+  image: z.strictObject({ uploadId: uploadIdSchema, alt: imageAltSchema.optional() }).optional(),
+});
 
 export type PostCreate = z.output<typeof postCreateSchema>;
 
@@ -51,12 +69,22 @@ export type PostCreate = z.output<typeof postCreateSchema>;
  * Body of PATCH /posts/:id. expectedEditedAt is the editedAt the editor loaded (null if the post
  * had never been edited): the save only goes through if the post is still at that version
  * (docs/adr/0020).
+ *
+ * image: absent leaves it as it is; null removes it; with an uploadId it's a new image; with only an
+ * alt it's a new description of the same image (null clears it).
  */
 export const postUpdateSchema = z.strictObject({
   content: postContentSchema,
   expectedEditedAt: z.iso
     .datetime({ precision: 3, error: 'Reload the post and try again.' })
     .nullable(),
+  image: z
+    .strictObject({ uploadId: uploadIdSchema.optional(), alt: imageAltSchema.optional() })
+    .refine((image) => image.uploadId !== undefined || image.alt !== undefined, {
+      error: 'Send an uploadId, an alt, or both.',
+    })
+    .nullable()
+    .optional(),
 });
 
 export type PostUpdate = z.output<typeof postUpdateSchema>;
@@ -65,13 +93,25 @@ export type PostUpdate = z.output<typeof postUpdateSchema>;
 // Responses
 // ---------------------------------------------------------------------------------------------
 
+export const postImageSchema = z.object({
+  /** The stored picture; deliveredImageUrl() (images.ts) builds the addresses of its sizes. */
+  url: z.string(),
+  width: z.number(),
+  height: z.number(),
+  alt: z.string().nullable(),
+});
+
+export type PostImage = z.infer<typeof postImageSchema>;
+
 export const postSchema = z.object({
   id: z.string(),
   author: authorSchema,
   content: z.string(),
+  /** The default is for a release's first minute, when the previous API still answers. */
+  image: postImageSchema.nullable().default(null),
   /** ISO 8601 in UTC, with milliseconds. */
   createdAt: z.string(),
-  /** When the content last changed, or null if it never did. */
+  /** When the text or the image last changed, or null if it never did. */
   editedAt: z.string().nullable(),
   likeCount: z.number(),
   commentCount: z.number(),

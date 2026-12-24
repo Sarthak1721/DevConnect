@@ -10,6 +10,7 @@ function post(n: number, username = 'ada'): Post {
     id: `01953f2a-7c1e-7b40-9a11-${String(n).padStart(12, '0')}`,
     author: { username, name: username, avatarUrl: null },
     content: `post ${n}`,
+    image: null,
     createdAt: '2026-12-24T09:30:00.123Z',
     editedAt: null,
     likeCount: 0,
