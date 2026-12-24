@@ -1,33 +1,34 @@
 'use client';
 
-import type { PostPage } from '@devconnect/shared';
+import type { ReactNode } from 'react';
 import { AccountPanel } from '@/components/auth/account-panel';
 import { RequireAuth } from '@/components/auth/require-auth';
 import { QueryProvider } from '@/components/providers/query-provider';
+import { FeedPosts } from './feed-posts';
 import { PostComposer } from './post-composer';
 import { PostList } from './post-list';
+import { PostSkeleton } from './post-skeleton';
 
 /**
- * /feed until Phase 9 brings the personalized feed: the account panel and the composer (signed-in
- * users only) above the latest posts from everyone. Both share one query cache, so a new post shows at once.
+ * /feed, for signed-in users only: the account panel, the composer and the personalized feed.
+ * `latestPosts` is the server-rendered list an empty feed shows below its prompt; nothing here
+ * waits for it.
+ *
+ * The first request of a visit is the session check, so that is where a sleeping API is felt:
+ * its placeholder says that waking up can take a while.
  */
-export function FeedView({ initialPage }: { initialPage: PostPage }) {
+export function FeedView({ latestPosts }: { latestPosts: ReactNode }) {
   return (
     <QueryProvider>
-      <RequireAuth>
+      <RequireAuth loading={<PostSkeleton label="Checking your session…" />}>
         {(user) => (
           <div className="space-y-8">
             <AccountPanel user={user} />
             <PostComposer />
+            <FeedPosts userId={user.id} latestPosts={latestPosts} />
           </div>
         )}
       </RequireAuth>
-      <PostList
-        source={{ kind: 'latest' }}
-        initialPage={initialPage}
-        title="Latest posts"
-        emptyText="No posts yet. Be the first."
-      />
     </QueryProvider>
   );
 }

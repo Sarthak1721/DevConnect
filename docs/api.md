@@ -472,7 +472,7 @@ Credential: none. One developer's posts, newest first, paged the same way. The u
 matched case-insensitively. An unknown username answers `404`; a developer with no posts gets
 `data: []`.
 
-**Pagination** (both lists). Pages are cut with a keyset, not an offset, so a deep page costs the
+**Pagination** (these lists and `GET /feed`). Pages are cut with a keyset, not an offset, so a deep page costs the
 same as the first and a new post never shifts a page you are reading.
 
 | Query parameter | Rules                                                                                                                      |
@@ -482,6 +482,36 @@ same as the first and a new post never shifts a page you are reading.
 
 `meta.nextCursor` is `null` on the last page. Ties between posts created in the same millisecond
 are broken by id, so no post is skipped or repeated.
+
+### `GET /feed`
+
+Credential: access token. The posts of the people you follow, newest first, paged like the lists
+above (Phase 9, [ADR 0024](adr/0024-feed.md)). Your own posts are not in it.
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "01953f2a-7c1e-7b40-9a11-3c5d2e8f4a10",
+      "author": { "username": "priya-nair", "name": "Priya Nair" },
+      "content": "Switched our feed to keyset pagination.",
+      "createdAt": "2026-12-24T09:30:00.123Z",
+      "editedAt": null,
+      "likeCount": 3,
+      "commentCount": 1
+    }
+  ],
+  "meta": { "nextCursor": "MjAyNi0xMi0yNFQw…" }
+}
+```
+
+- `[]` with `nextCursor: null` when you follow nobody, or only people who haven't posted.
+- `400 VALIDATION_ERROR` for a bad `limit` or `cursor`; `401 UNAUTHENTICATED` without a token,
+  `401 TOKEN_EXPIRED` with an expired one.
+- A follow or an unfollow changes the next answer. A page already loaded isn't updated.
+- If your account was deleted, a token that is still valid (up to 15 minutes) gets `[]`: the follows
+  went with the account.
 
 ### `GET /posts/:id`
 
@@ -757,6 +787,9 @@ Invoke-RestMethod -Uri "$users/me/follow-states?usernames=sofia-rossi,mei-lin" -
 $page = Invoke-RestMethod -Uri "$users/sofia-rossi/followers?limit=1"
 Invoke-RestMethod -Uri "$users/sofia-rossi/followers?limit=1&cursor=$($page.meta.nextCursor)"
 Invoke-RestMethod -Method Delete -Uri "$users/sofia-rossi/follow" -Headers $auth
+
+# Your feed: the posts of the people you follow, two at a time
+Invoke-RestMethod -Uri 'http://localhost:4000/api/v1/feed?limit=2' -Headers $auth
 
 # Comment, reply to it, list the replies, delete the comment (its reply goes too)
 $comment = (Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/v1/posts/$post/comments" `

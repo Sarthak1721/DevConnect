@@ -101,6 +101,52 @@ export async function listAuthorPosts(
   return rows.map((row) => ({ ...row, username: author.username, name: author.name }));
 }
 
+/**
+ * The posts of the people `viewerId` follows, newest first: the personalized feed (Phase 9).
+ *
+ * For each followed author the LATERAL subquery reads their newest `limit` posts after the cursor
+ * from posts_author_created_idx; the newest `limit` of those are the page. The inner limit can't be
+ * smaller, because one author may fill the whole page. The cost grows with the number of people
+ * followed, not with the number of posts: `author_id IN (…)` was measured too, and for someone whose
+ * feed is short or empty Postgres walked every post on the site (docs/adr/0024).
+ *
+ * Only ids are collected first, so the text is read for the posts shown and not for every candidate.
+ *
+ * Exported for scripts/bench-feed.ts, which measures exactly this query.
+ */
+export function feedQuery(viewerId: string, cursor: KeysetCursor | undefined, limit: number): SQL {
+  return sql`
+    with page as (
+      select k.id
+        from follows as f
+       cross join lateral (
+               select p.id, p.created_at
+                 from posts as p
+                where p.author_id = f.followee_id ${after(cursor)}
+                order by p.created_at desc, p.id desc
+                limit ${limit}
+             ) as k
+       where f.follower_id = ${viewerId}
+       order by k.created_at desc, k.id desc
+       limit ${limit}
+    )
+    select ${POST_COLUMNS}, u.username, u.name
+      from page
+      join posts as p on p.id = page.id
+      join users as u on u.id = p.author_id
+     order by p.created_at desc, p.id desc
+  `;
+}
+
+export async function listFeedPosts(
+  viewerId: string,
+  cursor: KeysetCursor | undefined,
+  limit: number,
+): Promise<PostRow[]> {
+  const { rows } = await db.execute<PostRow>(feedQuery(viewerId, cursor, limit));
+  return rows;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Writes
 // ---------------------------------------------------------------------------------------------

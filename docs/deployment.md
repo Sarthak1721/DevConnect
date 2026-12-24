@@ -335,17 +335,22 @@ Record the numbers in [Measurements](#measurements).
 
 ### How the post pages are served
 
-`/p/<id>`, `/explore` and `/feed` work like the profile page: a static shell from the CDN, with the
+`/p/<id>` and `/explore` work like the profile page: a static shell from the CDN, with the
 posts streamed in by the `sin1` function from the remote cache (Runtime Cache on Vercel). Only
 first pages are cached; "Load more" asks the API from the browser. `/u/<username>` streams its
 Posts section separately, so a new post never expires the profile.
 
-| Cached read (`apps/web/src/lib/server/`)        | Tags                                                     | Lifetime                                  |
-| ----------------------------------------------- | -------------------------------------------------------- | ----------------------------------------- |
-| One post (`/p/<id>`)                            | `post:<id>`, then `author:<username>` once it is fetched | `'frequent'`; a missing post `'minutes'`  |
-| Its first page of comments (`/p/<id>`, Phase 7) | `comments:<id>`                                          | `'frequent'`; a missing post `'minutes'`  |
-| An author's first page (`/u/<username>`)        | `user-posts:<username>`, `author:<username>`             | `'frequent'`; an unknown name `'minutes'` |
-| Latest posts (`/explore`, `/feed`)              | `latest-posts`                                           | `'frequent'`                              |
+| Cached read (`apps/web/src/lib/server/`)          | Tags                                                     | Lifetime                                  |
+| ------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------- |
+| One post (`/p/<id>`)                              | `post:<id>`, then `author:<username>` once it is fetched | `'frequent'`; a missing post `'minutes'`  |
+| Its first page of comments (`/p/<id>`, Phase 7)   | `comments:<id>`                                          | `'frequent'`; a missing post `'minutes'`  |
+| An author's first page (`/u/<username>`)          | `user-posts:<username>`, `author:<username>`             | `'frequent'`; an unknown name `'minutes'` |
+| Latest posts (`/explore`, below an empty `/feed`) | `latest-posts`                                           | `'frequent'`                              |
+
+**`/feed` is private (Phase 9, [ADR 0024](adr/0024-feed.md)).** The browser fetches it from
+`GET /feed` with the access token, and the answer is `no-store`: it is never in the HTML or in the
+remote cache. The only cached part of the page is the list of everyone's latest posts, shown when the
+feed is empty. The server can't know whether it is, so every visit reads that entry.
 
 `'frequent'` is a named profile in `apps/web/next.config.ts` (Phase 7): refreshed in the background
 once it is 60 s old, served stale for up to 5 minutes, kept a week. Every cached post page now shows
@@ -647,6 +652,59 @@ browser's password manager right away (the smoke test's account was lost that wa
 
 Record what you saw, and any timings, in [Measurements](#measurements).
 
+**Results (2026-12-24).** Source: GitHub, Render's logs and the browser, read by Sarthak and his
+reviewer (measured, not invented).
+
+- Release: #27 merged into `develop` at 10:41:16 IST; release #28 merged with a merge commit at
+  10:51:23 IST (`main` `853cb07`). No migration.
+- A first Render Manual Deploy at 10:46:26 IST, before the release was merged, checked out the old
+  `fc4ef57` (Phase 7) and only restarted the same code ("Database reachable (1842 ms)"). Harmless,
+  and caught by checking the "Checking out commit" line.
+- The second Manual Deploy started at 10:51:54 IST, checked out `853cb07`, built `dist/server.js`
+  168.3 kB, logged "Database reachable (796 ms)" and was live at 10:52:44 IST (about 50 s).
+- The second test account (username `adimin17`) was registered at 10:49:32 IST (`POST /auth/register`
+  `201` in 557 ms).
+- The checks ran 11:01–11:04 IST, plus Sarthak's Incognito window for the signed-out ones.
+- Check 1 passed: signed out, the three counts and "Sign in to follow".
+- Check 2 passed with the roles swapped: `riya06` followed the second account, with "Unfollow" and the
+  count + 1 at once; a fast double click sent DELETE then PUT, in order, and ended following; a
+  reload kept it.
+- Check 3 passed: the second account saw "Follows you" on `riya06`'s profile; `riya06`'s own profile
+  had no button.
+- Check 4 passed: `riya06` was on the second account's followers list, with no button on their own row;
+  on `riya06`'s Following list an unfollowed row kept its place, its "Follow" button and the focus,
+  and was gone after a reload.
+- Check 5 passed: signed out, the cached count caught up on the second reload, about a minute later.
+- Check 6 passed: `user.followed` and `user.unfollowed` with `userId`, `followeeId` and `changed` only.
+- API durations: [Measurements](#measurements).
+
+## Phase 9 release
+
+Phase 9 adds the personalized feed ([api.md](api.md#get-feed), [ADR 0024](adr/0024-feed.md)). **No
+migration**, no new variable, and `render.yaml` doesn't change, so **the merge doesn't deploy the API by
+itself**. In this order:
+
+**1. Release:** pull request `develop` → `main`, **Create a merge commit**.
+
+**2. Render: Manual Deploy**, only after GitHub shows the merge. Check that the deploy log's
+`Checking out commit …` names that merge commit.
+
+**3. Vercel** deploys `main` by itself. **Open no `/feed` page until Render's new deploy is live:** the
+old API answers `404`, so the feed would show "Your feed couldn't be loaded". Nothing wrong is cached.
+
+**4. Check, on production** (`riya06` and the second account):
+
+1. As `riya06`, follow the second account, then open `/feed`: its posts are there, newest first, and
+   your own aren't.
+2. Unfollow it and go back to `/feed`: its posts are gone.
+3. Following nobody: "Follow developers to fill your feed", then "Latest posts from everyone".
+4. Write a post on `/feed`: "Posted. View your post" opens it. Go back: the message is gone. Delete the
+   post.
+5. Signed out, open `/feed`: the sign-in page, and after signing in, `/feed` again.
+6. Render logs: `GET /api/v1/feed → 200` with its duration, and no post text.
+
+Record what you saw, and any timings, in [Measurements](#measurements).
+
 ## Smoke-test checks
 
 Run them on the production URLs. In PowerShell, set these first:
@@ -732,8 +790,8 @@ options and accepts the bypass until rate limiting is reworked (Phase 12) or dep
 
 ## Measurements
 
-Measured on 2026-12-17/18 (smoke test), 2026-12-18 (Phase 4 release) and 2026-12-23 (Phase 6
-and Phase 7 releases).
+Measured on 2026-12-17/18 (smoke test), 2026-12-18 (Phase 4 release), 2026-12-23 (Phase 6
+and Phase 7 releases) and 2026-12-24 (Phase 8 release).
 
 | Metric                                                                                                                    | Value                                                                                                                                                                                                                                                               | How                                                                                                                                                                                                   |
 | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -763,8 +821,12 @@ and Phase 7 releases).
 | Like, comment and post-states API durations, **production**, account `riya06`, 2026-12-23                                 | `PUT` like 9–10 ms; `DELETE` like 8–10 ms; `GET` post-states 3–9 ms (median 4 of 8); `POST` comment 14 ms (top-level) and 9 ms (reply); `GET` comments 6–54 ms (54 ms when the cache first filled); `GET` replies 7 ms; `DELETE` comment 8 ms; `POST /posts` 103 ms | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 | First requests after an idle spell, **production** (Phase 7 release, 2026-12-23)                                          | `GET /posts` 1,156 ms; after a later cold start, "Database reachable (2375 ms)", then an auth refresh of 260 ms                                                                                                                                                     | Render logs, read by Sarthak and his reviewer                                                                                                                                                         |
 | Like burst and comment queries, **locally** (2026-12-23)                                                                  | See [database.md](database.md#comments-and-likes-phase-7): 50 likes of one post 102 ms median per request in the API log vs 50 ms over 50 posts; comment pages 0.46–0.79 ms (median of 5)                                                                           |
-| Follow, follow-states and follow-list API durations, **production** (Phase 8 release)                                     | To be measured                                                                                                                                                                                                                                                      | Render access log lines                                                                                                                                                                               |
+| Phase 8 release and deploy, **production** (2026-12-24)                                                                   | Release #28 merged 10:51:23 IST; Render Manual Deploy of `853cb07` started 10:51:54 IST and was live at 10:52:44 IST (about 50 s); "Database reachable (796 ms)"; `dist/server.js` 168.3 kB                                                                         | GitHub and Render logs, read by Sarthak and his reviewer                                                                                                                                              |
+| Follow, follow-states and follow-list API durations, **production** (Phase 8 release, 2026-12-24)                         | `PUT` follow 8–21 ms (n=3); `DELETE` follow 11–12 ms (n=2); `GET` follow-states 3–6 ms (median 4, n=7); `GET` followers 6–11 ms (n=2); `GET` following 5 ms (n=2)                                                                                                   | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
+| Registering an account, **production** (2026-12-24), one run                                                              | `POST /auth/register` 557 ms                                                                                                                                                                                                                                        | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 | Follow queries, **locally** (2026-12-23)                                                                                  | See [database.md](database.md#follows-phase-8): list pages 0.26–0.42 ms, follow-states for 50 names 0.37–0.45 ms, one follow 0.89 ms (medians of 5)                                                                                                                 | `EXPLAIN (ANALYZE, BUFFERS)` on `pnpm db:seed:large`                                                                                                                                                  |
+| Feed query, **locally** (2026-12-24)                                                                                      | See [database.md](database.md#feed-phase-9): 3.53 ms for a typical viewer, 28.03 ms for 2,000 followees, at 1,000,000 posts (medians of 5)                                                                                                                          | `pnpm bench:feed`                                                                                                                                                                                     |
+| `GET /feed` API duration, **production** (Phase 9 release)                                                                | To be measured                                                                                                                                                                                                                                                      | Render access log lines                                                                                                                                                                               |
 
 What both runs support: **a `304` used none of GitHub's request limit** (`rateLimitRemaining` stayed
 at 4,999 throughout, locally and on production). Whether a `304` also saves time is open: locally
@@ -898,6 +960,11 @@ Findings:
   ([api.md](api.md#follows)). It holds no user id.
 - **No rate limit on reading follow lists or follow states** (Phase 12); follow changes are limited
   to 50 per user per 15 minutes.
+- **The feed has no live updates** (Phase 9): new posts by followed people appear on the next visit once
+  the loaded feed is 30 s old, or after a reload.
+- **The feed's cost grows with the number of people followed:** 28.03 ms for 2,000 followees, 40.85 ms
+  with index-only scans off (locally, [database.md](database.md#feed-phase-9)). No limit on follows yet.
+- **No rate limit on reading the feed** (Phase 12).
 - **Comments can't be edited,** and deleting a comment deletes its replies (by design, ADR 0022).
 - **No rate limit on reading comments or post states** (Phase 12); likes (100) and comments (30)
   are limited per user per 15 minutes.

@@ -10,6 +10,7 @@ import {
 import type { QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiFetch, apiFetchWithMeta } from './api-client';
+import { refreshFeedAfterFollow } from './feed-api';
 import type { ViewerState } from './viewer-state';
 
 /**
@@ -121,7 +122,8 @@ export function applyFollowResult(
  *
  * `refetchType: 'none'` marks without fetching now. On the viewer's own Following list an
  * unfollowed row then keeps its place, with a Follow button to undo it, instead of vanishing
- * under the pointer and the keyboard focus; the next visit fetches the list again.
+ * under the pointer and the keyboard focus; the next visit fetches the list again. The feed has no
+ * such buttons, so it has its own rule (refreshFeedAfterFollow).
  */
 export function afterFollowChange(
   queryClient: QueryClient,
@@ -144,6 +146,7 @@ export function afterFollowChange(
   }
   // The viewer's own followingCount moved too. No page shows it next to a Follow button.
   void invalidateOwnFollowState(queryClient, viewer, 'none');
+  void refreshFeedAfterFollow(queryClient, viewer.id);
 }
 
 /** The entries that hold the viewer themselves: their own counts changed. */
