@@ -1,7 +1,7 @@
 # Deployment
 
-DevConnect runs on four managed services, all on free plans: **Vercel** (web app), **Render** (API),
-**Neon** (PostgreSQL) and **Upstash** (Redis). This document is the runbook: how each one is set up,
+DevConnect runs on five managed services, all on free plans: **Vercel** (web app), **Render** (API),
+**Neon** (PostgreSQL), **Upstash** (Redis) and, since Phase 10, **Cloudinary** (images). This document is the runbook: how each one is set up,
 how a change is deployed, and what the deployment smoke test checks and measures.
 
 > **Scope today: the deployment smoke test** (Phase 0, adjustment #4). Only authentication exists,
@@ -19,9 +19,11 @@ flowchart LR
     L --> A["Express API<br/>Render free instance, Singapore"]
     A -->|"TLS, sslmode=verify-full"| N[("Neon PostgreSQL 18<br/>AWS Singapore")]
     A -->|"TLS, rediss://"| U[("Upstash Redis<br/>AWS Singapore")]
+    A -->|"HTTPS, uploads and deletions"| C["Cloudinary"]
+    B -->|"HTTPS, images"| C
 ```
 
-- The browser only ever talks to Vercel. Requests to `/api/*` are forwarded to Render by the rewrite
+- The browser talks to Vercel, and loads pictures from Cloudinary and GitHub. Requests to `/api/*` are forwarded to Render by the rewrite
   in `apps/web/next.config.ts`, so cookies stay first-party and the browser needs no CORS
   ([ADR 0006](adr/0006-auth-tokens-and-api-proxy.md)).
 - Most pages are prerendered (`○ Static` in the build output) and served from Vercel's CDN. Since
@@ -64,20 +66,29 @@ The Render service is defined in [`render.yaml`](../render.yaml), a Render Bluep
 are reviewed in pull requests like code, instead of living only in a dashboard. The lines that need
 a reason:
 
-| Setting                                    | Why                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `runtime: node`                            | Render's native Node.js runtime, so no Dockerfile yet (that's Phase 15). The Node version comes from `.nvmrc`.                                                                                                                                                                                                                                                                                               |
-| `buildCommand`                             | `corepack pnpm` runs exactly the pnpm in `packageManager` (12.11.2). `--filter @devconnect/api...` installs the API and what it depends on, not Next.js.                                                                                                                                                                                                                                                     |
-| `startCommand: node … dist/server.js`      | No `pnpm start` wrapper: one process fewer on a 512 MB machine, and Render's `SIGTERM` reaches the API, which then shuts down gracefully.                                                                                                                                                                                                                                                                    |
-| `healthCheckPath: /api/v1/health`          | Liveness, not readiness: Render restarts instances that fail it, and restarting the API doesn't fix a database outage.                                                                                                                                                                                                                                                                                       |
-| `autoDeployTrigger: 'off'`                 | Migrations are applied by hand until Phase 16, so deploys are too: code must never go live before the schema it expects. Exception: a push to `main` that changes this service's settings in `render.yaml` deploys at once through the Blueprint sync, whatever `autoDeployTrigger` says; one that leaves the settings as they are, a comment-only change included, doesn't (finding 4, observed both ways). |
-| `TRUST_PROXY_HOPS: '4'`                    | Measured in check E: Render's internal proxy, Cloudflare, Vercel's proxy, then the visitor ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).                                                                                                                                                                                                                                                           |
-| `WEB_ORIGIN`                               | The Vercel production URL. Not a secret, so it is reviewed here like any other setting instead of living only in the Dashboard.                                                                                                                                                                                                                                                                              |
-| `JWT_ACCESS_SECRET: generateValue: true`   | Render generates a random 256-bit value: the secret is created where it is used, and nobody needs to see it.                                                                                                                                                                                                                                                                                                 |
-| `DATABASE_URL`, `REDIS_URL`: `sync: false` | Secrets: typed into the Render Dashboard once, when the Blueprint is first applied. Never in Git.                                                                                                                                                                                                                                                                                                            |
-| `GITHUB_CLIENT_ID`                         | The production GitHub OAuth App's client ID (Phase 5). Public: it appears in every authorize URL, so it is reviewed here. A Dashboard copy would be overwritten by the next Blueprint sync.                                                                                                                                                                                                                  |
-| `GITHUB_CLIENT_SECRET`: `sync: false`      | The OAuth App's client secret. `sync: false` values are only prompted for when a Blueprint first creates a service, so on this existing service it is added by hand ([Phase 5 release](#phase-5-release), step 3).                                                                                                                                                                                           |
-| `SKIP_INSTALL_DEPS: 'true'`                | Our build command is the only installer; Render must not run `npm install` first (npm doesn't understand pnpm's `workspace:` dependencies).                                                                                                                                                                                                                                                                  |
+| Setting                                                                               | Why                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `runtime: node`                                                                       | Render's native Node.js runtime, so no Dockerfile yet (that's Phase 15). The Node version comes from `.nvmrc`.                                                                                                                                                                                                                                                                                               |
+| `buildCommand`                                                                        | `corepack pnpm` runs exactly the pnpm in `packageManager` (12.11.2). `--filter @devconnect/api...` installs the API and what it depends on, not Next.js.                                                                                                                                                                                                                                                     |
+| `startCommand: node … dist/server.js`                                                 | No `pnpm start` wrapper: one process fewer on a 512 MB machine, and Render's `SIGTERM` reaches the API, which then shuts down gracefully.                                                                                                                                                                                                                                                                    |
+| `healthCheckPath: /api/v1/health`                                                     | Liveness, not readiness: Render restarts instances that fail it, and restarting the API doesn't fix a database outage.                                                                                                                                                                                                                                                                                       |
+| `autoDeployTrigger: 'off'`                                                            | Migrations are applied by hand until Phase 16, so deploys are too: code must never go live before the schema it expects. Exception: a push to `main` that changes this service's settings in `render.yaml` deploys at once through the Blueprint sync, whatever `autoDeployTrigger` says; one that leaves the settings as they are, a comment-only change included, doesn't (finding 4, observed both ways). |
+| `TRUST_PROXY_HOPS: '4'`                                                               | Measured in check E: Render's internal proxy, Cloudflare, Vercel's proxy, then the visitor ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).                                                                                                                                                                                                                                                           |
+| `WEB_ORIGIN`                                                                          | The Vercel production URL. Not a secret, so it is reviewed here like any other setting instead of living only in the Dashboard.                                                                                                                                                                                                                                                                              |
+| `JWT_ACCESS_SECRET: generateValue: true`                                              | Render generates a random 256-bit value: the secret is created where it is used, and nobody needs to see it.                                                                                                                                                                                                                                                                                                 |
+| `DATABASE_URL`, `REDIS_URL`: `sync: false`                                            | Secrets: typed into the Render Dashboard once, when the Blueprint is first applied. Never in Git.                                                                                                                                                                                                                                                                                                            |
+| `GITHUB_CLIENT_ID`                                                                    | The production GitHub OAuth App's client ID (Phase 5). Public: it appears in every authorize URL, so it is reviewed here. A Dashboard copy would be overwritten by the next Blueprint sync.                                                                                                                                                                                                                  |
+| `GITHUB_CLIENT_SECRET`: `sync: false`                                                 | The OAuth App's client secret. `sync: false` values are only prompted for when a Blueprint first creates a service, so on this existing service it is added by hand ([Phase 5 release](#phase-5-release), step 3).                                                                                                                                                                                           |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`: `sync: false` | The Cloudinary account (Phase 10). Added by hand before the merge, like the GitHub secret ([Phase 10 release](#phase-10-release), step 3).                                                                                                                                                                                                                                                                   |
+| `MALLOC_ARENA_MAX: '2'`                                                               | Keeps memory from growing with every uploaded picture; see below.                                                                                                                                                                                                                                                                                                                                            |
+| `SKIP_INSTALL_DEPS: 'true'`                                                           | Our build command is the only installer; Render must not run `npm install` first (npm doesn't understand pnpm's `workspace:` dependencies).                                                                                                                                                                                                                                                                  |
+
+**`MALLOC_ARENA_MAX`** is read by Linux's C library, not by our code, so it is in neither `env.ts` nor
+`.env.example`. The library keeps freed memory in pools ("arenas") to hand it out again, by default up to 8
+per CPU core, and each pool keeps its own. Decoding a picture takes and frees a lot of memory on several
+threads, so the pools add up. In the reviewer's tests (Linux, 512 MB, no swap, peak of the whole process)
+60 pictures ended at 461 MB without the setting and at 283 MB with two pools. Render's free plan has
+512 MB, and a process that needs more is killed.
 
 ### Web app: Vercel project settings
 
@@ -94,22 +105,26 @@ Vercel's settings live in its dashboard for now:
 
 ### Environment variables
 
-| Variable                             | Service | Value                                                                                                    | Secret |
-| ------------------------------------ | ------- | -------------------------------------------------------------------------------------------------------- | ------ |
-| `NODE_ENV`                           | API     | `production` (render.yaml)                                                                               | no     |
-| `LOG_LEVEL`                          | API     | `info` (render.yaml)                                                                                     | no     |
-| `TRUST_PROXY_HOPS`                   | API     | `4` (render.yaml; measured in check E)                                                                   | no     |
-| `DATABASE_POOL_MAX`                  | API     | `10` (render.yaml)                                                                                       | no     |
-| `WEB_ORIGIN`                         | API     | `https://dev-connect.vercel.app` (render.yaml)                                                           | no     |
-| `JWT_ACCESS_SECRET`                  | API     | generated by Render                                                                                      | yes    |
-| `DATABASE_URL`                       | API     | Neon, direct connection, `?sslmode=verify-full`                                                          | yes    |
-| `REDIS_URL`                          | API     | Upstash, `rediss://…`                                                                                    | yes    |
-| `GITHUB_CLIENT_ID`                   | API     | the production OAuth App's client ID (render.yaml)                                                       | no     |
-| `GITHUB_CLIENT_SECRET`               | API     | the production OAuth App's client secret (Dashboard)                                                     | yes    |
-| `GITHUB_OAUTH_URL`, `GITHUB_API_URL` | API     | not set: default `https://github.com`, `https://api.github.com` (tests only point them at a fake GitHub) | no     |
-| `PORT`                               | API     | set by Render                                                                                            | no     |
-| `API_ORIGIN`                         | web     | the Render URL, e.g. `https://devconnect-api.onrender.com`                                               | no     |
-| `ENABLE_EXPERIMENTAL_COREPACK`       | web     | `1`                                                                                                      | no     |
+| Variable                                      | Service | Value                                                                                                    | Secret |
+| --------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------- | ------ |
+| `NODE_ENV`                                    | API     | `production` (render.yaml)                                                                               | no     |
+| `LOG_LEVEL`                                   | API     | `info` (render.yaml)                                                                                     | no     |
+| `TRUST_PROXY_HOPS`                            | API     | `4` (render.yaml; measured in check E)                                                                   | no     |
+| `DATABASE_POOL_MAX`                           | API     | `10` (render.yaml)                                                                                       | no     |
+| `WEB_ORIGIN`                                  | API     | `https://dev-connect.vercel.app` (render.yaml)                                                           | no     |
+| `JWT_ACCESS_SECRET`                           | API     | generated by Render                                                                                      | yes    |
+| `DATABASE_URL`                                | API     | Neon, direct connection, `?sslmode=verify-full`                                                          | yes    |
+| `REDIS_URL`                                   | API     | Upstash, `rediss://…`                                                                                    | yes    |
+| `GITHUB_CLIENT_ID`                            | API     | the production OAuth App's client ID (render.yaml)                                                       | no     |
+| `GITHUB_CLIENT_SECRET`                        | API     | the production OAuth App's client secret (Dashboard)                                                     | yes    |
+| `CLOUDINARY_CLOUD_NAME`                       | API     | the Cloudinary account's cloud name (Dashboard); public, it is in every image address                    | no     |
+| `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | API     | the account's API key pair (Dashboard)                                                                   | yes    |
+| `CLOUDINARY_API_URL`                          | API     | not set: default `https://api.cloudinary.com` (tests only point it at a fake)                            | no     |
+| `MALLOC_ARENA_MAX`                            | API     | `2` (render.yaml)                                                                                        | no     |
+| `GITHUB_OAUTH_URL`, `GITHUB_API_URL`          | API     | not set: default `https://github.com`, `https://api.github.com` (tests only point them at a fake GitHub) | no     |
+| `PORT`                                        | API     | set by Render                                                                                            | no     |
+| `API_ORIGIN`                                  | web     | the Render URL, e.g. `https://devconnect-api.onrender.com`                                               | no     |
+| `ENABLE_EXPERIMENTAL_COREPACK`                | web     | `1`                                                                                                      | no     |
 
 In production the API refuses to start without `NODE_ENV`, `WEB_ORIGIN` (https:// only) and
 `TRUST_PROXY_HOPS`: their local defaults would be wrong there. It also refuses a `DATABASE_URL`
@@ -119,7 +134,8 @@ the variable, never its value (`apps/api/src/config/env.ts`). Since Phase 5 it a
 start without `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` ("Set GITHUB_CLIENT_SECRET in
 production: GitHub linking needs the production OAuth App"), and with `GITHUB_OAUTH_URL` or
 `GITHUB_API_URL` set to anything but their defaults. Outside production the two client variables
-are both-or-neither.
+are both-or-neither. Since Phase 10 the three `CLOUDINARY_…` values follow the same rules: required in
+production, all or none elsewhere, and `CLOUDINARY_API_URL` can't be changed in production.
 
 **Secrets** go from the provider's dashboard straight into Render's (the database URL also once
 into the migration prompt, step 3), and nowhere else: not in Git, not in chat, not in a file. Each
@@ -476,6 +492,7 @@ Render before checking anything.
 | Down              | Effect                                                                                                                                                                                                                     |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Redis             | Starting a link answers `503` (the attempt can't be stored); a callback ends in `?github=error`; Refresh answers `503` (the lock can't be taken: fail closed, no duplicate GitHub calls). Rate limits fail open as before. |
+| Cloudinary        | Uploads answer `503` and the text of a post is kept; pictures don't load. Deleting posts and photos works, and the files are deleted later.                                                                                |
 | GitHub            | Linking ends in `?github=error`; Refresh answers `502` and records the failure on the account; profiles keep showing the last snapshot.                                                                                    |
 | GitHub rate limit | Refresh answers `503` with `Retry-After`. The app has 5,000 requests an hour; a `304` doesn't use one (measured locally, below).                                                                                           |
 
@@ -728,6 +745,56 @@ reviewer (measured, not invented).
   out of memory; not provable). The whole session was revoked and the user signed in again: the safe
   outcome, but a false alarm. See [Known limitations](#known-limitations).
 
+## Phase 10 release
+
+Phase 10 adds profile photos and one image per post ([api.md](api.md#images), ADRs
+[0025](adr/0025-image-upload-through-the-api.md), [0026](adr/0026-unattached-images-and-their-cleaner.md)
+and [0027](adr/0027-which-photo-is-shown.md)): **migration 0008, three new values in Render, and a changed
+`render.yaml`, so the merge deploys the API by itself.** In this order:
+
+**0. Cloudinary:** **Strict transformations** is on (Settings → Security). Pictures are stored under
+`prod/`, development's under `dev/`, so both can share one account.
+
+**1. Pre-check,** in Neon's SQL editor. Nothing ever wrote these columns, so expect `0 | 0`; stop if not:
+
+```sql
+SELECT (SELECT count(*) FROM posts WHERE image_url IS NOT NULL OR image_public_id IS NOT NULL),
+       (SELECT count(*) FROM users WHERE avatar_url IS NOT NULL OR avatar_public_id IS NOT NULL);
+```
+
+**2. Migrate** (step 3 of the first deploy, from an up-to-date `develop`): "Applied 1 new
+migration(s); 9 in total." The running API doesn't use the new table or columns, so it carries on.
+
+**3. Render → Environment:** add `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and
+`CLOUDINARY_API_SECRET`, then **Save only**. Without them the new version refuses to start, and the old one
+keeps serving.
+
+**4. Release:** pull request `develop` → `main`, **Create a merge commit**. Render deploys by itself,
+because `render.yaml` changed. Check under **Events** that the deploy names that merge commit. Open no page
+until it is live.
+
+**5. Check, on production** (`riya06` and the second account):
+
+1. Upload a profile photo: it shows on the profile, on a post and in the account panel. Change it, then
+   remove it: GitHub's photo is back, or the initials.
+2. Upload a photo taken with a phone held upright: it is upright.
+3. Write a post with a picture and a description. The other account sees it on `/feed`.
+4. Edit the post: a new description, then another picture, then none. "Edited" shows.
+5. A file just under 4 MB works, and so does a picture just under 12,582,912 pixels. Render stays up: no
+   restart under **Events**. Note both durations.
+6. Open a picture's address with `w_641` in place of `w_640`: `401`.
+7. Delete the post. In Neon, `SELECT count(*) FROM unattached_images;` gives `0`, and Cloudinary's Media
+   Library no longer has the pictures.
+8. Render logs: `image.deleted`, with ids, sizes and durations, but no file name and no description.
+
+Record what you saw, and any timings, in [Measurements](#measurements).
+
+**If uploads fail with "Images can't be saved right now":** the log line `image.upload_failed` holds
+Cloudinary's status. `401`: wrong values, or the account was suspended.
+
+**Rollback:** Render → Rollback to the previous deploy. The old code ignores the new columns and table; the
+triggers keep listing the images of deleted posts, and the next version deletes them.
+
 ## Smoke-test checks
 
 Run them on the production URLs. In PowerShell, set these first:
@@ -851,6 +918,9 @@ and Phase 7 releases) and 2026-12-24 (Phase 8 and Phase 9 releases).
 | Feed query, **locally** (2026-12-24)                                                                                      | See [database.md](database.md#feed-phase-9): 3.53 ms for a typical viewer, 28.03 ms for 2,000 followees, at 1,000,000 posts (medians of 5)                                                                                                                          | `pnpm bench:feed`                                                                                                                                                                                     |
 | Phase 9 release and deploy, **production** (2026-12-24)                                                                   | Release #30 merged 13:46:46 IST; Render Manual Deploy checked out `18b3ab3` at 13:47:22 IST and was live at 13:48:02 IST; "Database reachable (1811 ms)"; `dist/server.js` 169.6 kB                                                                                 | GitHub and Render logs, read by Sarthak and his reviewer                                                                                                                                              |
 | `GET /feed` API duration, **production** (Phase 9 release, 2026-12-24)                                                    | 3–11 ms (median 4, n=5)                                                                                                                                                                                                                                             | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
+| Phase 10 release, and uploads on **production**                                                                           | To be measured                                                                                                                                                                                                                                                      | [Phase 10 release](#phase-10-release), step 5                                                                                                                                                         |
+| Memory of the API while uploading                                                                                         | To be measured (Linux, 512 MB)                                                                                                                                                                                                                                      | The reviewer's test of the committed code                                                                                                                                                             |
+| Image processing and uploads, **locally** (2026-12-24)                                                                    | See [database.md](database.md#images-phase-10): 109 ms of CPU time for a shrunk photo, 344 ms for a phone photo (medians of 10); whole upload 1,740 and 2,342 ms (medians of 5)                                                                                     | `pnpm bench:images`; requests to the local API                                                                                                                                                        |
 | Other API durations, **production** (Phase 9 release, 2026-12-24)                                                         | `POST /posts` 79 and 13 ms; `PUT` follow 12 ms; `DELETE` follow 11 ms; `GET` post-states 3–8 ms (median 4, n=8); `DELETE /posts/:id` 12 ms; login 459 ms (right after the deploy) and 160 ms; auth refresh 14 and 15 ms                                             | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 
 What both runs support: **a `304` used none of GitHub's request limit** (`rateLimitRemaining` stayed
@@ -998,6 +1068,19 @@ Findings:
 - **Comments can't be edited,** and deleting a comment deletes its replies (by design, ADR 0022).
 - **No rate limit on reading comments or post states** (Phase 12); likes (100) and comments (30)
   are limited per user per 15 minutes.
+- **No moderation of pictures** (Phase 10). Anyone signed in can post any picture. On free accounts Cloudinary
+  checks uploads automatically, and flagged content can switch off **all** uploads (they answer `401`, ours
+  `503`).
+- **A deleted picture can stay visible for some minutes** to someone who has its address: we ask Cloudinary
+  to clear its caches, which takes time, and browsers keep their own copy.
+- **GitHub photos come from GitHub's servers,** which see the visitor's IP address
+  ([ADR 0027](adr/0027-which-photo-is-shown.md)).
+- **An animated WebP over 1 MB becomes a still picture:** the browser shrinks it before the API could refuse
+  it as animated.
+- **A failed deletion at Cloudinary has no timer:** it is tried again with the next upload, deletion or
+  start, 10 minutes later at the earliest ([ADR 0026](adr/0026-unattached-images-and-their-cleaner.md)).
+- **Cached comment pages show an old photo** until they are refreshed, like a changed name.
+- **At most 5 uploads at a time,** for everyone together; a sixth is asked to try again.
 
 ## Troubleshooting
 
