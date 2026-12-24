@@ -808,6 +808,35 @@ Cloudinary's status. `401`: wrong values, or the account was suspended.
 **Rollback:** Render → Rollback to the previous deploy. The old code ignores the new columns and table; the
 triggers keep listing the images of deleted posts, and the next version deletes them.
 
+**Results (2026-12-24).** Source: GitHub, Render's logs, Neon, Cloudinary and the browser, read by Sarthak
+and his reviewer (measured, not invented).
+
+- Release: #31 squash-merged into `develop` at 20:16:57 IST (`73cc6ad`). Sarthak ran migration 0008 after
+  the pre-check. Release #32 merged with a merge commit at 20:29:14 IST (`main` `7a050d2`).
+- Render deployed by itself ("Synced from Blueprint devconnect"): started 20:29, live 20:30 IST, 46.4 s,
+  "Database reachable (2262 ms)". No restart during the checks. Render's free plan shows no memory metrics.
+- The checks ran 20:31–20:46 IST, and all eight passed.
+- Check 1: a photo uploaded, changed and removed (initials again).
+- Check 2: a photo stored sideways came out upright, 1066 × 1600.
+- Check 3: the second account saw the post with its picture and description on `/feed`.
+- Check 4: a new description, another picture, then none; "edited" shows. The `PATCH` took 255 ms in the
+  browser.
+- Check 5: a 4,190,000-byte JPEG went through Vercel (`201`), and 10,000 bytes more got `413`. A
+  4096 × 3072 PNG made to be as slow as possible: `201`. An upload used twice: `400`.
+- Check 6: `w_640`, `w_1280` and the original answered `200`; `w_641`, and `w_640` as `.jpg`, `401`.
+- Check 7: after the deletes, `unattached_images` was empty and Cloudinary held only the pictures in use. A
+  removed picture's address answered `404`.
+- Check 8: log lines with ids, sizes and durations only.
+
+| Upload                             | Bytes received → stored | Processing + Cloudinary | Whole request (browser) |
+| ---------------------------------- | ----------------------- | ----------------------- | ----------------------- |
+| Photo                              | 20,230 → 17,394         | 34 + 2,005 ms           | not measured            |
+| Photo                              | 21,263 → 19,398         | 189 + 1,554 ms          | not measured            |
+| Phone photo, shrunk by the browser | 22,752 → 53,742         | 1,044 + 2,417 ms        | 3,706 ms                |
+| Code screenshot                    | 542,703 → 205,999       | 546 + 2,702 ms          | 4,153 ms                |
+| The 4.19 MB JPEG                   | 4,190,000 → 1,858,163   | 2,819 + 3,395 ms        | 8,042 ms                |
+| The slowest PNG                    | 155,564 → 23,161        | 7,592 + 2,218 ms        | 10,085 ms               |
+
 ## Smoke-test checks
 
 Run them on the production URLs. In PowerShell, set these first:
@@ -931,7 +960,7 @@ and Phase 7 releases) and 2026-12-24 (Phase 8 and Phase 9 releases).
 | Feed query, **locally** (2026-12-24)                                                                                      | See [database.md](database.md#feed-phase-9): 3.53 ms for a typical viewer, 28.03 ms for 2,000 followees, at 1,000,000 posts (medians of 5)                                                                                                                          | `pnpm bench:feed`                                                                                                                                                                                     |
 | Phase 9 release and deploy, **production** (2026-12-24)                                                                   | Release #30 merged 13:46:46 IST; Render Manual Deploy checked out `18b3ab3` at 13:47:22 IST and was live at 13:48:02 IST; "Database reachable (1811 ms)"; `dist/server.js` 169.6 kB                                                                                 | GitHub and Render logs, read by Sarthak and his reviewer                                                                                                                                              |
 | `GET /feed` API duration, **production** (Phase 9 release, 2026-12-24)                                                    | 3–11 ms (median 4, n=5)                                                                                                                                                                                                                                             | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
-| Phase 10 release, and uploads on **production**                                                                           | To be measured                                                                                                                                                                                                                                                      | [Phase 10 release](#phase-10-release), step 5                                                                                                                                                         |
+| Phase 10 release, and uploads on **production** (2026-12-24)                                                              | Release #32 merged 20:29:14 IST; live 20:30 IST after 46.4 s; "Database reachable (2262 ms)". Six uploads: processing 34–7,592 ms, Cloudinary 1,554–3,395 ms; whole request 3,706–10,085 ms (n=4)                                                                   | [Phase 10 release](#phase-10-release), results: API log, GitHub, Render and the browser, read by Sarthak and his reviewer                                                                             |
 | Memory of the API while uploading                                                                                         | At most 468 MB of 512 MB: [table below](#memory-while-uploading-phase-10)                                                                                                                                                                                           | The reviewer's test of the committed code                                                                                                                                                             |
 | Image processing and uploads, **locally** (2026-12-24)                                                                    | See [database.md](database.md#images-phase-10): 109 ms of CPU time for a shrunk photo, 344 ms for a phone photo (medians of 10); whole upload 1,740 and 2,342 ms (medians of 5)                                                                                     | `pnpm bench:images`; requests to the local API                                                                                                                                                        |
 | Other API durations, **production** (Phase 9 release, 2026-12-24)                                                         | `POST /posts` 79 and 13 ms; `PUT` follow 12 ms; `DELETE` follow 11 ms; `GET` post-states 3–8 ms (median 4, n=8); `DELETE /posts/:id` 12 ms; login 459 ms (right after the deploy) and 160 ms; auth refresh 14 and 15 ms                                             | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
@@ -1114,6 +1143,8 @@ Findings:
   start, 10 minutes later at the earliest ([ADR 0026](adr/0026-unattached-images-and-their-cleaner.md)).
 - **Cached comment pages show an old photo** until they are refreshed, like a changed name.
 - **At most 5 uploads at a time,** for everyone together; a sixth is asked to try again.
+- **Nobody has tested a real iPhone or Safari** (Phase 10).
+- **A tall picture loads the 1280 px file** although it is shown about 21rem wide (Phase 14).
 
 ## Troubleshooting
 
