@@ -88,7 +88,7 @@ export function GithubSection({ userId }: { userId: string }) {
       tone: 'status',
       text: publicPageUpdated
         ? 'GitHub account unlinked.'
-        : 'GitHub account unlinked. Your public profile may still show it for up to a day.',
+        : 'GitHub account unlinked. Your public profile may still show it for about a minute.',
     });
     // The buttons that had focus are gone: put focus somewhere sensible, on the heading.
     document.getElementById(headingId)?.focus();
@@ -232,7 +232,7 @@ function LinkedPanel({
         tone: 'status',
         text: updated
           ? 'Repositories refreshed.'
-          : 'Repositories refreshed. Your public profile may show the previous list for up to a day.',
+          : 'Repositories refreshed. Your public profile may show the previous list for about a minute.',
       });
     } catch (error) {
       announce({ tone: 'alert', text: errorText(error) });

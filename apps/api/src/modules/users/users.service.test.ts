@@ -15,6 +15,9 @@ const row: ProfileRow = {
   experience: [],
   education: [],
   skills: [{ name: 'Go', slug: 'go' }],
+  follower_count: 3,
+  following_count: 2,
+  post_count: 5,
   github: null,
 };
 
@@ -33,6 +36,9 @@ describe('toPublicProfile', () => {
       experience: [],
       education: [],
       skills: [{ name: 'Go', slug: 'go' }],
+      followerCount: 3,
+      followingCount: 2,
+      postCount: 5,
       github: null,
     });
   });

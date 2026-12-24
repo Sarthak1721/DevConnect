@@ -32,5 +32,5 @@ export function useProfileSave(userId: string) {
 export function savedMessage(publicPageUpdated: boolean): string {
   return publicPageUpdated
     ? 'Saved.'
-    : 'Saved. Your public profile may show the previous version for up to a day.';
+    : 'Saved. Your public profile may show the previous version for about a minute.';
 }

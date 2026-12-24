@@ -1,20 +1,11 @@
 'use client';
 
-import type { LikeResult, Post, PostState } from '@devconnect/shared';
-import { type Query, useMutation, useQueryClient } from '@tanstack/react-query';
+import type { Post, PostState } from '@devconnect/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useRef, useState } from 'react';
 import { useSession } from '@/hooks/use-session';
-import {
-  clickLike,
-  IDLE,
-  type LikeCounts,
-  type LikeLocal,
-  likeErrorMessage,
-  settleLike,
-  shownLike,
-} from '@/lib/like-state';
+import { useToggle } from '@/hooks/use-toggle';
 import {
   applyLikeResult,
   idsOfKey,
@@ -23,6 +14,13 @@ import {
   setLike,
   type Viewer,
 } from '@/lib/post-states-api';
+import { toggleErrorMessage, type ToggleMessages, type ToggleValue } from '@/lib/toggle-state';
+
+const MESSAGES: ToggleMessages = {
+  things: 'likes',
+  gone: 'This post no longer exists.',
+  failed: 'Your like could not be saved. Please try again.',
+};
 
 const CONTROL =
   'inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60';
@@ -59,76 +57,50 @@ export function LikeButton({ post, viewer }: { post: Post; viewer: Viewer }) {
       </button>
     );
   }
-  return <ActiveLikeButton postId={post.id} cached={shown} />;
+  return <ActiveLikeButton postId={post.id} cached={{ on: shown.liked, count: shown.likeCount }} />;
 }
 
-/**
- * The working button. One mutation scope per post (like:<postId>): TanStack Query runs one post's
- * requests one after another, in click order, and each is idempotent (PUT or DELETE), so the end
- * state is the last click's. The state logic is in lib/like-state.ts.
- */
-function ActiveLikeButton({ postId, cached }: { postId: string; cached: LikeCounts }) {
+/** The working button: hooks/use-toggle.ts, with one queue per post. */
+function ActiveLikeButton({ postId, cached }: { postId: string; cached: ToggleValue }) {
   const queryClient = useQueryClient();
   const session = useSession();
   const userId = session.status === 'authenticated' ? session.user.id : '';
-  const [local, setLocal] = useState<LikeLocal>(IDLE);
-  // The latest local state for event handlers and callbacks, which may run between renders
-  // (two clicks in a row, an answer arriving).
-  const latest = useRef<LikeLocal>(IDLE);
-
-  function update(next: LikeLocal) {
-    latest.current = next;
-    setLocal(next);
-  }
-
+  const statesKey = postStateKeys.all(userId);
   /** The post-state queries that hold this post (one per page it appears on). */
-  const holdsPost = (query: Query) => idsOfKey(query.queryKey).includes(postId);
+  const holds = (key: readonly unknown[]) => idsOfKey(key).includes(postId);
 
-  const mutation = useMutation({
-    scope: { id: `like:${postId}` },
-    mutationFn: (liked: boolean) => setLike(postId, liked),
-    // TanStack's optimistic-update recipe: stop refetches in flight, so an answer that left the
-    // API before this like can't overwrite it in the cache.
-    onMutate: () =>
-      queryClient.cancelQueries({ queryKey: postStateKeys.all(userId), predicate: holdsPost }),
-    // On the mutation itself, not mutate()'s callbacks: these still run if the card unmounts
-    // mid-request (a navigation), so the cache never misses an answer.
-    onSuccess: (result: LikeResult) => {
+  const { shown, error, toggle } = useToggle({
+    scope: `like:${postId}`,
+    cached,
+    statesKey,
+    holds,
+    send: (liked) => setLike(postId, liked),
+    onAnswer: (result) => {
       queryClient.setQueriesData<PostState[]>(
-        { queryKey: postStateKeys.all(userId), predicate: holdsPost },
+        { queryKey: statesKey, predicate: (query) => holds(query.queryKey) },
         (states) => states && applyLikeResult(states, postId, result),
       );
     },
-    onSettled: (_result, error) => {
-      update(settleLike(latest.current, error ? likeErrorMessage(error) : undefined));
-    },
+    errorMessage: (caught) => toggleErrorMessage(caught, MESSAGES),
   });
-
-  const shown = shownLike(local, cached);
-
-  function onClick() {
-    const { local: next, target } = clickLike(latest.current, cached);
-    update(next);
-    mutation.mutate(target.liked);
-  }
 
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <button
         type="button"
-        aria-pressed={shown.liked}
-        onClick={onClick}
-        className={`${CONTROL} ${shown.liked ? 'border-accent text-accent' : ''}`}
+        aria-pressed={shown.on}
+        onClick={toggle}
+        className={`${CONTROL} ${shown.on ? 'border-accent text-accent' : ''}`}
       >
-        <span aria-hidden="true">{shown.liked ? '♥' : '♡'}</span> Like
+        <span aria-hidden="true">{shown.on ? '♥' : '♡'}</span> Like
         <span className="text-muted">
-          {shown.likeCount}
-          <span className="sr-only"> {shown.likeCount === 1 ? 'like' : 'likes'}</span>
+          {shown.count}
+          <span className="sr-only"> {shown.count === 1 ? 'like' : 'likes'}</span>
         </span>
       </button>
-      {local.error && (
+      {error && (
         <span role="alert" className="text-sm text-danger">
-          {local.error}
+          {error}
         </span>
       )}
     </span>

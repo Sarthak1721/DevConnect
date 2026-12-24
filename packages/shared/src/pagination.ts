@@ -45,63 +45,82 @@ const ISO_MILLISECONDS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
  * clients pass it back unchanged instead of building their own, and so the format can change.
  */
 export function encodeCursor(cursor: KeysetCursor): string {
-  return toBase64Url(`${cursor.createdAt}|${cursor.id}`);
+  return encodeCursorParts(cursor.createdAt, cursor.id);
+}
+
+/** The cursor's position, or null when it isn't one we issued (see decodeCursorParts). */
+export function decodeCursor(value: string): KeysetCursor | null {
+  const parts = decodeCursorParts(value, isPossibleUuid);
+  return parts && { createdAt: parts.createdAt, id: parts.key };
 }
 
 /**
- * The cursor's position, or null when it isn't one we issued. Strict on purpose: exactly one
- * spelling per cursor (re-encoding must give the input back), a real instant with milliseconds,
- * and a well-formed id. A cursor goes into SQL as bound parameters only, but a strict check
- * turns a broken client into a clear 400 instead of a confusing page.
+ * The format under every cursor: an instant, and a key that breaks ties between rows created in
+ * the same millisecond. The key is the row's id in most lists, a username in the follow lists
+ * (follows.ts), where user ids must not leave the API.
  */
-export function decodeCursor(value: string): KeysetCursor | null {
+export function encodeCursorParts(createdAt: string, key: string): string {
+  return toBase64Url(`${createdAt}|${key}`);
+}
+
+/**
+ * Strict on purpose: exactly one spelling per cursor (re-encoding must give the input back), a
+ * real instant with milliseconds, and a key that passes `isKey`. A cursor goes into SQL as bound
+ * parameters only, but a strict check turns a broken client into a clear 400 instead of a
+ * confusing page.
+ */
+export function decodeCursorParts(
+  value: string,
+  isKey: (key: string) => boolean,
+): { createdAt: string; key: string } | null {
   if (value.length === 0 || value.length > CURSOR_MAX_LENGTH) return null;
   const text = fromBase64Url(value);
   if (text === null || toBase64Url(text) !== value) return null;
 
   const parts = text.split('|');
   if (parts.length !== 2) return null;
-  const [createdAt, id] = parts as [string, string];
+  const [createdAt, key] = parts as [string, string];
   if (!ISO_MILLISECONDS.test(createdAt)) return null;
   const date = new Date(createdAt);
   if (Number.isNaN(date.getTime()) || date.toISOString() !== createdAt) return null;
-  if (!isPossibleUuid(id)) return null;
-  return { createdAt, id };
+  if (!isKey(key)) return null;
+  return { createdAt, key };
 }
 
+const CURSOR_MESSAGE = 'Use the nextCursor of the previous page.';
+const LIMIT_MESSAGE = `Use a whole number from 1 to ${LIST_PAGE_MAX}.`;
+
 /**
- * Query string of every keyset-paginated list (posts, comments, replies). Express gives every
+ * Query string of a keyset-paginated list, for the cursor that `decode` reads. Express gives every
  * value as a string (or an array, for ?limit=1&limit=2, which is refused here like any other
  * non-string).
  */
-export const listQuerySchema = z.object({
-  cursor: z
-    .string({ error: 'Use the nextCursor of the previous page.' })
-    .transform((value, ctx) => {
-      const cursor = decodeCursor(value);
-      if (cursor === null) {
-        ctx.issues.push({
-          code: 'custom',
-          message: 'Use the nextCursor of the previous page.',
-          input: value,
-        });
-        return z.NEVER;
-      }
-      return cursor;
-    })
-    .optional(),
-  limit: z
-    .string({ error: `Use a whole number from 1 to ${LIST_PAGE_MAX}.` })
-    .regex(/^\d{1,2}$/, { error: `Use a whole number from 1 to ${LIST_PAGE_MAX}.` })
-    .transform(Number)
-    .pipe(
-      z
-        .number()
-        .min(1, { error: `Use a whole number from 1 to ${LIST_PAGE_MAX}.` })
-        .max(LIST_PAGE_MAX, { error: `Use a whole number from 1 to ${LIST_PAGE_MAX}.` }),
-    )
-    .default(LIST_PAGE_SIZE),
-});
+export function keysetQuerySchema<TCursor>(decode: (value: string) => TCursor | null) {
+  return z.object({
+    cursor: z
+      .string({ error: CURSOR_MESSAGE })
+      .transform((value, ctx) => {
+        const cursor = decode(value);
+        if (cursor === null) {
+          ctx.issues.push({ code: 'custom', message: CURSOR_MESSAGE, input: value });
+          return z.NEVER;
+        }
+        return cursor;
+      })
+      .optional(),
+    limit: z
+      .string({ error: LIMIT_MESSAGE })
+      .regex(/^\d{1,2}$/, { error: LIMIT_MESSAGE })
+      .transform(Number)
+      .pipe(
+        z.number().min(1, { error: LIMIT_MESSAGE }).max(LIST_PAGE_MAX, { error: LIMIT_MESSAGE }),
+      )
+      .default(LIST_PAGE_SIZE),
+  });
+}
+
+/** Query string of the lists paged by (createdAt, id): posts, comments, replies. */
+export const listQuerySchema = keysetQuerySchema(decodeCursor);
 
 export type ListQuery = z.output<typeof listQuerySchema>;
 
