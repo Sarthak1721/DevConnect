@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { logout, logoutEverywhere } from '@/lib/auth';
 
-/** Who is signed in, plus the two ways to sign out. A placeholder until the real feed (Phase 9). */
+/** Who is signed in, their profile links, and the two ways to sign out. */
 export function AccountPanel({ user }: { user: AuthUser }) {
   const [pending, setPending] = useState<'logout' | 'everywhere' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,10 +40,6 @@ export function AccountPanel({ user }: { user: AuthUser }) {
           View public profile
         </Link>
       </nav>
-
-      <p className="text-sm leading-relaxed text-muted">
-        For now your feed shows the latest posts from everyone.
-      </p>
 
       {error && (
         <p role="alert" className="text-sm text-danger">

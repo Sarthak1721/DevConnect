@@ -1,26 +1,32 @@
 'use client';
 
-import { type FormEvent, useRef, useState } from 'react';
+import Link from 'next/link';
+import { type FormEvent, useLayoutEffect, useRef, useState } from 'react';
 import { createPost } from '@/lib/posts-api';
 import { PostTextField } from './post-text-field';
 import { contentProblem, postErrorMessage, usePostCache } from './use-post-mutations';
 
 /**
  * Writing a post. The text is cleared only after the API has stored it, so it survives a failed
- * request; "Posted." is announced in a live region, and the post appears at the top of the list
- * below at once (usePostCache).
+ * request. "Posted." is announced in a live region, with a link to the post: the author's own posts
+ * aren't in their feed, so without it a new post would seem lost.
  */
 export function PostComposer() {
   const { afterCreate } = usePostCache();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [content, setContent] = useState('');
   const [error, setError] = useState<string>();
-  const [status, setStatus] = useState('');
+  const [postedId, setPostedId] = useState<string>();
   const [busy, setBusy] = useState(false);
+
+  // Next keeps a page's state when you leave it (React's <Activity> hides it and runs effect
+  // cleanups). Without this, "Posted." would still be here on the way back, linking to a post that
+  // may be deleted by then. The draft is kept on purpose.
+  useLayoutEffect(() => () => setPostedId(undefined), []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setStatus('');
+    setPostedId(undefined);
     const problem = contentProblem(content);
     if (problem) {
       setError(problem);
@@ -32,7 +38,7 @@ export function PostComposer() {
     try {
       const post = await createPost(content);
       setContent('');
-      setStatus('Posted.');
+      setPostedId(post.id);
       await afterCreate(post);
     } catch (caught) {
       setError(postErrorMessage(caught));
@@ -48,7 +54,7 @@ export function PostComposer() {
         value={content}
         onChange={(value) => {
           setContent(value);
-          if (status) setStatus('');
+          if (postedId) setPostedId(undefined);
         }}
         error={error}
         disabled={busy}
@@ -63,7 +69,14 @@ export function PostComposer() {
           {busy ? 'Posting…' : 'Post'}
         </button>
         <p role="status" className="text-sm text-success">
-          {status}
+          {postedId && (
+            <>
+              Posted.{' '}
+              <Link href={`/p/${postedId}`} className="font-medium underline underline-offset-4">
+                View your post
+              </Link>
+            </>
+          )}
         </p>
       </div>
     </form>

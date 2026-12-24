@@ -12,7 +12,14 @@ import { useSession } from '@/hooks/use-session';
  * This is about user experience, not security: the protection is on the API, which refuses
  * every request without a valid access token. Hiding a page in the browser protects nothing.
  */
-export function RequireAuth({ children }: { children: (user: AuthUser) => ReactNode }) {
+export function RequireAuth({
+  children,
+  loading,
+}: {
+  children: (user: AuthUser) => ReactNode;
+  /** Shown instead of the plain "Checking your session…" line. */
+  loading?: ReactNode;
+}) {
   const session = useSession();
   const router = useRouter();
 
@@ -25,9 +32,11 @@ export function RequireAuth({ children }: { children: (user: AuthUser) => ReactN
 
   if (session.status !== 'authenticated') {
     return (
-      <p role="status" className="font-mono text-sm text-muted">
-        Checking your session…
-      </p>
+      loading ?? (
+        <p role="status" className="font-mono text-sm text-muted">
+          Checking your session…
+        </p>
+      )
     );
   }
   return children(session.user);

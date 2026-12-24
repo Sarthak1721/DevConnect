@@ -1,7 +1,7 @@
 'use client';
 
 import type { PostPage } from '@devconnect/shared';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, type UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useEffect, useId, useRef } from 'react';
 import { usePostStates } from '@/hooks/use-post-states';
 import { fetchLatestPage, fetchUserPage, postKeys } from '@/lib/posts-api';
@@ -10,8 +10,8 @@ import { PostCard } from './post-card';
 export type PostListSource = { kind: 'latest' } | { kind: 'user'; username: string };
 
 /**
- * A list of posts, newest first. The first page arrives rendered by the server (from the remote
- * cache) and becomes the query's initialData; "Load more" fetches the next pages from the API
+ * A public list of posts, newest first. The first page arrives rendered by the server (from the
+ * remote cache) and becomes the query's initialData; "Load more" fetches the next pages from the API
  * with the previous page's cursor (TanStack Query's useInfiniteQuery).
  */
 export function PostList({
@@ -25,13 +25,6 @@ export function PostList({
   title: string;
   emptyText: string;
 }) {
-  const headingId = useId();
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const articles = useRef(new Map<string, HTMLElement>());
-  // Where focus goes once a deleted post has left the list (see onDeleted). A ref, not state:
-  // setting it must not render anything by itself.
-  const focusAfterDelete = useRef<string | null>(null);
-
   const query = useInfiniteQuery({
     queryKey: source.kind === 'latest' ? postKeys.latest() : postKeys.byUser(source.username),
     queryFn: ({ pageParam, signal }) =>
@@ -44,9 +37,38 @@ export function PostList({
     initialData: { pages: [initialPage], pageParams: [null] },
   });
 
-  const posts = query.data.pages.flatMap((page) => page.posts);
+  return <PostListView pages={query.data.pages} more={query} title={title} emptyText={emptyText} />;
+}
+
+/** The part of useInfiniteQuery's result that "Load more" needs. */
+type LoadMore = Pick<
+  UseInfiniteQueryResult,
+  'hasNextPage' | 'isFetchingNextPage' | 'isFetchNextPageError' | 'fetchNextPage'
+>;
+
+/** The loaded pages of any post list (public, or the personalized feed), and "Load more". */
+export function PostListView({
+  pages,
+  more,
+  title,
+  emptyText,
+}: {
+  pages: PostPage[];
+  more: LoadMore;
+  title: string;
+  /** Not needed by a caller that only shows the list when there are posts. */
+  emptyText?: string;
+}) {
+  const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const articles = useRef(new Map<string, HTMLElement>());
+  // Where focus goes once a deleted post has left the list (see onDeleted). A ref, not state:
+  // setting it must not render anything by itself.
+  const focusAfterDelete = useRef<string | null>(null);
+
+  const posts = pages.flatMap((page) => page.posts);
   // The viewer's likes and live counts: one request per loaded page (docs/adr/0021).
-  const viewerOf = usePostStates(query.data.pages.map((page) => page.posts.map((post) => post.id)));
+  const viewerOf = usePostStates(pages.map((page) => page.posts.map((post) => post.id)));
 
   // Runs when the list changes, which is when the deleted post has gone from the cache.
   useEffect(() => {
@@ -93,17 +115,17 @@ export function PostList({
           ))}
         </ul>
       )}
-      {query.hasNextPage && (
+      {more.hasNextPage && (
         <button
           type="button"
-          onClick={() => void query.fetchNextPage()}
-          disabled={query.isFetchingNextPage}
+          onClick={() => void more.fetchNextPage()}
+          disabled={more.isFetchingNextPage}
           className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
         >
-          {query.isFetchingNextPage ? 'Loading…' : 'Load more'}
+          {more.isFetchingNextPage ? 'Loading…' : 'Load more'}
         </button>
       )}
-      {query.isFetchNextPageError && (
+      {more.isFetchNextPageError && (
         <p role="alert" className="text-sm text-danger">
           More posts couldn&apos;t be loaded. Please try again.
         </p>
