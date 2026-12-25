@@ -58,6 +58,34 @@ export const RATE_LIMITS = {
   imageUploadPerUser: { name: 'image-upload', limit: 20, windowSeconds: 60 * 60, store: 'redis' },
   /** Searches per IP, posts and people together. Generous: a campus or office shares one IP. */
   searchPerIp: { name: 'search-ip', limit: 100, windowSeconds: 5 * 60, store: 'redis' },
+  /** Deleted posts and comments per user: tidying up, not a script emptying an account. */
+  contentDeletePerUser: {
+    name: 'content-delete',
+    limit: 60,
+    windowSeconds: 15 * 60,
+    store: 'redis',
+  },
+  /** Every other write under /users/me: the profile, skills, featured repositories, removals. */
+  profileSavePerUser: { name: 'profile-save', limit: 60, windowSeconds: 15 * 60, store: 'redis' },
+  /** Typing the current password to change it or to delete the account: guessing, like a sign-in. */
+  passwordConfirmPerUser: {
+    name: 'password-confirm',
+    limit: 10,
+    windowSeconds: 15 * 60,
+    store: 'redis',
+  },
+
+  // Volume, not guessing: these are cheap to count here, and may start again after a restart.
+
+  /** Browsers coming back from GitHub, per address. */
+  githubCallbackPerIp: {
+    name: 'github-callback',
+    limit: 60,
+    windowSeconds: 15 * 60,
+    store: 'memory',
+  },
+  /** GET /auth/me per user. Only the web app's Server Actions call it, once each. */
+  identityPerUser: { name: 'identity', limit: 200, windowSeconds: 15 * 60, store: 'memory' },
 } satisfies Record<string, RateLimitRule>;
 
 export type RateLimitCheck = { rule: RateLimitRule; key: string };
@@ -65,6 +93,11 @@ export type RateLimitCheck = { rule: RateLimitRule; key: string };
 /** The client's address as Express sees it (correct only if TRUST_PROXY_HOPS matches reality). */
 export function ipKey(req: Request): string {
   return `ip:${addressKey(req.ip)}`;
+}
+
+/** The signed-in user, by id. */
+export function userKey(userId: string): string {
+  return `user:${userId}`;
 }
 
 /** Emails are personal data: Redis only ever sees their SHA-256. */

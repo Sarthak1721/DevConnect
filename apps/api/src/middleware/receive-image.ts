@@ -1,7 +1,7 @@
 import { IMAGE_CONTENT_TYPES, IMAGE_MAX_BYTES, WRONG_IMAGE_TYPE_MESSAGE } from '@devconnect/shared';
 import express, { type Request, type RequestHandler, type Response } from 'express';
 import { AppError } from '../lib/errors';
-import { enforceRateLimits, RATE_LIMITS } from '../lib/rate-limit';
+import { enforceRateLimits, RATE_LIMITS, userKey } from '../lib/rate-limit';
 import { type UploadPlaces, uploadPlaces } from '../modules/images/image-queue';
 import { assertImageUploadAvailable } from '../modules/images/images.service';
 import { ImageRefusedError, type RefusalReason } from '../modules/images/process-image';
@@ -68,7 +68,7 @@ export function receiveImage(
     if (clientGone()) place.connectionClosed();
 
     try {
-      await enforceRateLimits([{ rule: RATE_LIMITS.imageUploadPerUser, key: `user:${userId}` }]);
+      await enforceRateLimits([{ rule: RATE_LIMITS.imageUploadPerUser, key: userKey(userId) }]);
       const file = await readBody(req, res, bodyTimeoutMs);
       await handler(req, res, file, clientGone);
     } catch (error) {

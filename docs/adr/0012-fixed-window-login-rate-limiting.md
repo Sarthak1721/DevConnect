@@ -1,6 +1,6 @@
 # 0012. Fixed-window rate limiting in Redis for login and sign-up, failing open
 
-- Status: Accepted (to be replaced by a token bucket in Phase 12)
+- Status: Superseded by [0031](0031-token-buckets.md)
 - Date: 2026-11-24
 
 ## Context

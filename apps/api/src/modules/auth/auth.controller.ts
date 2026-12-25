@@ -7,7 +7,7 @@ import {
 } from '@devconnect/shared';
 import type { Request, Response } from 'express';
 import { AppError } from '../../lib/errors';
-import { emailKey, enforceRateLimits, ipKey, RATE_LIMITS } from '../../lib/rate-limit';
+import { emailKey, enforceRateLimits, ipKey, RATE_LIMITS, userKey } from '../../lib/rate-limit';
 import { authOf } from '../../middleware/authenticate';
 import * as authService from './auth.service';
 import { clearSessionCookies, readRefreshCookie, setSessionCookies } from './refresh-cookie';
@@ -141,7 +141,9 @@ export async function logoutAll(req: Request, res: Response): Promise<void> {
 
 /** GET /api/v1/auth/me (credential: access token) */
 export async function me(req: Request, res: Response): Promise<void> {
-  const user = await authService.getCurrentUser(authOf(req).userId);
+  const { userId } = authOf(req);
+  await enforceRateLimits([{ rule: RATE_LIMITS.identityPerUser, key: userKey(userId) }]);
+  const user = await authService.getCurrentUser(userId);
   // A valid token for a user who no longer exists (deleted within the last 15 minutes).
   if (!user) throw sessionEnded();
 

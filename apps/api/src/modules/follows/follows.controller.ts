@@ -10,7 +10,7 @@ import {
 } from '@devconnect/shared';
 import type { Request, Response } from 'express';
 import { AppError } from '../../lib/errors';
-import { enforceRateLimits, RATE_LIMITS } from '../../lib/rate-limit';
+import { enforceRateLimits, RATE_LIMITS, userKey } from '../../lib/rate-limit';
 import { authOf } from '../../middleware/authenticate';
 import { profileNotFound, sessionEnded } from '../users/users.controller';
 import * as followsService from './follows.service';
@@ -38,7 +38,7 @@ async function changeFollow(req: Request, res: Response, following: boolean): Pr
   // Validation first: a malformed username costs no attempt.
   const username = usernameOf(req);
   const { userId } = authOf(req);
-  await enforceRateLimits([{ rule: RATE_LIMITS.followChangePerUser, key: `user:${userId}` }]);
+  await enforceRateLimits([{ rule: RATE_LIMITS.followChangePerUser, key: userKey(userId) }]);
 
   const result = await followsService.setFollow(userId, username, following);
   switch (result.outcome) {

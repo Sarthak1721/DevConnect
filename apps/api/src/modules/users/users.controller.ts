@@ -8,6 +8,7 @@ import {
 } from '@devconnect/shared';
 import type { Request, Response } from 'express';
 import { AppError } from '../../lib/errors';
+import { enforceRateLimits, RATE_LIMITS, userKey } from '../../lib/rate-limit';
 import { authOf } from '../../middleware/authenticate';
 import * as usersService from './users.service';
 
@@ -55,6 +56,7 @@ export async function getOwnProfile(req: Request, res: Response): Promise<void> 
 export async function updateOwnProfile(req: Request, res: Response): Promise<void> {
   const update = profileUpdateSchema.parse(req.body);
   const { userId } = authOf(req);
+  await enforceRateLimits([{ rule: RATE_LIMITS.profileSavePerUser, key: userKey(userId) }]);
 
   const profile = await usersService.updateOwnProfile(userId, update);
   if (!profile) throw sessionEnded();
@@ -71,6 +73,7 @@ export async function updateOwnProfile(req: Request, res: Response): Promise<voi
 export async function replaceOwnSkills(req: Request, res: Response): Promise<void> {
   const { skills } = skillsUpdateSchema.parse(req.body);
   const { userId } = authOf(req);
+  await enforceRateLimits([{ rule: RATE_LIMITS.profileSavePerUser, key: userKey(userId) }]);
 
   const result = await usersService.replaceOwnSkills(userId, skills);
   if (!result) throw sessionEnded();
