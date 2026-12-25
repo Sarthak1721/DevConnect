@@ -34,7 +34,7 @@ export function SearchForm() {
         </button>
       </div>
       <Suspense fallback={null}>
-        <SearchBoxSync boxId={id} />
+        <SearchBoxSync />
       </Suspense>
     </Form>
   );
