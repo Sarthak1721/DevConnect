@@ -36,7 +36,8 @@
     "bench:likes": "pnpm --filter @devconnect/api bench:likes",
     "bench:feed": "pnpm --filter @devconnect/api bench:feed",
     "bench:search": "pnpm --filter @devconnect/api bench:search",
-    "bench:images": "pnpm --filter @devconnect/api bench:images"
+    "bench:images": "pnpm --filter @devconnect/api bench:images",
+    "load-test": "pnpm --filter @devconnect/api load-test"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

@@ -21,6 +21,7 @@
     "bench:feed": "tsx --env-file-if-exists=.env scripts/bench-feed.ts",
     "bench:search": "tsx --env-file-if-exists=.env scripts/bench-search.ts",
     "bench:images": "tsx scripts/bench-images.ts",
+    "load-test": "tsx --env-file-if-exists=.env scripts/load-test.ts",
     "check:cloudinary": "tsx --env-file-if-exists=.env scripts/check-cloudinary.ts"
   },
   "dependencies": {
