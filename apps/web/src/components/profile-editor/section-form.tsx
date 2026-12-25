@@ -1,6 +1,7 @@
 'use client';
 
 import type { FormEventHandler, ReactNode } from 'react';
+import { keepFieldFocus } from '@/lib/keep-field-focus';
 
 type SectionFormProps = {
   /** Unique within the page; used for the heading's id. */
@@ -47,7 +48,7 @@ export function SectionForm({
         {description && <p className="text-sm text-muted">{description}</p>}
       </div>
 
-      <form onSubmit={onSubmit} noValidate className="space-y-5">
+      <form onSubmit={onSubmit} onMouseDown={keepFieldFocus} noValidate className="space-y-5">
         {children}
 
         {rootError && (
