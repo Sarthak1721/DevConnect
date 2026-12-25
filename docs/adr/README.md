@@ -41,6 +41,8 @@ new ADR that supersedes the old one and update the old one's status.
 | [0030](0030-random-page-cost.md)                         | `random_page_cost` = 1.1 for the whole database                            | Accepted           |
 | [0031](0031-token-buckets.md)                            | Rate limits: token buckets in Redis, in memory when it fails               | Accepted           |
 | [0032](0032-prove-requests-come-through-vercel.md)       | Prove requests come through Vercel: a secret header                        | Accepted           |
+| [0033](0033-security-headers-for-pages.md)               | Security headers for pages: a static Content-Security-Policy               | Accepted           |
+| [0034](0034-password-change-and-account-deletion.md)     | Passwords and account deletion: one hash at a time, guarded writes         | Accepted           |
 
 ## Template
 

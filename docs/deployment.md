@@ -131,10 +131,14 @@ They live in Cloudinary's dashboard, under Settings → Security:
 | `CLOUDINARY_CLOUD_NAME`                       | API     | the Cloudinary account's cloud name (Dashboard); public, it is in every image address                    | no     |
 | `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | API     | the account's API key pair (Dashboard)                                                                   | yes    |
 | `CLOUDINARY_API_URL`                          | API     | not set: default `https://api.cloudinary.com` (tests only point it at a fake)                            | no     |
+| `PWNED_PASSWORDS_URL`                         | API     | not set: default `https://api.pwnedpasswords.com` (tests only point it at a fake)                        | no     |
+| `PROXY_SECRETS`                               | API     | the same secret as `PROXY_SECRET` (Dashboard); two, separated by a comma, while replacing it             | yes    |
+| `REQUIRE_PROXY_SECRET`                        | API     | `true` (Dashboard), set only after the web app sends the secret ([Phase 12 release](#phase-12-release))  | no     |
 | `MALLOC_ARENA_MAX`                            | API     | `2` (render.yaml)                                                                                        | no     |
 | `GITHUB_OAUTH_URL`, `GITHUB_API_URL`          | API     | not set: default `https://github.com`, `https://api.github.com` (tests only point them at a fake GitHub) | no     |
 | `PORT`                                        | API     | set by Render                                                                                            | no     |
 | `API_ORIGIN`                                  | web     | the Render URL, e.g. `https://devconnect-api.onrender.com`                                               | no     |
+| `PROXY_SECRET`                                | web     | 32 random bytes, Production and Preview ([ADR 0032](adr/0032-prove-requests-come-through-vercel.md))     | yes    |
 | `ENABLE_EXPERIMENTAL_COREPACK`                | web     | `1`                                                                                                      | no     |
 
 In production the API refuses to start without `NODE_ENV`, `WEB_ORIGIN` (https:// only) and
@@ -146,7 +150,10 @@ start without `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` ("Set GITHUB_CLIENT_
 production: GitHub linking needs the production OAuth App"), and with `GITHUB_OAUTH_URL` or
 `GITHUB_API_URL` set to anything but their defaults. Outside production the two client variables
 are both-or-neither. Since Phase 10 the three `CLOUDINARY_…` values follow the same rules: required in
-production, all or none elsewhere, and `CLOUDINARY_API_URL` can't be changed in production.
+production, all or none elsewhere, and `CLOUDINARY_API_URL` can't be changed in production. Since Phase 12
+the same goes for `PWNED_PASSWORDS_URL`; a secret in `PROXY_SECRETS` needs 32 characters or more, and
+`REQUIRE_PROXY_SECRET=true` without one refuses to start. How to replace a secret:
+[security.md](security.md#replacing-a-secret).
 
 **Secrets** go from the provider's dashboard straight into Render's (the database URL also once
 into the migration prompt, step 3), and nowhere else: not in Git, not in chat, not in a file. Each
@@ -357,8 +364,8 @@ Record the numbers in [Measurements](#measurements).
   a browser, `Googlebot/2.1` and `facebookexternalhit/1.1` alike.
 - The function calls the API directly at `API_ORIGIN`, not through the `/api` rewrite. Those calls
   carry no `X-Forwarded-For` from a visitor, so the API's `req.ip` for them is a Vercel egress
-  address. Harmless today: `GET /users/:username` and `GET /auth/me` aren't rate-limited and
-  nothing else keys on that IP ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).
+  address. They carry our secret instead (`x-devconnect-via: web:…`), and the address rule doesn't count
+  them ([ADR 0032](adr/0032-prove-requests-come-through-vercel.md)).
 
 ### How the post pages are served
 
@@ -367,12 +374,12 @@ posts streamed in by the `sin1` function from the remote cache (Runtime Cache on
 first pages are cached; "Load more" asks the API from the browser. `/u/<username>` streams its
 Posts section separately, so a new post never expires the profile.
 
-| Cached read (`apps/web/src/lib/server/`)          | Tags                                                     | Lifetime                                  |
-| ------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------- |
-| One post (`/p/<id>`)                              | `post:<id>`, then `author:<username>` once it is fetched | `'frequent'`; a missing post `'minutes'`  |
-| Its first page of comments (`/p/<id>`, Phase 7)   | `comments:<id>`                                          | `'frequent'`; a missing post `'minutes'`  |
-| An author's first page (`/u/<username>`)          | `user-posts:<username>`, `author:<username>`             | `'frequent'`; an unknown name `'minutes'` |
-| Latest posts (`/explore`, below an empty `/feed`) | `latest-posts`                                           | `'frequent'`                              |
+| Cached read (`apps/web/src/lib/server/`)          | Tags                                                        | Lifetime                                  |
+| ------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------- |
+| One post (`/p/<id>`)                              | `post:<id>`, then `author:<username>` once it is fetched    | `'frequent'`; a missing post `'minutes'`  |
+| Its first page of comments (`/p/<id>`, Phase 7)   | `comments:<id>`, then `author:<username>` of each commenter | `'frequent'`; a missing post `'minutes'`  |
+| An author's first page (`/u/<username>`)          | `user-posts:<username>`, `author:<username>`                | `'frequent'`; an unknown name `'minutes'` |
+| Latest posts (`/explore`, below an empty `/feed`) | `latest-posts`, then `author:<username>` of each author     | `'frequent'`                              |
 
 **`/feed` is private (Phase 9, [ADR 0024](adr/0024-feed.md)).** The browser fetches it from
 `GET /feed` with the access token, and the answer is `no-store`: it is never in the HTML or in the
@@ -910,6 +917,73 @@ and his reviewer (measured, not invented).
 | `GET /search/posts`  | 72 ms (first after the deploy), then 5, 7, 6, 8, 11, 5, 5, 7 and 6 ms; median of the ten 6.5 ms | 311, 424, 149, 150, 172, 161, 161, 304 and 153 ms; median 161 ms |
 | `GET /search/people` | 35, 40 and 10 ms                                                                                | 163, 197 and 166 ms                                              |
 
+## Phase 12 release
+
+Phase 12 adds rate limits for everything, the proof that requests come through the website, changing the
+password, deleting the account, and security headers ([security.md](security.md), ADRs
+[0031](adr/0031-token-buckets.md) to [0034](adr/0034-password-change-and-account-deletion.md)). **One migration,
+three new variables, and a firewall rule.** In this order:
+
+**0. The secret,** before anything else. PowerShell puts it straight into the clipboard:
+
+```powershell
+$bytes = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+[Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_') | Set-Clipboard
+```
+
+Paste the same value in both places, then copy something else:
+
+- Vercel → Settings → Environment Variables: `PROXY_SECRET`, for Production **and** Preview, marked sensitive.
+- Render → Environment: `PROXY_SECRETS`, **Save only**. Don't add `REQUIRE_PROXY_SECRET` yet.
+
+**1. Migrate** (step 3 of the first deploy, from an up-to-date `develop`): "Applied 1 new migration(s); 12 in
+total." The running API uses neither the new column nor the new index.
+
+**2. Release:** pull request `develop` → `main`, **Create a merge commit**. Vercel deploys the web app by itself.
+Render may or may not: `render.yaml` changes, but its new variables have no values in it. Look at Render → Events;
+if no deploy has started after two minutes, **Manual Deploy → Deploy latest commit**. Either way, check that it
+names the merge commit. Until it is live, the new account page can't save anything.
+
+**3. Does the secret arrive?** With `$web` and `$api` as in the [smoke test](#smoke-test-checks):
+
+```powershell
+curl.exe -s "$web/api/v1/health"   # "via":"edge"
+curl.exe -s "$api/api/v1/health"   # "via":"direct"
+```
+
+Then open a post you haven't opened today and look at Render's log: the page's own request says `"via":"web"`.
+
+If Vercel's answer says `direct`, add `PROXY_SECRET` again as a readable variable (not sensitive) and redeploy: a
+changed variable reaches new deployments only. Still `direct`? **Stop here.** Nothing is broken, only step 4 has
+to wait; the reviewer has a second way.
+
+**4. Only now:** Render → Environment → `REQUIRE_PROXY_SECRET` = `true`, **Save and deploy**. Then
+[check F](#smoke-test-checks) prints `403`, and the website still works.
+
+**5. The firewall:** Vercel → Firewall → Configure → New Rule. If the request path does **not** start with
+`/_next/`: Rate Limit, fixed window, 60 seconds, 3,000 requests, key IP address, then answer 429. Publish it. (The
+Hobby plan has one such rule per project, and 1,000,000 allowed requests a month count towards it.)
+
+**6. Check, on production:**
+
+1. DevTools → Network → the home page: `content-security-policy`, `strict-transport-security` and the others.
+2. No red line in the Console on the home page, `/explore`, a post with a picture, a profile with a GitHub photo,
+   `/search`, `/feed`, both settings pages and an unknown address.
+3. Sign up with a password that has leaked, for example `correcthorsebatterystaple`: refused at the password field.
+4. Make a throwaway account and sign in with it in a second browser too. Change its password in the first: that one
+   stays signed in, the second is signed out at its next refresh (reload the page).
+5. Let it write a post and a comment on another post, then delete the account: the home page says "Your account is
+   deleted.", and its profile, its post and its comment are gone, also from `/explore`.
+6. Link and unlink GitHub.
+7. Render's logs after a sign-in: no warning about the rate limiter. (Upstash accepts the script. A local test
+   can't show that.)
+
+Record what you saw in [Measurements](#measurements).
+
+**Rollback:** first Render → `REQUIRE_PROXY_SECRET` = `false`, Save and deploy: the previous web app doesn't send
+the secret with its own calls. Then Render → Rollback, and Vercel → the previous deployment. The migration stays.
+
 ## Smoke-test checks
 
 Run them on the production URLs. In PowerShell, set these first:
@@ -990,8 +1064,9 @@ A key `rl:login-ip:ip:203.0.113.50:…` means anyone calling Render directly can
 counted under, so per-IP limits can be bypassed. The per-account limit still holds (it is keyed on
 the email). Fixing it means proving that requests come through our proxy. On 2026-12-17 this
 happened (see the results below); [ADR 0013](adr/0013-client-ip-behind-proxy-chain.md) weighs the
-options and accepts the bypass until rate limiting is reworked (Phase 12) or deployment is
-(Phase 16).
+options. **Since Phase 12** ([ADR 0032](adr/0032-prove-requests-come-through-vercel.md)) the same command must
+print `403`: the API answers only what comes through the website. (The keys no longer end in a window, either:
+`rl:login-ip:ip:<address>`.)
 
 ## Measurements
 
@@ -1140,15 +1215,13 @@ Findings:
 - **Cold starts.** The first request after 15 idle minutes waits while Render wakes the instance:
   about a minute according to Render, 23.81 s measured on 2026-12-18 (an earlier run about 24 s).
   Free tier only; paid instances don't sleep.
-- **Direct access to Render** lets a caller choose the IP its login and sign-up attempts count
-  against: confirmed by check F, and accepted until Phase 12/16
-  ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)). The per-account limit still holds.
 - **Argon2 on 0.1 CPU.** The hashing parameters were sized for a full core
   ([auth.md](auth.md#what-the-hashing-cost-buys)); on a tenth of one, each login takes longer and
   fewer fit in a second. Measured: a whole successful login, as the API times it (Argon2 plus the
   database and Redis calls), took a median of 193.5 ms (n=4); for comparison, one hash alone took
-  49.6 ms on the laptop's full core. The parameters stay: they're the OWASP minimum, and the limits
-  keep load in check.
+  49.6 ms on the laptop's full core. The parameters stay: they're the OWASP minimum. Since Phase 12 one
+  hash runs at a time, so a burst of sign-ins waits in line instead of failing
+  ([ADR 0034](adr/0034-password-change-and-account-deletion.md)).
 - **Manual migrations and deploys,** run from one person's machine. Phase 16 moves both into CI.
 - **Preview deployments** use the production API, and their sign-ins get `403`: `WEB_ORIGIN` trusts
   one origin. That's the CSRF check working, not a bug.
@@ -1157,51 +1230,39 @@ Findings:
   behave as misses, so every profile visit would wait for the API (and Render's cold start). To be
   confirmed the first time it happens; watch the usage in the Vercel dashboard.
 - **"Not found" entries.** Anyone can request many valid-looking unknown names; each is cached as a
-  miss for a few minutes, using cache writes. No rate limit until Phase 12.
-- **No rate limits** on profile and skill writes, skill autocomplete or the page's Server Action
-  (Phase 12). They need a valid account (except autocomplete), and the Server Action only flushes the
-  caller's own profile.
+  miss for a few minutes, using cache writes, and so are random post ids. Only Vercel's firewall rule limits
+  this: 3,000 requests a minute per address.
 - **`200` for unknown profiles and capitalised URLs** (see [How the profile page is
   served](#how-the-profile-page-is-served)). Search engines read the `noindex` and the canonical
   link; a real `404`/`308` would need a `proxy.ts` running on every `/u/*` request.
 - **GitHub snapshots go stale.** There is no background refresh (Render's free plan has no worker):
   a snapshot is as fresh as its last link or Refresh. At most 100 repositories, the most recently
   pushed ([ADR 0018](adr/0018-github-repo-snapshot-refresh.md)).
-- **The GitHub callback has no per-IP rate limit.** Attempts are bounded by the per-user limit on
-  starting one (10 per 15 minutes); Phase 12 adds per-IP limits.
 - **Relative canonical link.** `alternates.canonical` is `/u/<username>`, relative, because no site
   URL is configured (`metadataBase`). Phase 14 sets `metadataBase` from Vercel's system variable
   `VERCEL_PROJECT_PRODUCTION_URL`, with no new variable.
 
-- **Any signed-in user can expire `latest-posts`** (through either Server Action), at most once per
-  call; that only makes the next `/explore` visit fetch from the API. Rate limits for actions:
-  Phase 12.
-- **Random post ids fill the cache with misses** for minutes each, like unknown profile names.
+- **Any signed-in user can expire `latest-posts`** (through `refreshPostPages`), at most once per
+  call; that only makes the next `/explore` visit fetch from the API. Each call counts against the person's
+  200 identity lookups per 15 minutes.
 - **`/explore` can be up to 60 s behind** other people's posts (the author's own change shows at
   once). After a week with no visit, the first visit waits for the API.
-- **No rate limit on reading posts** (Phase 12); creating (10) and editing (30) are limited per user
-  per 15 minutes.
 - **Any signed-in user can expire any post's comments** (`refreshComments`), at most once per call;
-  that only makes the next visit to that post fetch its comments from the API. Rate limits for
-  actions: Phase 12.
+  that only makes the next visit to that post fetch its comments from the API. Limited like the action
+  above.
 - **Cached counts can be about a minute old** for signed-out visitors (signed-in viewers get live
   counts, above), and the comment count in a cached comments heading likewise.
-- **A renamed commenter's old name can show** on a cached comments page for about a minute:
-  comment pages carry no `author:` tags, so a profile save doesn't expire them.
 - **Follower, following and post counts can be about a minute old** for signed-out visitors
   (Phase 8); signed-in viewers get live counts.
 - **A follow list's cursor reveals a time:** when the follow in the page's last row was made
   ([api.md](api.md#follows)). It holds no user id.
-- **No rate limit on reading follow lists or follow states** (Phase 12); follow changes are limited
-  to 50 per user per 15 minutes.
 - **The feed has no live updates** (Phase 9): new posts by followed people appear on the next visit once
   the loaded feed is 30 s old, or after a reload.
 - **The feed's cost grows with the number of people followed:** 28.03 ms for 2,000 followees, 40.85 ms
   with index-only scans off (locally, [database.md](database.md#feed-phase-9)). No limit on follows yet.
-- **No rate limit on reading the feed** (Phase 12).
 - **Comments can't be edited,** and deleting a comment deletes its replies (by design, ADR 0022).
-- **No rate limit on reading comments or post states** (Phase 12); likes (100) and comments (30)
-  are limited per user per 15 minutes.
+- **Reading has one limit for everything** (Phase 12): 300 requests at once and 20 a second per address. People
+  behind one address, like a campus, share it.
 - **No moderation of pictures** (Phase 10). Anyone signed in can post any picture. On free accounts Cloudinary
   checks uploads automatically, and flagged content can switch off **all** uploads (they answer `401`, ours
   `503`).
@@ -1213,16 +1274,21 @@ Findings:
   it as animated.
 - **A failed deletion at Cloudinary has no timer:** it is tried again with the next upload, deletion or
   start, 10 minutes later at the earliest ([ADR 0026](adr/0026-unattached-images-and-their-cleaner.md)).
-- **Cached comment pages show an old photo** until they are refreshed, like a changed name.
 - **At most 5 uploads at a time,** for everyone together; a sixth is asked to try again.
 - **Nobody has tested a real iPhone or Safari** (Phase 10).
 - **A tall picture loads the 1280 px file** although it is shown about 21rem wide (Phase 14).
 - **Search finds whole words only,** and corrects typos in names but not in posts. Two swapped letters, or a
   typo in a short name, are still missed ([ADR 0029](adr/0029-people-search.md)).
-- **The limit on searches is per IP address,** so it can be dodged like the other limits per IP
-  ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md), Phase 12).
+- **The limit on searches is per address:** people behind one address share it.
 - **What people search for stands in the address** (`/search?q=…`), so it is in their browser history, and
   Vercel's request logs show it, in a request's details. Our logs don't.
+- **An access token still works for up to 15 minutes** after the password was changed or the account deleted
+  (Phase 12). It can't be revoked.
+- **The limits kept in memory start fresh** whenever the API restarts, and so do all others while Redis is down.
+- **A deleted account's username is free at once,** and someone else can take it.
+- **Leaked passwords are accepted while Pwned Passwords is down** or slower than 2 seconds. The log says so.
+- **Nobody is told by email that their password was changed:** we send no email yet.
+- **Vercel's toolbar doesn't work on previews:** our Content-Security-Policy blocks it.
 
 ## Troubleshooting
 
@@ -1259,5 +1325,4 @@ Findings:
 - The API ships as the Phase 15 Docker image (`runtime: docker` in `render.yaml`).
 - A GitHub Actions job applies migrations (expand → contract, guarded by an advisory lock), then
   triggers the deploy; `autoDeployTrigger` becomes `checksPass`.
-- Database channel binding, and a decision on direct access to Render (check F,
-  [ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).
+- Database channel binding.
