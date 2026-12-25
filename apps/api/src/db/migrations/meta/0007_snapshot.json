@@ -145,8 +145,12 @@
           "name": "refresh_tokens_user_id_users_id_fk",
           "tableFrom": "refresh_tokens",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -255,8 +259,12 @@
           "name": "follows_follower_id_users_id_fk",
           "tableFrom": "follows",
           "tableTo": "users",
-          "columnsFrom": ["follower_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "follower_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -264,8 +272,12 @@
           "name": "follows_followee_id_users_id_fk",
           "tableFrom": "follows",
           "tableTo": "users",
-          "columnsFrom": ["followee_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "followee_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -273,7 +285,10 @@
       "compositePrimaryKeys": {
         "follows_pkey": {
           "name": "follows_pkey",
-          "columns": ["follower_id", "followee_id"]
+          "columns": [
+            "follower_id",
+            "followee_id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -376,8 +391,12 @@
           "name": "github_accounts_user_id_users_id_fk",
           "tableFrom": "github_accounts",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -526,8 +545,12 @@
           "name": "github_repositories_user_id_github_accounts_user_id_fk",
           "tableFrom": "github_repositories",
           "tableTo": "github_accounts",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["user_id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "user_id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -672,8 +695,12 @@
           "name": "comments_post_id_posts_id_fk",
           "tableFrom": "comments",
           "tableTo": "posts",
-          "columnsFrom": ["post_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "post_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -681,8 +708,12 @@
           "name": "comments_author_id_users_id_fk",
           "tableFrom": "comments",
           "tableTo": "users",
-          "columnsFrom": ["author_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "author_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -690,8 +721,14 @@
           "name": "comments_parent_same_post_fk",
           "tableFrom": "comments",
           "tableTo": "comments",
-          "columnsFrom": ["parent_id", "post_id"],
-          "columnsTo": ["id", "post_id"],
+          "columnsFrom": [
+            "parent_id",
+            "post_id"
+          ],
+          "columnsTo": [
+            "id",
+            "post_id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -701,7 +738,10 @@
         "comments_id_post_key": {
           "name": "comments_id_post_key",
           "nullsNotDistinct": false,
-          "columns": ["id", "post_id"]
+          "columns": [
+            "id",
+            "post_id"
+          ]
         }
       },
       "policies": {},
@@ -769,8 +809,12 @@
           "name": "post_likes_user_id_users_id_fk",
           "tableFrom": "post_likes",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -778,8 +822,12 @@
           "name": "post_likes_post_id_posts_id_fk",
           "tableFrom": "post_likes",
           "tableTo": "posts",
-          "columnsFrom": ["post_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "post_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -787,7 +835,10 @@
       "compositePrimaryKeys": {
         "post_likes_pkey": {
           "name": "post_likes_pkey",
-          "columns": ["user_id", "post_id"]
+          "columns": [
+            "user_id",
+            "post_id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -945,8 +996,12 @@
           "name": "posts_author_id_users_id_fk",
           "tableFrom": "posts",
           "tableTo": "users",
-          "columnsFrom": ["author_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "author_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1124,8 +1179,12 @@
           "name": "user_skills_user_id_users_id_fk",
           "tableFrom": "user_skills",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1133,8 +1192,12 @@
           "name": "user_skills_skill_id_skills_id_fk",
           "tableFrom": "user_skills",
           "tableTo": "skills",
-          "columnsFrom": ["skill_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "skill_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1142,7 +1205,10 @@
       "compositePrimaryKeys": {
         "user_skills_pkey": {
           "name": "user_skills_pkey",
-          "columns": ["user_id", "skill_id"]
+          "columns": [
+            "user_id",
+            "skill_id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -1224,8 +1290,12 @@
           "name": "profiles_user_id_users_id_fk",
           "tableFrom": "profiles",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }

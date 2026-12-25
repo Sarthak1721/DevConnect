@@ -37,6 +37,8 @@ Next.js 16 differs from older versions: read `apps/web/AGENTS.md` before changin
 
 - `pnpm install --frozen-lockfile` · `pnpm dev` (API :4000, web :3000)
 - `pnpm check`: format, lint, typecheck, unit tests
+- `pnpm format`: applies the format. Never run Prettier inside a package folder: there it doesn't see
+  the root's `.prettierignore`
 - `pnpm infra:up`, then `pnpm test:integration` (Docker Desktop must be running: if it isn't, ask
   Sarthak to start it)
 - `pnpm build` · `pnpm audit`
