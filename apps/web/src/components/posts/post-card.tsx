@@ -75,7 +75,7 @@ export function PostCard({
           <Link
             id={`post-${post.id}-author`}
             href={`/u/${post.author.username}`}
-            className="font-medium break-words hover:underline"
+            className="min-w-0 font-medium break-words hover:underline"
           >
             {post.author.name} <span className="font-mono text-muted">@{post.author.username}</span>
           </Link>

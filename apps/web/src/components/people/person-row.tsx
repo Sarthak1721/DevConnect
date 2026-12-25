@@ -37,7 +37,7 @@ export function PersonRow({
               <Link
                 id={headingId}
                 href={`/u/${user.username}`}
-                className="font-medium break-words hover:underline"
+                className="min-w-0 font-medium break-words hover:underline"
               >
                 {user.name} <span className="font-mono text-sm text-muted">@{user.username}</span>
               </Link>
