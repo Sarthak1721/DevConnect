@@ -63,6 +63,33 @@ each costs a few small queries. Without Redis, its limits are counted in memory.
 capacity: 1 password hash at a time with 50 waiting, 5 uploads, 1 picture processed (each `503`). In front of
 all this, Vercel's firewall allows an address 3,000 requests per minute.
 
+## Measured
+
+The reviewer's test of this phase's code against the released API of Phase 11, 2026-12-25. Both built, with 512 MB
+of memory and a tenth of a CPU (Render's free plan, imitated on Linux), Node 24, PostgreSQL 16 and Redis on the
+same machine. Several values: one per run.
+
+| Test                                                                                              | Phase 11                       | Phase 12                                       |
+| ------------------------------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------- |
+| Nobody else there: a visitor's `GET /posts`, median                                               | 4 and 4 ms                     | 4 and 4 ms                                     |
+| **One address floods** `GET /posts` for 25 s on 50 connections: the visitor, median               | 346 and 354 ms                 | 150 and 149 ms                                 |
+| … answers to the flood                                                                            | 3,403 and 3,132 × `200`        | 800 and 795 × `200`, 14,929 and 16,318 × `429` |
+| … written to the log                                                                              | 883 and 813 KiB                | 216 and 216 KiB                                |
+| **The same flood past the website,** a new made-up address for every request: the visitor, median | 348, 444 and 454 ms            | 144, 143 and 146 ms                            |
+| … answers to the flood                                                                            | 3,012, 2,221 and 2,277 × `200` | 33,587, 27,134 and 24,892 × `403`              |
+| **40 sign-ins at once:** failed with `500`                                                        | 3, 9 and 2                     | 0, 0 and 0                                     |
+| … all answered after                                                                              | 12.7, 11.7 and 13.2 s          | 13.9, 14.3 and 13.7 s                          |
+| … the visitor meanwhile, median                                                                   | 253, 154 and 450 ms            | 50, 49 and 49 ms                               |
+| … the visitor meanwhile, slowest                                                                  | 7.7, 10.3 and 9.8 s            | 2.4, 2.4 and 2.3 s                             |
+| … memory at most                                                                                  | 193, 194 and 190 MiB           | 160, 160 and 163 MiB                           |
+| 60 sign-ins at once, from 60 addresses                                                            | not measured                   | 52 × `401`, 8 × `503`                          |
+| 200 wrong sign-ins for one account: Redis commands                                                | 800                            | 64                                             |
+| 60 wrong sign-ins while Redis refuses every command: passwords checked                            | 60                             | 10                                             |
+| CPU time of one `GET /posts` on a full core, median of 6                                          | 0.33 ms                        | 0.39 ms                                        |
+
+The flood past the website needs `REQUIRE_PROXY_SECRET=true`: with `false` the visitor still waited 452 to 555 ms.
+The last row is the price of the gate and the address rule. The browser and the network aren't in these numbers.
+
 ## Headers of a page
 
 Set in `apps/web/src/lib/security-headers.ts` for everything but `/api`: Content-Security-Policy, `nosniff`,
@@ -99,14 +126,14 @@ $bytes = New-Object byte[] 32
 Paste it, then copy something else. If a secret has leaked, replace it first and look for the cause afterwards.
 **Nobody has rehearsed any of these yet.**
 
-| Secret                                            | How                                                                                                                                                                                                                   | What people notice                                                           |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `PROXY_SECRET` (Vercel), `PROXY_SECRETS` (Render) | Render: set `PROXY_SECRETS` to `new,old`, Save and deploy. Vercel: change `PROXY_SECRET`, Redeploy. `/api/v1/health` through Vercel still says `edge`. Render: `PROXY_SECRETS` to the new one alone, Save and deploy. | Nothing                                                                      |
-| `JWT_ACCESS_SECRET` (Render)                      | Paste a new one, Save and deploy.                                                                                                                                                                                     | Nothing: access tokens stop working, and the web app may ask to sign in once |
-| `DATABASE_URL` (Neon)                             | Neon → the role → Reset password. Put the new connection string into Render at once, Save and deploy. Between the two the API can't open new connections.                                                             | Errors for a minute or two                                                   |
-| `REDIS_URL` (Upstash)                             | Upstash → Reset password, then the same as for Neon.                                                                                                                                                                  | Hardly anything: limits are counted in memory meanwhile                      |
-| `GITHUB_CLIENT_SECRET`                            | GitHub → the OAuth App → Generate a new client secret. Render, Save and deploy. Then delete the old one at GitHub.                                                                                                    | Nothing                                                                      |
-| `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`     | Cloudinary → API Keys → Generate a new pair. Render, Save and deploy. Then disable the old pair.                                                                                                                      | Nothing                                                                      |
+| Secret                                            | How                                                                                                                                                                                                                   | What people notice                                        |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `PROXY_SECRET` (Vercel), `PROXY_SECRETS` (Render) | Render: set `PROXY_SECRETS` to `new,old`, Save and deploy. Vercel: change `PROXY_SECRET`, Redeploy. `/api/v1/health` through Vercel still says `edge`. Render: `PROXY_SECRETS` to the new one alone, Save and deploy. | Nothing                                                   |
+| `JWT_ACCESS_SECRET` (Render)                      | Paste a new one, Save and deploy.                                                                                                                                                                                     | Open pages say "Please sign in again"; a reload is enough |
+| `DATABASE_URL` (Neon)                             | Neon → the role → Reset password. Put the new connection string into Render at once, Save and deploy. Between the two the API can't open new connections.                                                             | Errors for a minute or two                                |
+| `REDIS_URL` (Upstash)                             | Upstash → Reset password, then the same as for Neon.                                                                                                                                                                  | Hardly anything: limits are counted in memory meanwhile   |
+| `GITHUB_CLIENT_SECRET`                            | GitHub → the OAuth App → Generate a new client secret. Render, Save and deploy. Then delete the old one at GitHub.                                                                                                    | Nothing                                                   |
+| `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`     | Cloudinary → API Keys → Generate a new pair. Render, Save and deploy. Then disable the old pair.                                                                                                                      | Nothing                                                   |
 
 To sign everyone out (stolen refresh tokens, say), a new `JWT_ACCESS_SECRET` isn't enough: the sessions are in the
 database. In Neon's SQL editor:

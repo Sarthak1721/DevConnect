@@ -12,10 +12,10 @@ costs Argon2's 19 MiB and its CPU time, on a tenth of a CPU.
 ## Decision
 
 **One hash at a time.** Every hash and every check waits in one line: one runs, at most 50 wait, and the next
-gets `503` with `Retry-After: 5`. With 40 sign-ins at once on a tenth of a CPU (the reviewer's test), 3 to 8
-used to fail with a `500`, while `GET /posts` took 245 ms (median) and 11 s (worst). With the line, all 40 were
-answered in the same total time, and `GET /posts` took 49 ms and 3.3 s. The cause: four hashes occupy all
-four of Node's worker threads, and opening a database connection needs one of them.
+gets `503` with `Retry-After: 5`. With 40 sign-ins at once on a tenth of a CPU, 2 to 9 used to fail with
+a `500`, and a visitor's `GET /posts` took up to 10 s meanwhile. With the line none fails and `GET /posts` takes
+2.4 s at most; all 40 are answered about a second later than before ([measured](../security.md#measured)). The
+cause: four hashes occupy all four of Node's worker threads, and opening a database connection needs one of them.
 
 **New passwords are checked against data breaches**, at sign-up and at a change, with Pwned Passwords. Only the
 first five characters of the SHA-1 leave the API, and padding hides which answer came back. If the service

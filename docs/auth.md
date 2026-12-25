@@ -372,7 +372,7 @@ verifications per second. 52 is 63% of that, because four hashes running at once
 caps the logins one instance can handle per second: one more reason for the login rate limits.
 Since Phase 12 the API runs one hash at a time ([ADR 0034](adr/0034-password-change-and-account-deletion.md)), so
 the table's last row describes the hashing itself, not what the API lets through. How the API behaves under a
-burst of sign-ins: to be measured.
+burst of sign-ins: [security.md](security.md#measured).
 
 The three password endpoints, from the API's own log (built API, local Postgres and Redis, the real Pwned
 Passwords service, three accounts one after the other, 2026-12-25):
