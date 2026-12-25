@@ -312,6 +312,18 @@ describe('GET /api/v1/auth/me', () => {
     expect(apiErrorSchema.parse(response.body).error.code).toBe('UNAUTHENTICATED');
   });
 
+  it('answers 401 when the account behind a valid token no longer exists', async () => {
+    const { accessToken } = await registerAda();
+    await db.delete(users);
+
+    const response = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+    expect(response.status).toBe(401);
+    expect(apiErrorSchema.parse(response.body).error.code).toBe('UNAUTHENTICATED');
+  });
+
   it('answers 401 TOKEN_EXPIRED for an expired token', async () => {
     const { accessToken } = await registerAda();
     const { userId, sessionId } = await verifyAccessToken(accessToken);

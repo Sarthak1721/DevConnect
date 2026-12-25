@@ -68,6 +68,7 @@ describe('the image cleaner', () => {
 
     cloudinary.mode = 'server_error';
     await clean();
+    expect(cloudinary.calls).toBe(1); // not one for each image
     const rows = await listedImages();
     expect(rows.map((row) => row.attempts)).toEqual([1, 1, 1]);
     for (const row of rows) {
@@ -83,6 +84,21 @@ describe('the image cleaner', () => {
     await clean();
     expect(cloudinary.images.size).toBe(0);
     expect(await listedImages()).toEqual([]);
+  });
+
+  it('goes on with the others when Cloudinary refuses one image', async () => {
+    const owner = await createUser();
+    for (let i = 0; i < 4; i += 1) await waitingImage(cloudinary, owner.id);
+    await expireImages();
+    // Two of the four, so that at least one other comes after a refused one, in whatever order.
+    const refused = [...cloudinary.images.keys()].slice(0, 2);
+    for (const publicId of refused) cloudinary.undeletable.add(publicId);
+
+    await clean();
+
+    expect(cloudinary.calls).toBe(4);
+    expect([...cloudinary.images.keys()]).toEqual(refused);
+    expect((await listedImages()).map((row) => row.publicId).sort()).toEqual(refused.sort());
   });
 
   it('never deletes an image twice when two processes clean at once', async () => {

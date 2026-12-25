@@ -209,6 +209,16 @@ describe('GET /search/people: the answer', () => {
     } while (cursor !== null);
     expect(walked).toEqual(all);
   });
+
+  it('ends with nextCursor null when the last page is exactly full', async () => {
+    for (let i = 0; i < 4; i += 1) await person(`Priya Number${i}`);
+
+    const first = await page({ q: 'priya', limit: '2' });
+    const last = await page({ q: 'priya', limit: '2', cursor: first.meta.nextCursor ?? '' });
+
+    expect(last.data).toHaveLength(2);
+    expect(last.meta.nextCursor).toBeNull();
+  });
 });
 
 describe('GET /search/people: limits', () => {

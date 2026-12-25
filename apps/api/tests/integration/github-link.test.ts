@@ -6,6 +6,7 @@ import { createApp } from '../../src/app';
 import { db } from '../../src/db/client';
 import { githubAccounts, githubRepositories } from '../../src/db/schema';
 import { redis } from '../../src/lib/redis';
+import { completeLink } from '../../src/modules/github/github.service';
 import { resetDatabase, resetRedis } from '../helpers/db';
 import { accessTokenFor, createUser } from '../helpers/factories';
 import { FAKE_GITHUB_ORIGIN, FakeGithub } from '../helpers/fake-github';
@@ -260,6 +261,22 @@ describe('GET /api/v1/github/callback', () => {
     github.apiMode = 'server_error';
 
     expectOutcome(await callback(params, cookie), 'error');
+    expect(await accountOf(ada.id)).toBeUndefined();
+  });
+
+  it("links nothing when Redis can't be reached on the way back from GitHub", async () => {
+    const ada = await createUser();
+    const { authorizeUrl, cookie } = await startLink(ada.id);
+    const query = Object.fromEntries(await github.authorize(authorizeUrl, 101));
+    github.requests.length = 0;
+    vi.spyOn(redis, 'getDel').mockRejectedValueOnce(new Error('Redis is down'));
+
+    // At the service: the address the browser is sent to doesn't show the reason.
+    expect(await completeLink({ query, cookie })).toEqual({
+      outcome: 'error',
+      reason: 'unavailable',
+    });
+    expect(github.requests).toEqual([]); // the code wasn't exchanged
     expect(await accountOf(ada.id)).toBeUndefined();
   });
 

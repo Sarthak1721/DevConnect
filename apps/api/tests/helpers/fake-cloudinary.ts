@@ -41,6 +41,10 @@ export class FakeCloudinary {
   readonly destroys: { publicId: string; invalidate: string | null }[] = [];
   mode: FakeMode = 'ok';
   delayMs = 0;
+  /** Every request, also one that `mode` makes fail. */
+  calls = 0;
+  /** Public ids it won't delete: the answer is a 400, as for an id it finds invalid. */
+  readonly undeletable = new Set<string>();
 
   /** Another port lets the browser tests run beside the integration tests. */
   private readonly port: number;
@@ -70,9 +74,12 @@ export class FakeCloudinary {
     this.destroys.length = 0;
     this.mode = 'ok';
     this.delayMs = 0;
+    this.calls = 0;
+    this.undeletable.clear();
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    this.calls += 1;
     const body = await buffer(req);
     const form = await new Response(body, {
       headers: { 'Content-Type': req.headers['content-type'] ?? '' },
@@ -94,6 +101,9 @@ export class FakeCloudinary {
     };
     const publicId = text('public_id') ?? '';
     if (req.url === `/v1_1/${CLOUD_NAME}/image/destroy`) {
+      if (this.undeletable.has(publicId)) {
+        return json(400, { error: { message: FAKE_CLOUDINARY_ERROR } });
+      }
       this.destroys.push({ publicId, invalidate: text('invalidate') });
       return json(200, { result: this.images.delete(publicId) ? 'ok' : 'not found' });
     }

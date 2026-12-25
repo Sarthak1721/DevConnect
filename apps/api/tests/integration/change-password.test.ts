@@ -140,6 +140,19 @@ describe('PUT /api/v1/auth/password', () => {
     expect((await change(authorization, body, 'https://evil.example')).status).toBe(403);
   });
 
+  it('answers 401 when the account behind a valid token no longer exists', async () => {
+    const { user, authorization } = await ada();
+    await db.delete(users).where(eq(users.id, user.id));
+
+    const response = await change(authorization, {
+      currentPassword: PASSWORD,
+      newPassword: NEW_PASSWORD,
+    });
+
+    expect(response.status).toBe(401);
+    expect(apiErrorSchema.parse(response.body).error.code).toBe('UNAUTHENTICATED');
+  });
+
   it('allows 10 attempts per 15 minutes; a form with a mistake costs none', async () => {
     const { authorization } = await ada();
     const wrong = { currentPassword: 'wrong', newPassword: NEW_PASSWORD };
