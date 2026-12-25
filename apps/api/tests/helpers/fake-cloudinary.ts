@@ -12,8 +12,13 @@ import { setTimeout as sleep } from 'node:timers/promises';
 export const FAKE_CLOUDINARY_PORT = 4012;
 
 /** Must match vitest.integration.config.ts. */
-const CLOUD_NAME = 'integration-tests';
-const AUTHORIZATION = `Basic ${Buffer.from('123456789012345:integration_tests_only_not_real').toString('base64')}`;
+export const FAKE_CLOUDINARY_ACCOUNT = {
+  cloudName: 'integration-tests',
+  apiKey: '123456789012345',
+  apiSecret: 'integration_tests_only_not_real',
+};
+const { cloudName: CLOUD_NAME, apiKey, apiSecret } = FAKE_CLOUDINARY_ACCOUNT;
+const AUTHORIZATION = `Basic ${Buffer.from(`${apiKey}:${apiSecret}`).toString('base64')}`;
 
 export type FakeMode =
   | 'ok'
@@ -37,7 +42,11 @@ export class FakeCloudinary {
   mode: FakeMode = 'ok';
   delayMs = 0;
 
-  constructor() {
+  /** Another port lets the browser tests run beside the integration tests. */
+  private readonly port: number;
+
+  constructor(port = FAKE_CLOUDINARY_PORT) {
+    this.port = port;
     this.server = createServer((req, res) => {
       this.handle(req, res).catch(() => res.destroy());
     });
@@ -46,7 +55,7 @@ export class FakeCloudinary {
   async start(): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       this.server.once('error', reject);
-      this.server.listen(FAKE_CLOUDINARY_PORT, '127.0.0.1', resolve);
+      this.server.listen(this.port, '127.0.0.1', resolve);
     });
   }
 
