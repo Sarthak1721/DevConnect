@@ -26,10 +26,6 @@ const MESSAGES: ToggleMessages = {
 const CONTROL =
   'inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60';
 
-function likesLabel(count: number): string {
-  return `${count} ${count === 1 ? 'like' : 'likes'}`;
-}
-
 /**
  * The Like control of a post card (docs/adr/0021). Decided in the browser from the session, so
  * the cached HTML is the same for everyone: on the server and while the session or the viewer's
@@ -61,12 +57,13 @@ function SignInToLike({ likeCount }: { likeCount: number }) {
   const pathname = usePathname();
   const query = useSearchParams().toString();
   return (
-    <Link
-      href={signInHref(pathname, query)}
-      className={CONTROL}
-      aria-label={`Sign in to like this post (${likesLabel(likeCount)})`}
-    >
+    <Link href={signInHref(pathname, query)} className={CONTROL}>
       <span aria-hidden="true">♡</span> {likeCount}
+      {/* Text, not an aria-label: a label would replace the number people see, and someone who says
+          what they see ("click 4") would reach nothing (WCAG 2.5.3). */}
+      <span className="sr-only">
+        {likeCount === 1 ? ' like' : ' likes'}. Sign in to like this post
+      </span>
     </Link>
   );
 }
