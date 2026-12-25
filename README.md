@@ -1,10 +1,11 @@
 # DevConnect
 
-A developer social and portfolio platform: profiles, verified GitHub projects, posts, follows and a
-personalized feed. Built phase by phase as a production-style full-stack project.
+A developer social and portfolio platform: profiles, verified GitHub projects, posts with pictures,
+follows, a personalized feed and search. Built phase by phase as a production-style full-stack project.
 
-> **Status:** Phases 0–3 done (authentication); deployment smoke test done
-> ([results](docs/deployment.md#smoke-test-results-2026-12-1718)). See the [roadmap](#roadmap).
+> **Status:** Phases 0–11 are done and live at <https://dev-connect.vercel.app>. The hosting is free, so
+> the first load after a quiet spell can take up to a minute. Next: Phase 12, security and rate limiting
+> ([roadmap](#roadmap)).
 
 ## Tech stack
 

@@ -1060,6 +1060,11 @@ or more take 0.3 to 1.4 s (twelve words 3.5 s); rare words stay under 20 ms. ADR
 | A page of 20 people, uncompressed, two searches                                                       | 3,021 and 3,260 bytes                |
 | `db:seed:large --realistic --posts 1000000` without likes and comments, one run                       | 271.8 s in total; posts step 208.6 s |
 
+The index on 100,000 posts is bigger than its content needs. Every like and comment changes a counter in the
+post's row, so Postgres writes a new copy of the row. After the bulk insert the old page has no room for it:
+the copy goes to another page, and all its words are entered in the index again. Built fresh, the index has
+12 MB (the reviewer's run of the same seed, PostgreSQL 16). The 1,000,000 posts had no likes or comments.
+
 ## Triggers
 
 Migration `0002_counters_and_rules.sql`:
