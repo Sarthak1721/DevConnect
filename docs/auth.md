@@ -370,6 +370,21 @@ watch: Node runs Argon2 on a pool of 4 threads, so the ideal would be 4 / 0.0487
 verifications per second. 52 is 63% of that, because four hashes running at once each need their own
 19 MiB and compete for memory bandwidth. Login is by far the API's most expensive request, so this
 caps the logins one instance can handle per second: one more reason for the login rate limits.
+Since Phase 12 the API runs one hash at a time ([ADR 0034](adr/0034-password-change-and-account-deletion.md)), so
+the table's last row describes the hashing itself, not what the API lets through. How the API behaves under a
+burst of sign-ins: to be measured.
+
+The three password endpoints, from the API's own log (built API, local Postgres and Redis, the real Pwned
+Passwords service, three accounts one after the other, 2026-12-25):
+
+| Request                     | Three runs          | What it does                                            |
+| --------------------------- | ------------------- | ------------------------------------------------------- |
+| `POST /auth/register`       | 547, 648 and 585 ms | leak check, one hash, the account                       |
+| `PUT /auth/password`        | 667, 710 and 586 ms | one verification, leak check, one hash, the new session |
+| `POST /auth/delete-account` | 71, 57 and 55 ms    | one verification, the deletion (accounts without posts) |
+
+Most of the first two is the leak check's trip over the network: the deletion verifies a password too and is
+much faster without it.
 
 GitHub linking, measured once in the Phase 5 live check (2026-12-18, development OAuth App, local API,
 real GitHub), from the `github.linked` log line: the whole callback took **4,189 ms** (token

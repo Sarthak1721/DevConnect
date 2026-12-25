@@ -8,7 +8,7 @@ import {
   PASSWORD_MIN_LENGTH,
 } from '@devconnect/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { PasswordField } from '@/components/ui/password-field';
 import { changePassword } from '@/lib/auth';
@@ -17,6 +17,7 @@ import { AccountEmail } from './account-email';
 
 export function ChangePasswordForm({ user }: { user: AuthUser }) {
   const [done, setDone] = useState(false);
+  const status = useRef<HTMLParagraphElement>(null);
   const {
     register,
     control,
@@ -32,16 +33,19 @@ export function ChangePasswordForm({ user }: { user: AuthUser }) {
   const newPassword = useWatch({ control, name: 'newPassword' });
   const length = countCharacters(newPassword.normalize('NFKC'));
 
-  const onSubmit = handleSubmit(async (change) => {
+  async function submit(change: ChangePasswordRequest) {
     setDone(false);
     try {
       await changePassword(change);
-      reset();
       setDone(true);
+      // First the focus, then the empty fields: leaving an empty field would show "Enter your current
+      // password." next to the good news.
+      status.current?.focus();
+      reset();
     } catch (error) {
       showApiError(error, setError, ['currentPassword', 'newPassword']);
     }
-  });
+  }
 
   return (
     <section
@@ -57,7 +61,7 @@ export function ChangePasswordForm({ user }: { user: AuthUser }) {
         </p>
       </div>
 
-      <form onSubmit={onSubmit} noValidate className="space-y-5">
+      <form onSubmit={(event) => void handleSubmit(submit)(event)} noValidate className="space-y-5">
         <AccountEmail user={user} />
         <PasswordField
           label="Current password"
@@ -92,7 +96,12 @@ export function ChangePasswordForm({ user }: { user: AuthUser }) {
           {isSubmitting ? 'Changing…' : 'Change password'}
         </button>
         {/* Always in the page: screen readers announce a change to it, not a new element. */}
-        <p role="status" className="text-sm font-medium text-success">
+        <p
+          ref={status}
+          role="status"
+          tabIndex={-1}
+          className="text-sm font-medium text-success outline-none"
+        >
           {done && 'Password changed. Your other devices are signed out.'}
         </p>
       </form>
