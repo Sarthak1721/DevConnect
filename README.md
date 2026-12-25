@@ -1,10 +1,11 @@
 # DevConnect
 
-A developer social and portfolio platform: profiles, verified GitHub projects, posts, follows and a
-personalized feed. Built phase by phase as a production-style full-stack project.
+A developer social and portfolio platform: profiles, verified GitHub projects, posts with pictures,
+follows, a personalized feed and search. Built phase by phase as a production-style full-stack project.
 
-> **Status:** Phases 0–3 done (authentication); deployment smoke test done
-> ([results](docs/deployment.md#smoke-test-results-2026-12-1718)). See the [roadmap](#roadmap).
+> **Status:** Phases 0–11 are done and live at <https://dev-connect.vercel.app>. The hosting is free, so
+> the first load after a quiet spell can take up to a minute. Next: Phase 12, security and rate limiting
+> ([roadmap](#roadmap)).
 
 ## Tech stack
 
@@ -127,30 +128,31 @@ Create an account at <http://localhost:3000/register>, or sign in with a seeded 
 
 Run from the repository root.
 
-| Command                 | What it does                                                              |
-| ----------------------- | ------------------------------------------------------------------------- |
-| `pnpm dev`              | Start API and web app together (`dev:api` / `dev:web` for just one)       |
-| `pnpm build`            | Production builds: API bundle (`apps/api/dist`) and Next.js app           |
-| `pnpm check`            | Format, lint, types and unit tests (no database needed)                   |
-| `pnpm lint`             | ESLint across the whole repo (`pnpm lint:fix` to auto-fix)                |
-| `pnpm format`           | Format every file with Prettier (`format:check` only reports)             |
-| `pnpm typecheck`        | TypeScript type checking in every package                                 |
-| `pnpm test`             | Unit tests, once (`pnpm --filter @devconnect/api test:watch` to watch)    |
-| `pnpm test:integration` | Integration tests against Postgres + Redis (`pnpm infra:up` first)        |
-| `pnpm bench:password`   | Time Argon2id hashing with the API's real parameters on this machine      |
-| `pnpm bench:likes`      | Time a burst of likes on one post and on many (API running locally)       |
-| `pnpm bench:feed`       | Compare two feed queries on the local database (after `db:seed:large`)    |
-| `pnpm bench:images`     | CPU time and bytes of processing an uploaded image (nothing needs to run) |
-| `pnpm audit`            | Check every dependency against published security advisories              |
-| `pnpm infra:up`         | Start Postgres + Redis containers                                         |
-| `pnpm infra:down`       | Stop them (data is kept)                                                  |
-| `pnpm infra:reset`      | Stop them and delete the database volume                                  |
-| `pnpm infra:logs`       | Follow container logs                                                     |
-| `pnpm db:migrate`       | Apply pending migrations to the database in `DATABASE_URL`                |
-| `pnpm db:generate`      | Write a migration for schema changes (see docs/database.md)               |
-| `pnpm db:seed`          | Replace local data with a small sample dataset                            |
-| `pnpm db:seed:large`    | Replace local data with 100k+ generated rows (`--posts 1000000` for more) |
-| `pnpm db:psql`          | Open a SQL prompt inside the Postgres container                           |
+| Command                 | What it does                                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`              | Start API and web app together (`dev:api` / `dev:web` for just one)                                                               |
+| `pnpm build`            | Production builds: API bundle (`apps/api/dist`) and Next.js app                                                                   |
+| `pnpm check`            | Format, lint, types and unit tests (no database needed)                                                                           |
+| `pnpm lint`             | ESLint across the whole repo (`pnpm lint:fix` to auto-fix)                                                                        |
+| `pnpm format`           | Format every file with Prettier (`format:check` only reports)                                                                     |
+| `pnpm typecheck`        | TypeScript type checking in every package                                                                                         |
+| `pnpm test`             | Unit tests, once (`pnpm --filter @devconnect/api test:watch` to watch)                                                            |
+| `pnpm test:integration` | Integration tests against Postgres + Redis (`pnpm infra:up` first)                                                                |
+| `pnpm bench:password`   | Time Argon2id hashing with the API's real parameters on this machine                                                              |
+| `pnpm bench:likes`      | Time a burst of likes on one post and on many (API running locally)                                                               |
+| `pnpm bench:feed`       | Compare two feed queries on the local database (after `db:seed:large`)                                                            |
+| `pnpm bench:search`     | Time the search queries on the local database (after `db:seed:large --realistic`)                                                 |
+| `pnpm bench:images`     | CPU time and bytes of processing an uploaded image (nothing needs to run)                                                         |
+| `pnpm audit`            | Check every dependency against published security advisories                                                                      |
+| `pnpm infra:up`         | Start Postgres + Redis containers                                                                                                 |
+| `pnpm infra:down`       | Stop them (data is kept)                                                                                                          |
+| `pnpm infra:reset`      | Stop them and delete the database volume                                                                                          |
+| `pnpm infra:logs`       | Follow container logs                                                                                                             |
+| `pnpm db:migrate`       | Apply pending migrations to the database in `DATABASE_URL`                                                                        |
+| `pnpm db:generate`      | Write a migration for schema changes (see docs/database.md)                                                                       |
+| `pnpm db:seed`          | Replace local data with a small sample dataset                                                                                    |
+| `pnpm db:seed:large`    | Replace local data with 100k+ generated rows (`--posts 1000000` for more, `--realistic` for real-looking names, skills and texts) |
+| `pnpm db:psql`          | Open a SQL prompt inside the Postgres container                                                                                   |
 
 ## Troubleshooting
 
@@ -223,7 +225,7 @@ Run from the repository root.
 - [x] Phase 8: Follow system
 - [x] Phase 9: Personalized feed
 - [x] Phase 10: Image upload
-- [ ] Phase 11: Search
+- [x] Phase 11: Search
 - [ ] Phase 12: Security and rate limiting
 - [ ] Phase 13: Testing
 - [ ] Phase 14: Frontend polish

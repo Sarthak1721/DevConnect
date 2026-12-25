@@ -104,7 +104,7 @@ export function CommentItem({
           <Link
             id={authorId}
             href={`/u/${comment.author.username}`}
-            className="font-medium break-words hover:underline"
+            className="min-w-0 font-medium break-words hover:underline"
           >
             {comment.author.name}{' '}
             <span className="font-mono text-muted">@{comment.author.username}</span>

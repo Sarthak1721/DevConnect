@@ -3,9 +3,10 @@
 import type { Post, PostState } from '@devconnect/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useSession } from '@/hooks/use-session';
 import { useToggle } from '@/hooks/use-toggle';
+import { signInHref } from '@/lib/auth';
 import {
   applyLikeResult,
   idsOfKey,
@@ -35,19 +36,10 @@ function likesLabel(count: number): string {
  * state loads, it's a disabled button with the cached count; signed out, a link to sign in.
  */
 export function LikeButton({ post, viewer }: { post: Post; viewer: Viewer }) {
-  const pathname = usePathname();
   const shown = overlayPostState(post, viewer);
 
   if (viewer.status === 'anonymous') {
-    return (
-      <Link
-        href={`/login?next=${encodeURIComponent(pathname)}`}
-        className={CONTROL}
-        aria-label={`Sign in to like this post (${likesLabel(shown.likeCount)})`}
-      >
-        <span aria-hidden="true">♡</span> {shown.likeCount}
-      </Link>
-    );
+    return <SignInToLike likeCount={shown.likeCount} />;
   }
   if (viewer.status === 'loading') {
     return (
@@ -58,6 +50,25 @@ export function LikeButton({ post, viewer }: { post: Post; viewer: Viewer }) {
     );
   }
   return <ActiveLikeButton postId={post.id} cached={{ on: shown.liked, count: shown.likeCount }} />;
+}
+
+/**
+ * Signed out: a link to sign in and come back, to the same search too. A component of its own because
+ * useSearchParams() would make a prerendered page wait for the request; the server never renders this
+ * one (there, the session is always loading).
+ */
+function SignInToLike({ likeCount }: { likeCount: number }) {
+  const pathname = usePathname();
+  const query = useSearchParams().toString();
+  return (
+    <Link
+      href={signInHref(pathname, query)}
+      className={CONTROL}
+      aria-label={`Sign in to like this post (${likesLabel(likeCount)})`}
+    >
+      <span aria-hidden="true">♡</span> {likeCount}
+    </Link>
+  );
 }
 
 /** The working button: hooks/use-toggle.ts, with one queue per post. */

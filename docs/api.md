@@ -587,6 +587,63 @@ The text and the image are one version: `expectedEditedAt` protects both.
 Credential: access token, author only. `204`; `404` for no such post or someone else's (a second
 delete of the same post is also `404`).
 
+## Search
+
+Two endpoints, credential: none. They share one rate limit, 100 searches per 5 minutes per IP address. An
+invalid request is refused before it is counted. Nothing is cached, and what was searched for is never
+logged. How it works: [database.md](database.md#search-phase-11), ADRs
+[0028](adr/0028-post-search-with-postgres.md) and [0029](adr/0029-people-search.md).
+
+| Query parameter | Rules                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------- |
+| `q`             | 1–100 characters after trimming and collapsing spaces; no control characters                    |
+| `sort`          | posts only: `best` (default) or `newest`                                                        |
+| `limit`         | 1–50, default 20                                                                                |
+| `cursor`        | `meta.nextCursor` of the previous page, with the same `q` and `sort`; made-up ones answer `400` |
+
+There is no total count: counting all matches would cost more than the page.
+
+### `GET /search/posts`
+
+Finds posts by their words, in any form of an English word ("running" finds "run"). `"exact phrase"`, `or`
+and `-word` work. `data` is a list of posts, as in the other lists.
+
+| Search                 | Finds                                           | Doesn't find        |
+| ---------------------- | ----------------------------------------------- | ------------------- |
+| `nodejs`, `node.js`    | Node.js, nodejs, #nodejs                        | "a list node in JS" |
+| `c++`                  | C++, #cpp                                       | C, C#               |
+| `react -node.js`       | posts with React and without Node.js            |                     |
+| `"row level security"` | the three words in this order                   |                     |
+| `typesc`               | only that very word: parts of words don't count | TypeScript          |
+
+`400` on `q` for a search with only very common words ("the") or only words to leave out ("-react").
+
+### `GET /search/people`
+
+Finds people by name, username or skill; every word must match. A small typo in a name is fine. Skills are
+recognised as a whole, also when several words long: `react native python` means React Native and Python.
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "username": "priya-nair",
+      "name": "Priya Nair",
+      "headline": "Frontend developer",
+      "avatarUrl": null,
+      "skills": ["React", "TypeScript"]
+    }
+  ],
+  "meta": { "nextCursor": null }
+}
+```
+
+`skills` holds at most 5 names, the ones searched for first. An exact username (with or without `@`) comes
+first, then the best matches, then more followers. Headline, bio, location and email are not searched.
+
+`400` on `q`: no letter or digit; more than 6 words (unless they are the name of a skill); an email address.
+
 ## Images
 
 A profile photo, and one image per post ([ADR 0025](adr/0025-image-upload-through-the-api.md)). The
@@ -880,6 +937,10 @@ Invoke-RestMethod -Uri "$users/me/follow-states?usernames=sofia-rossi,mei-lin" -
 $page = Invoke-RestMethod -Uri "$users/sofia-rossi/followers?limit=1"
 Invoke-RestMethod -Uri "$users/sofia-rossi/followers?limit=1&cursor=$($page.meta.nextCursor)"
 Invoke-RestMethod -Method Delete -Uri "$users/sofia-rossi/follow" -Headers $auth
+
+# Search: posts by words, people by name or skill (%2B is a plus sign)
+Invoke-RestMethod -Uri 'http://localhost:4000/api/v1/search/posts?q=c%2B%2B&sort=newest'
+Invoke-RestMethod -Uri 'http://localhost:4000/api/v1/search/people?q=priya%20react'
 
 # Your feed: the posts of the people you follow, two at a time
 Invoke-RestMethod -Uri 'http://localhost:4000/api/v1/feed?limit=2' -Headers $auth

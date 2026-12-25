@@ -1,21 +1,11 @@
 'use client';
 
-import type { FollowUser } from '@devconnect/shared';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import Link from 'next/link';
-import { useId } from 'react';
+import { PersonRow } from '@/components/people/person-row';
 import { QueryProvider } from '@/components/providers/query-provider';
-import { Avatar } from '@/components/ui/avatar';
-import { useFollow } from '@/hooks/use-follow';
 import { useFollowStates } from '@/hooks/use-follow-states';
-import { useSession } from '@/hooks/use-session';
-import {
-  fetchFollowPage,
-  followListKeys,
-  type FollowListKind,
-  type FollowViewer,
-} from '@/lib/follows-api';
-import { FollowButton, FollowError, FollowsYouBadge } from './follow-button';
+import { fetchFollowPage, followListKeys, type FollowListKind } from '@/lib/follows-api';
+import { uniqueBy } from '@/lib/list';
 
 const BUTTON =
   'rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60';
@@ -52,9 +42,10 @@ function List({ kind, username }: Props) {
   const viewerOf = useFollowStates(pages.map((page) => page.users.map((user) => user.username)));
   // A follow made between two page requests can't repeat a row (keyset paging), but someone who
   // unfollows and follows again moves to the top: show them once.
-  const rows = [
-    ...new Map(pages.flatMap((page) => page.users).map((user) => [user.username, user])).values(),
-  ];
+  const rows = uniqueBy(
+    pages.flatMap((page) => page.users),
+    (user) => user.username,
+  );
 
   if (query.data === undefined) {
     if (query.isError) {
@@ -82,7 +73,7 @@ function List({ kind, username }: Props) {
       <ul className="space-y-3">
         {rows.map((user) => (
           <li key={user.username}>
-            <Row user={user} viewer={viewerOf(user.username)} />
+            <PersonRow user={user} viewer={viewerOf(user.username)} />
           </li>
         ))}
       </ul>
@@ -102,47 +93,5 @@ function List({ kind, username }: Props) {
         </p>
       )}
     </div>
-  );
-}
-
-function Row({ user, viewer }: { user: FollowUser; viewer: FollowViewer }) {
-  const headingId = useId();
-  const session = useSession();
-  const { shown, error, toggle } = useFollow(user.username, viewer);
-  const canFollow = session.status === 'authenticated' && session.user.username !== user.username;
-
-  return (
-    <article
-      aria-labelledby={headingId}
-      className="space-y-2 rounded-lg border border-line bg-surface p-4"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-start gap-3">
-          <Avatar person={user} size={40} />
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <Link
-                id={headingId}
-                href={`/u/${user.username}`}
-                className="font-medium break-words hover:underline"
-              >
-                {user.name} <span className="font-mono text-sm text-muted">@{user.username}</span>
-              </Link>
-              {shown.followsMe && <FollowsYouBadge />}
-            </div>
-            {user.headline && <p className="text-sm break-words text-muted">{user.headline}</p>}
-          </div>
-        </div>
-        {canFollow && (
-          <FollowButton
-            name={user.name}
-            following={shown.following}
-            disabled={viewer.status !== 'ready'}
-            onClick={toggle}
-          />
-        )}
-      </div>
-      <FollowError message={error} />
-    </article>
   );
 }

@@ -40,9 +40,12 @@ export const posts = pgTable(
     // The post's words reduced to their roots ("running" -> "run"), computed by Postgres on every
     // insert/update and STORED so it can be indexed. Postgres 18 makes generated columns VIRTUAL by
     // default; Drizzle always writes STORED, which is what we need.
+    // search_text() (migration 0009) first rewrites developer words such as Node.js and C++, which
+    // Postgres would cut wrongly. Drizzle doesn't know the function: after changing it, set this
+    // expression again in the same migration, or old posts keep the words of the old function.
     searchVector: tsvector('search_vector')
       .notNull()
-      .generatedAlwaysAs(sql`to_tsvector('english', content)`),
+      .generatedAlwaysAs(sql`to_tsvector('english', search_text(content))`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     editedAt: timestamptz('edited_at'), // set when the text or the image changes (shown as "edited")

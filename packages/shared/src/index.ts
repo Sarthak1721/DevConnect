@@ -14,6 +14,7 @@ export * from './people';
 export * from './post-states';
 export * from './posts';
 export * from './profile';
+export * from './search';
 export * from './skills';
 export * from './text';
 export * from './urls';
