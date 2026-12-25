@@ -1251,6 +1251,11 @@ Findings:
 - **`/api/v1/health/ready` answers 503.** The API can't reach Neon. Neon suspends a free project
   that used up its monthly compute until the next month: check its dashboard.
 - **`relation "users" does not exist`.** The migrations weren't applied to this database (step 3).
+- **`getaddrinfo ENOTFOUND …neon.tech` while migrating.** This computer can't look the name up. Nothing was
+  changed. Try again, or use another network or DNS server (`1.1.1.1`). Seen on 2026-12-25.
+- **`TimeoutError` with `VercelRemoteCacheHandler: Failed to set …` in Vercel's log,** for a page that was
+  served. Vercel paused the function during a background refresh. Harmless: the next visit refreshes again.
+  Seen once, on `/explore`, on 2026-12-25.
 
 ## What Phase 16 changes
 
