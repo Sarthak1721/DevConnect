@@ -57,6 +57,9 @@ export function usePostCache() {
         { queryKey: postKeys.all },
         (data) => data && replacePost(data, post),
       );
+      // Other searches may match its new words, or no longer match: ask again when one is next opened.
+      // Not now ('none'), so the post doesn't vanish from the list while its author looks at it.
+      void queryClient.invalidateQueries({ queryKey: searchKeys.allPosts, refetchType: 'none' });
       return refreshServer(post.id);
     },
     [queryClient, refreshServer],
