@@ -13,6 +13,8 @@ export default defineConfig([
     '**/node_modules/',
     '**/dist/',
     '**/coverage/',
+    '**/test-results/',
+    '**/playwright-report/',
     'apps/web/.next/',
     'apps/web/next-env.d.ts',
   ]),
@@ -24,10 +26,10 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
   },
 
-  // API + shared package: type-aware rules. These use the TypeScript compiler to catch bugs
+  // API, shared package and browser tests: type-aware rules. These use the TypeScript compiler to catch bugs
   // a syntax-only linter can't see, e.g. a Promise that is never awaited (no-floating-promises).
   {
-    files: ['apps/api/**/*.ts', 'packages/**/*.ts'],
+    files: ['apps/api/**/*.ts', 'apps/e2e/**/*.ts', 'packages/**/*.ts'],
     extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       globals: globals.node,

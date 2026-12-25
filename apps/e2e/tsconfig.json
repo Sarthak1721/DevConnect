@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    // Node.js runs servers/start.ts and what it imports from apps/api directly. It only removes types, so
+    // TypeScript that would need translating (enums, parameter properties) has to fail here.
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["servers", "support", "tests", "playwright.config.ts"]
+}
