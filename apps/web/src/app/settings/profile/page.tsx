@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { ProfileEditorGate } from '@/components/profile-editor/profile-editor-gate';
+import { SiteNav } from '@/components/ui/site-nav';
 
 export const metadata: Metadata = { title: 'Edit profile' };
 
@@ -8,9 +8,7 @@ export const metadata: Metadata = { title: 'Edit profile' };
 export default function EditProfilePage() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-6 py-16">
-      <Link href="/feed" className="font-mono text-sm text-muted hover:text-ink">
-        ~/devconnect
-      </Link>
+      <SiteNav feed />
       <h1 className="text-3xl font-semibold tracking-tight">Edit profile</h1>
       <ProfileEditorGate />
     </main>

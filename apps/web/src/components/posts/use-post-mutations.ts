@@ -8,6 +8,7 @@ import { ApiRequestError } from '@/lib/api-client';
 import { invalidateOwnFollowState } from '@/lib/follows-api';
 import { matchApiDetails } from '@/lib/form-errors';
 import { addOwnPost, postKeys, type PostListData, removePost, replacePost } from '@/lib/posts-api';
+import { searchKeys } from '@/lib/search-api';
 import { getAccessToken, getSnapshot } from '@/lib/session';
 
 /**
@@ -42,6 +43,8 @@ export function usePostCache() {
   const afterCreate = useCallback(
     async (post: Post) => {
       addOwnPost(queryClient, post);
+      // It may match an earlier search, which would otherwise stay as it is for minutes.
+      void queryClient.invalidateQueries({ queryKey: searchKeys.allPosts });
       refreshOwnCounts();
       return refreshServer(post.id);
     },

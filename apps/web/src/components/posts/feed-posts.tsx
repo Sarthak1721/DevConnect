@@ -4,6 +4,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { feedKeys, feedScreen, fetchFeedPage } from '@/lib/feed-api';
+import { searchHref } from '@/lib/search-address';
 import { PostListView } from './post-list';
 import { PostSkeleton } from './post-skeleton';
 
@@ -48,6 +49,13 @@ export function FeedPosts({ userId, latestPosts }: { userId: string; latestPosts
               Posts by the people you follow show up here.{' '}
               <Link href="/explore" className="font-medium text-ink underline underline-offset-4">
                 Find developers on Explore
+              </Link>{' '}
+              or{' '}
+              <Link
+                href={searchHref({ q: '', type: 'people' })}
+                className="font-medium text-ink underline underline-offset-4"
+              >
+                search for people
               </Link>
             </p>
           </div>

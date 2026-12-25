@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { io } from 'next/cache';
 import { Suspense } from 'react';
 import { PostListSection } from '@/components/posts/feed-view';
 import { PostSkeleton } from '@/components/posts/post-skeleton';
 import { getLatestPostsFirstPage } from '@/lib/server/posts';
+import { SiteNav } from '@/components/ui/site-nav';
 
 export const metadata: Metadata = {
   title: 'Latest posts',
@@ -19,9 +19,7 @@ export const metadata: Metadata = {
 export default function ExplorePage() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-6 py-16">
-      <Link href="/" className="font-mono text-sm text-muted hover:text-ink">
-        ~/devconnect
-      </Link>
+      <SiteNav current="explore" />
       <h1 className="text-3xl font-semibold tracking-tight">Latest posts</h1>
       <Suspense fallback={<PostSkeleton />}>
         <LatestPosts />

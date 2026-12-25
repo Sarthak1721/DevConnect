@@ -1,6 +1,5 @@
 import { isPossiblePostId } from '@devconnect/shared';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { CommentsErrorBoundary } from '@/components/comments/comments-error-boundary';
@@ -11,6 +10,7 @@ import { PostSkeleton } from '@/components/posts/post-skeleton';
 import { postExcerpt } from '@/lib/post-content';
 import { getCommentsFirstPage } from '@/lib/server/comments';
 import { getPost } from '@/lib/server/posts';
+import { SiteNav } from '@/components/ui/site-nav';
 
 /**
  * /p/<id>: one post, rendered on the server from the remote cache, like /u/<username>
@@ -21,14 +21,7 @@ import { getPost } from '@/lib/server/posts';
 export default function PostPage({ params }: PageProps<'/p/[id]'>) {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-6 py-16">
-      <nav className="flex gap-4 font-mono text-sm text-muted">
-        <Link href="/" className="hover:text-ink">
-          ~/devconnect
-        </Link>
-        <Link href="/explore" className="hover:text-ink">
-          latest posts
-        </Link>
-      </nav>
+      <SiteNav />
       <Suspense fallback={<PostSkeleton />}>
         <PostContentLoader params={params} />
       </Suspense>
