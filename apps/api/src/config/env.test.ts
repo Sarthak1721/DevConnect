@@ -41,6 +41,9 @@ describe('parseEnv', () => {
       CLOUDINARY_API_KEY: undefined,
       CLOUDINARY_API_SECRET: undefined,
       CLOUDINARY_API_URL: 'https://api.cloudinary.com',
+      PWNED_PASSWORDS_URL: 'https://api.pwnedpasswords.com',
+      PROXY_SECRETS: [],
+      REQUIRE_PROXY_SECRET: false,
     });
   });
 
@@ -120,6 +123,42 @@ describe('parseEnv', () => {
   });
 });
 
+describe('the proxy secret', () => {
+  const [first, second] = ['first-fake-secret-', 'second-fake-secret-'].map((s) =>
+    s.padEnd(43, 'x'),
+  );
+
+  it.each([
+    ['', []],
+    [first, [first]],
+    [`${first}, ${second}`, [first, second]],
+  ])('reads one or two secrets', (value, expected) => {
+    expect(parseEnv({ ...required, PROXY_SECRETS: value }).PROXY_SECRETS).toEqual(expected);
+  });
+
+  it.each(['short', `${first},`, `${first},short`, `${first},${second},${first}`, `${first} x`])(
+    'refuses a malformed value without quoting it (%#)',
+    (value) => {
+      let message = '';
+      try {
+        parseEnv({ ...required, PROXY_SECRETS: value });
+      } catch (error) {
+        message = String(error);
+      }
+      expect(message).toContain('PROXY_SECRETS');
+      expect(message).not.toContain(first);
+      expect(message).not.toContain('short');
+    },
+  );
+
+  it('can only be required when there is one', () => {
+    expect(() => parseEnv({ ...required, REQUIRE_PROXY_SECRET: 'true' })).toThrow('PROXY_SECRETS');
+    expect(() => parseEnv({ ...required, REQUIRE_PROXY_SECRET: 'yes' })).toThrow('true or false');
+    const env = parseEnv({ ...required, REQUIRE_PROXY_SECRET: 'true', PROXY_SECRETS: first });
+    expect(env.REQUIRE_PROXY_SECRET).toBe(true);
+  });
+});
+
 describe('parseEnv with NODE_ENV=production', () => {
   const production = {
     ...required,
@@ -143,6 +182,15 @@ describe('parseEnv with NODE_ENV=production', () => {
     ).toThrow("CLOUDINARY_API_URL can't be overridden in production");
     expect(() =>
       parseEnv({ ...production, CLOUDINARY_API_URL: 'https://api.cloudinary.com' }),
+    ).not.toThrow();
+  });
+
+  it('refuses another Pwned Passwords address, but accepts the real one', () => {
+    expect(() =>
+      parseEnv({ ...production, PWNED_PASSWORDS_URL: 'https://pwned.example.com' }),
+    ).toThrow("PWNED_PASSWORDS_URL can't be overridden in production");
+    expect(() =>
+      parseEnv({ ...production, PWNED_PASSWORDS_URL: 'https://api.pwnedpasswords.com' }),
     ).not.toThrow();
   });
 

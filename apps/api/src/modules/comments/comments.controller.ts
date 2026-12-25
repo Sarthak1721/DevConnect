@@ -10,7 +10,7 @@ import {
 } from '@devconnect/shared';
 import type { Request, Response } from 'express';
 import { AppError } from '../../lib/errors';
-import { enforceRateLimits, RATE_LIMITS } from '../../lib/rate-limit';
+import { enforceRateLimits, RATE_LIMITS, userKey } from '../../lib/rate-limit';
 import { authOf } from '../../middleware/authenticate';
 import { sessionEnded } from '../users/users.controller';
 import * as commentsService from './comments.service';
@@ -92,7 +92,7 @@ export async function createComment(req: Request, res: Response): Promise<void> 
   const postId = postIdOf(req);
   const { content, parentId } = commentCreateSchema.parse(req.body);
   const { userId } = authOf(req);
-  await enforceRateLimits([{ rule: RATE_LIMITS.commentCreatePerUser, key: `user:${userId}` }]);
+  await enforceRateLimits([{ rule: RATE_LIMITS.commentCreatePerUser, key: userKey(userId) }]);
 
   const result = await commentsService.createComment(postId, userId, parentId ?? null, content);
   switch (result.outcome) {
@@ -132,6 +132,7 @@ export async function createComment(req: Request, res: Response): Promise<void> 
 export async function deleteComment(req: Request, res: Response): Promise<void> {
   const id = commentIdOf(req);
   const { userId } = authOf(req);
+  await enforceRateLimits([{ rule: RATE_LIMITS.contentDeletePerUser, key: userKey(userId) }]);
   const deleted = await commentsService.deleteComment(id, userId);
   if (!deleted) throw commentNotFound();
 

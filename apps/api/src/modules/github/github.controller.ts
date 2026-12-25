@@ -7,7 +7,7 @@ import {
 import type { Request, Response } from 'express';
 import { env } from '../../config/env';
 import { AppError } from '../../lib/errors';
-import { enforceRateLimits, RATE_LIMITS } from '../../lib/rate-limit';
+import { enforceRateLimits, ipKey, RATE_LIMITS, takeInMemory, userKey } from '../../lib/rate-limit';
 import { authOf } from '../../middleware/authenticate';
 import * as githubService from './github.service';
 import { clearLinkCookie, readLinkCookie, setLinkCookie } from './link-cookie';
@@ -22,7 +22,7 @@ export async function startLink(req: Request, res: Response): Promise<void> {
   const { userId } = authOf(req);
   // Before the rate limiter, so a missing setup doesn't use up the caller's attempts.
   githubService.assertLinkingAvailable();
-  await enforceRateLimits([{ rule: RATE_LIMITS.githubLinkPerUser, key: `user:${userId}` }]);
+  await enforceRateLimits([{ rule: RATE_LIMITS.githubLinkPerUser, key: userKey(userId) }]);
 
   const { authorizeUrl, cookieValue } = await githubService.startLink(userId);
 
@@ -41,7 +41,11 @@ export async function callback(req: Request, res: Response): Promise<void> {
   const started = performance.now();
   let result: githubService.LinkResult;
   try {
-    result = await githubService.completeLink({ query: req.query, cookie: readLinkCookie(req) });
+    const refusal = takeInMemory({ rule: RATE_LIMITS.githubCallbackPerIp, key: ipKey(req) });
+    // A person's browser is waiting here: like every other failure, a refusal brings it back.
+    result = refusal
+      ? { outcome: 'error', reason: 'rate_limited' }
+      : await githubService.completeLink({ query: req.query, cookie: readLinkCookie(req) });
   } catch (error) {
     // An unexpected failure (the database, a bug): the browser still gets the editor back.
     req.log.error({ err: error, event: 'github.link_failed' }, 'GitHub link failed');
@@ -105,6 +109,7 @@ export async function getStatus(req: Request, res: Response): Promise<void> {
 export async function setFeatured(req: Request, res: Response): Promise<void> {
   const { repoIds } = githubFeaturedUpdateSchema.parse(req.body);
   const { userId } = authOf(req);
+  await enforceRateLimits([{ rule: RATE_LIMITS.profileSavePerUser, key: userKey(userId) }]);
 
   const status = await githubService.setFeatured(userId, repoIds);
   if (!status) throw notLinked();
@@ -119,6 +124,7 @@ export async function setFeatured(req: Request, res: Response): Promise<void> {
 /** DELETE /api/v1/users/me/github: unlink. Idempotent: 204 whether or not one was linked. */
 export async function unlink(req: Request, res: Response): Promise<void> {
   const { userId } = authOf(req);
+  await enforceRateLimits([{ rule: RATE_LIMITS.profileSavePerUser, key: userKey(userId) }]);
   if (await githubService.unlink(userId)) {
     req.log.info({ event: 'github.unlinked', userId }, 'GitHub account unlinked');
   }
@@ -129,7 +135,7 @@ export async function unlink(req: Request, res: Response): Promise<void> {
 export async function sync(req: Request, res: Response): Promise<void> {
   const { userId } = authOf(req);
   githubService.assertLinkingAvailable();
-  await enforceRateLimits([{ rule: RATE_LIMITS.githubSyncPerUser, key: `user:${userId}` }]);
+  await enforceRateLimits([{ rule: RATE_LIMITS.githubSyncPerUser, key: userKey(userId) }]);
 
   const outcome = await syncAndLog(req, userId, 'manual');
   switch (outcome.result) {

@@ -30,13 +30,15 @@ Next.js 16 differs from older versions: read `apps/web/AGENTS.md` before changin
 - Unit tests sit next to the code (`*.test.ts`); API integration tests (real Postgres and Redis)
   are in `apps/api/tests/integration/`.
 - `docs/api.md` (envelopes, error codes, endpoints), `docs/database.md` (schema, indexes,
-  migrations), `docs/auth.md`, `docs/deployment.md`, `docs/adr/` (decisions). Read the doc for an
+  migrations), `docs/auth.md`, `docs/security.md`, `docs/deployment.md`, `docs/adr/` (decisions). Read the doc for an
   area before changing it.
 
 ## Commands (repository root)
 
 - `pnpm install --frozen-lockfile` · `pnpm dev` (API :4000, web :3000)
 - `pnpm check`: format, lint, typecheck, unit tests
+- `pnpm format`: applies the format. Never run Prettier inside a package folder: there it doesn't see
+  the root's `.prettierignore`
 - `pnpm infra:up`, then `pnpm test:integration` (Docker Desktop must be running: if it isn't, ask
   Sarthak to start it)
 - `pnpm build` · `pnpm audit`
@@ -85,6 +87,10 @@ output: warnings count too.
   the response envelope, error codes and layering described in `docs/api.md`.
 - Parameterized SQL only; ownership checks inside the SQL (`WHERE … AND author_id = $user`);
   keyset pagination for lists.
+- Every endpoint that writes or is expensive has a rule in `RATE_LIMITS` (`apps/api/src/lib/rate-limit.ts`).
+  Refresh, logout and logout-all are the exceptions: only the rule per address applies to them.
+- Server code of the web app calls the API through `serverFetch`, never `fetch` directly.
+- A page that loads anything from a new outside address needs it in `apps/web/src/lib/security-headers.ts`.
 - Browser code must run in Safari 16.4, Chrome and Edge 111 and Firefox 128 (the oldest that Next.js 16
   and Tailwind 4 support). Check MDN before using a newer browser function: one that is missing can
   take the whole page down.

@@ -20,6 +20,9 @@ const GITHUB_DEFAULTS = {
 /** Cloudinary's real address: the default, and the only value production accepts. */
 const CLOUDINARY_API_URL = 'https://api.cloudinary.com';
 
+/** Pwned Passwords' real address: the default, and the only value production accepts. */
+const PWNED_PASSWORDS_URL = 'https://api.pwnedpasswords.com';
+
 const CLOUDINARY_CREDENTIALS = [
   'CLOUDINARY_CLOUD_NAME',
   'CLOUDINARY_API_KEY',
@@ -154,6 +157,38 @@ const envSchema = z.object({
     .url({ protocol: /^https?$/ })
     .default(CLOUDINARY_API_URL)
     .transform((value) => new URL(value).origin),
+
+  // New passwords are checked against known data breaches (docs/adr/0034): free, no account needed.
+  // Overridable only outside production, for the tests' fake service.
+  PWNED_PASSWORDS_URL: z
+    .url({ protocol: /^https?$/ })
+    .default(PWNED_PASSWORDS_URL)
+    .transform((value) => new URL(value).origin),
+
+  // Proof that a request came through our website (docs/adr/0032). The web app sends the secret with
+  // every request; the API compares. Two, separated by a comma, while one replaces the other. Without
+  // any, nothing is checked, so local work needs none. No message ever quotes a value.
+  PROXY_SECRETS: z.preprocess(
+    (value) => (typeof value === 'string' && value !== '' ? value.split(',') : []),
+    z
+      .array(
+        z
+          .string()
+          .trim()
+          .regex(/^[A-Za-z0-9_-]{32,200}$/, {
+            error: 'Each secret in PROXY_SECRETS needs at least 32 characters: A-Z a-z 0-9 _ -',
+          }),
+      )
+      .max(2, { error: 'PROXY_SECRETS holds one secret, or two while replacing it' }),
+  ),
+  // Whether requests without a secret are refused. Switched on only after the web app sends it.
+  REQUIRE_PROXY_SECRET: z.preprocess(
+    emptyToUndefined,
+    z
+      .enum(['true', 'false'], { error: 'REQUIRE_PROXY_SECRET must be true or false' })
+      .default('false')
+      .transform((value) => value === 'true'),
+  ),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -252,15 +287,17 @@ function productionProblems(source: EnvSource): string[] {
       });
     }
   }
-  const cloudinaryUrl = source.CLOUDINARY_API_URL;
-  if (
-    cloudinaryUrl !== undefined &&
-    (!URL.canParse(cloudinaryUrl) || new URL(cloudinaryUrl).origin !== CLOUDINARY_API_URL)
-  ) {
-    problems.push({
-      variable: 'CLOUDINARY_API_URL',
-      message: `CLOUDINARY_API_URL can't be overridden in production: remove it (its default is ${CLOUDINARY_API_URL})`,
-    });
+  for (const [variable, real] of [
+    ['CLOUDINARY_API_URL', CLOUDINARY_API_URL],
+    ['PWNED_PASSWORDS_URL', PWNED_PASSWORDS_URL],
+  ] as const) {
+    const value = source[variable];
+    if (value !== undefined && (!URL.canParse(value) || new URL(value).origin !== real)) {
+      problems.push({
+        variable,
+        message: `${variable} can't be overridden in production: remove it (its default is ${real})`,
+      });
+    }
   }
 
   // The same layout as z.prettifyError, so both kinds of problem read alike.
@@ -293,6 +330,14 @@ function cloudinaryCredentialProblems(source: EnvSource): string[] {
   );
 }
 
+/** Refusing everyone without a secret, with no secret to compare with, would refuse everyone. */
+function proxySecretProblems(source: EnvSource): string[] {
+  if (source.REQUIRE_PROXY_SECRET !== 'true' || source.PROXY_SECRETS) return [];
+  return [
+    '✖ Set PROXY_SECRETS too: REQUIRE_PROXY_SECRET refuses every request without one\n  → at PROXY_SECRETS',
+  ];
+}
+
 /** Validates a set of variables. Exported separately so tests can pass their own values. */
 export function parseEnv(source: EnvSource): Env {
   const result = envSchema.safeParse(source);
@@ -300,6 +345,7 @@ export function parseEnv(source: EnvSource): Env {
   const problems = [
     ...(result.success ? [] : [z.prettifyError(result.error)]),
     ...productionProblems(source),
+    ...proxySecretProblems(source),
     // Production already demands them all, so these rules would only repeat that message there.
     ...(source.NODE_ENV === 'production'
       ? []

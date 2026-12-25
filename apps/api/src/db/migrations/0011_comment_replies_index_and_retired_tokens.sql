@@ -1,0 +1,2 @@
+ALTER TABLE "refresh_tokens" ADD COLUMN "retired_at" timestamp (3) with time zone;--> statement-breakpoint
+CREATE INDEX "comments_parent_post_idx" ON "comments" USING btree ("parent_id","post_id") WHERE "comments"."parent_id" is not null;

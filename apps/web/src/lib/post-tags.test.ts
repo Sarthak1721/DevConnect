@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authorTag, LATEST_POSTS_TAG, postTag, userPostsTag } from './post-tags';
+import { authorTag, authorTags, LATEST_POSTS_TAG, postTag, userPostsTag } from './post-tags';
 
 describe('post cache tags', () => {
   it('build the tags from public data, lower-casing usernames', () => {
@@ -8,6 +8,12 @@ describe('post cache tags', () => {
     );
     expect(userPostsTag('Ada')).toBe('user-posts:ada');
     expect(authorTag('Ada')).toBe('author:ada');
+  });
+
+  it('tag a list with each of its authors once', () => {
+    const items = ['ada', 'Bob', 'ada'].map((username) => ({ author: { username } }));
+    expect(authorTags(items)).toEqual(['author:ada', 'author:bob']);
+    expect(authorTags([])).toEqual([]);
   });
 
   it("can't collide: a username like the explore tag still gets its own prefix", () => {

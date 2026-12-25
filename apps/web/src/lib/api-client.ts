@@ -41,8 +41,11 @@ type RequestOptions<TData> = {
   body?: unknown;
   /** Schema of the response's `data`; omit it for endpoints that answer 204 No Content. */
   schema?: ZodType<TData>;
-  /** Attach the access token (and refresh it when it expired). */
-  auth?: boolean;
+  /**
+   * Attach the access token (and refresh it when it expired). 'no-refresh' only attaches it: for
+   * requests sent under the refresh lock (withSessionLock).
+   */
+  auth?: boolean | 'no-refresh';
   /** Cancels the request (TanStack Query passes one, to abort requests nobody needs any more). */
   signal?: AbortSignal;
 };
@@ -76,7 +79,7 @@ async function request<TData>(
   { method = 'GET', body, auth = false, signal }: RequestOptions<TData>,
 ): Promise<Response> {
   // First authenticated call after a page load: get an access token before sending anything.
-  if (auth && getAccessToken() === null) await refreshSession();
+  if (auth === true && getAccessToken() === null) await refreshSession();
 
   const send = () => {
     const token = auth ? getAccessToken() : null;
@@ -105,7 +108,11 @@ async function request<TData>(
   };
 
   let response = await send();
-  if (auth && response.status === 401 && (await errorCodeOf(response)) === 'TOKEN_EXPIRED') {
+  if (
+    auth === true &&
+    response.status === 401 &&
+    (await errorCodeOf(response)) === 'TOKEN_EXPIRED'
+  ) {
     if (await refreshSession()) response = await send();
   }
 
@@ -144,7 +151,16 @@ async function errorCodeOf(response: Response): Promise<ErrorCode | undefined> {
 async function toApiRequestError(response: Response): Promise<ApiRequestError> {
   const parsed = apiErrorSchema.safeParse(await response.json().catch(() => null));
   if (!parsed.success) {
-    // Not our JSON envelope: typically the Next.js proxy answering 500 because the API is down.
+    // Not our JSON envelope. A 429 is then Vercel's firewall, which counts every request to the site.
+    if (response.status === 429) {
+      return new ApiRequestError(
+        429,
+        'RATE_LIMITED',
+        'Too many requests. Please wait a minute and try again.',
+      );
+    }
+    // Anything else is typically the Next.js proxy answering 500 because the API is
+    // down.
     return new ApiRequestError(
       response.status,
       'SERVICE_UNAVAILABLE',

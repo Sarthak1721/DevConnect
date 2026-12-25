@@ -1,7 +1,7 @@
 import { IMAGE_CONTENT_TYPES, IMAGE_MAX_BYTES, WRONG_IMAGE_TYPE_MESSAGE } from '@devconnect/shared';
 import express, { type Request, type RequestHandler, type Response } from 'express';
-import { AppError } from '../lib/errors';
-import { enforceRateLimits, RATE_LIMITS } from '../lib/rate-limit';
+import { AppError, BusyError } from '../lib/errors';
+import { enforceRateLimits, RATE_LIMITS, userKey } from '../lib/rate-limit';
 import { type UploadPlaces, uploadPlaces } from '../modules/images/image-queue';
 import { assertImageUploadAvailable } from '../modules/images/images.service';
 import { ImageRefusedError, type RefusalReason } from '../modules/images/process-image';
@@ -16,7 +16,6 @@ export type ImageHandler = (
 ) => Promise<void>;
 
 const BODY_TIMEOUT_MS = 60_000;
-const RETRY_AFTER_SECONDS = 5;
 
 /**
  * Receives an image whose bytes are the request body (docs/adr/0025): one file per request needs
@@ -54,11 +53,8 @@ export function receiveImage(
     const place = places.take();
     if (!place) {
       logRefusal('busy');
-      throw new AppError(
-        503,
-        'SERVICE_UNAVAILABLE',
+      throw new BusyError(
         'Many images are being uploaded right now. Please try again in a moment.',
-        { headers: { 'Retry-After': String(RETRY_AFTER_SECONDS) } },
       );
     }
     // The connection's half of the place. The client may have hung up during authentication, and
@@ -68,7 +64,7 @@ export function receiveImage(
     if (clientGone()) place.connectionClosed();
 
     try {
-      await enforceRateLimits([{ rule: RATE_LIMITS.imageUploadPerUser, key: `user:${userId}` }]);
+      await enforceRateLimits([{ rule: RATE_LIMITS.imageUploadPerUser, key: userKey(userId) }]);
       const file = await readBody(req, res, bodyTimeoutMs);
       await handler(req, res, file, clientGone);
     } catch (error) {

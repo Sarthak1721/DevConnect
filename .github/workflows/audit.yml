@@ -1,0 +1,33 @@
+# New security advisories also appear while nobody pushes: CI alone would miss them.
+name: Audit
+
+on:
+  schedule:
+    # Mondays, 05:17 UTC. Not on the hour, when GitHub starts most scheduled runs and delays some.
+    # Scheduled runs check the default branch, main: what is in production.
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pnpm (version taken from "packageManager" in package.json)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js (version taken from .nvmrc)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # Reads the lockfile only: nothing has to be installed.
+      - name: Audit dependencies
+        run: pnpm audit

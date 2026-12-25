@@ -2,7 +2,9 @@ import { Writable } from 'node:stream';
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { AppError, BusyError } from '../lib/errors';
 import { createLogger } from '../lib/logger';
+import { errorHandler } from './error-handler';
 import { createHttpLogger, loggedPath } from './http-logger';
 
 /** A logger with the production options whose lines land in `lines`. */
@@ -45,5 +47,29 @@ describe('createHttpLogger', () => {
     expect(line).not.toContain('secret-code-123');
     expect(line).not.toContain('secret-state-456');
     expect(line).not.toContain('?');
+  });
+
+  it('writes a full waiting line as one warning without a stack, a real 503 as an error', async () => {
+    const { lines, logger } = capturingLogger();
+    const app = express();
+    app.use(createHttpLogger(logger));
+    app.get('/busy', () => {
+      throw new BusyError('Busy.');
+    });
+    app.get('/down', () => {
+      throw new AppError(503, 'SERVICE_UNAVAILABLE', 'Down.');
+    });
+    app.use(errorHandler);
+
+    const busy = await request(app).get('/busy');
+    expect(busy.status).toBe(503);
+    expect(busy.headers['retry-after']).toBe('5');
+    await request(app).get('/down');
+
+    expect(lines).toHaveLength(2);
+    const [first, second] = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(first).toMatchObject({ level: 40, res: { statusCode: 503 } });
+    expect(first).not.toHaveProperty('err');
+    expect(second).toMatchObject({ level: 50, err: { message: 'Down.' } });
   });
 });

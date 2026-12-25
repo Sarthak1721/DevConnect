@@ -4,7 +4,7 @@ import { apiSuccessSchema, isPossiblePostId, postSchema } from '@devconnect/shar
 import { updateTag } from 'next/cache';
 import { commentsTag, LATEST_POSTS_TAG, postTag, userPostsTag } from '@/lib/post-tags';
 import { usernameOfToken } from '@/lib/server/access-token';
-import { apiOrigin } from '@/lib/server/api-origin';
+import { serverFetch } from '@/lib/server/server-fetch';
 
 /**
  * Read-your-own-writes for the post pages. The web app calls this right after the author creates,
@@ -29,7 +29,7 @@ export async function refreshPostPages(accessToken: unknown, postId: unknown): P
 
   let gone = false;
   try {
-    const response = await fetch(`${apiOrigin}/api/v1/posts/${postId}`, {
+    const response = await serverFetch(`/posts/${postId}`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(10_000),
     });

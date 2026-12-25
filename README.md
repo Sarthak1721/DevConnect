@@ -3,8 +3,8 @@
 A developer social and portfolio platform: profiles, verified GitHub projects, posts with pictures,
 follows, a personalized feed and search. Built phase by phase as a production-style full-stack project.
 
-> **Status:** Phases 0–11 are done and live at <https://dev-connect.vercel.app>. The hosting is free, so
-> the first load after a quiet spell can take up to a minute. Next: Phase 12, security and rate limiting
+> **Status:** Phases 0–12 are done and live at <https://dev-connect.vercel.app>. The hosting is free, so
+> the first load after a quiet spell can take up to a minute. Next: Phase 13, testing
 > ([roadmap](#roadmap)).
 
 ## Tech stack
@@ -25,7 +25,7 @@ apps/
 packages/
   shared/       Zod schemas + TypeScript types used by both apps
 docker/         Init scripts for the local Postgres container
-docs/           auth.md, api.md, database.md, deployment.md and adr/ (Architecture Decision Records)
+docs/           auth.md, security.md, api.md, database.md, deployment.md and adr/ (Architecture Decision Records)
 render.yaml     Render Blueprint: the API's production service, as code (docs/deployment.md)
 ```
 
@@ -172,8 +172,8 @@ Run from the repository root.
 - **`Invalid environment configuration` mentioning `NODE_ENV`, `DATABASE_URL`, `REDIS_URL` or
   `JWT_ACCESS_SECRET`.** Your `apps/api/.env` is older than the code. Copy `apps/api/.env.example`
   again (or add the missing lines), and generate a secret as shown in step 3.
-- **`Redis unreachable: rate limiting is off`.** Redis isn't running: `pnpm infra:up`. The API still
-  works (readiness says `degraded`), but login attempts aren't throttled meanwhile.
+- **`Redis unreachable: rate limits are counted in this process`.** Redis isn't running: `pnpm infra:up`. The
+  API still works (readiness says `degraded`); only linking GitHub doesn't.
 - **`403 FORBIDDEN` when signing in from the browser.** Open the app at exactly
   `http://localhost:3000`, the `WEB_ORIGIN` in `apps/api/.env`. `http://127.0.0.1:3000` is a
   different origin to the browser, so the CSRF check refuses it.
@@ -184,7 +184,8 @@ Run from the repository root.
   (or HTTPS). Opening the app through your computer's network IP (`http://192.168.…`) makes the
   browser drop it, because it is a `Secure` cookie.
 - **`429 RATE_LIMITED` while testing logins.** Ten attempts per account per 15 minutes. Wait, or
-  clear your local counters: `docker compose exec redis redis-cli FLUSHDB`.
+  clear your local counters: `docker compose exec redis redis-cli FLUSHDB`, then restart the API (it remembers
+  refusals itself).
 - **`Database unreachable` when the API starts, or `connect ECONNREFUSED 127.0.0.1:5432`.** Postgres
   isn't running: start Docker Desktop, then `pnpm infra:up`. The API keeps running, and
   `/api/v1/health/ready` answers 503 until the database is back.
@@ -205,6 +206,7 @@ Run from the repository root.
 ## Documentation
 
 - [Authentication](docs/auth.md): tokens, cookies, sessions, passwords, threats and defences.
+- [Security](docs/security.md): what protects what, all limits, deleting an account, replacing a secret.
 - [API reference](docs/api.md): every endpoint, its request, responses and error codes.
 - [Database](docs/database.md): schema, indexes and the queries they serve, migrations, seeds.
 - [Deployment](docs/deployment.md): Vercel, Render, Neon and Upstash setup, deploys, smoke-test
@@ -226,7 +228,7 @@ Run from the repository root.
 - [x] Phase 9: Personalized feed
 - [x] Phase 10: Image upload
 - [x] Phase 11: Search
-- [ ] Phase 12: Security and rate limiting
+- [x] Phase 12: Security and rate limiting
 - [ ] Phase 13: Testing
 - [ ] Phase 14: Frontend polish
 - [ ] Phase 15: Docker

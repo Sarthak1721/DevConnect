@@ -18,8 +18,8 @@ export type SkillRow = Skill & { id: string };
  * new skill at the same moment is fine too: the second INSERT waits for the first transaction,
  * then does nothing, and its SELECT (a new statement, so a new snapshot) sees the committed row.
  *
- * `created` is how many rows were new: logged, so skill creation can be watched before rate
- * limits arrive (Phase 12).
+ * `created` is how many rows were new: logged, so that a flood of invented skills shows (one
+ * person can save 60 times per 15 minutes: RATE_LIMITS.profileSavePerUser).
  */
 export async function ensureSkills(
   tx: Transaction,

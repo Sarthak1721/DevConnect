@@ -39,6 +39,39 @@ describe('apiFetch', () => {
   });
 });
 
+describe('a 429', () => {
+  it('from the API keeps its message and its wait', async () => {
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            success: false,
+            message: 'Too many attempts. Please wait and try again.',
+            error: { code: 'RATE_LIMITED' },
+          }),
+          { status: 429, headers: { 'retry-after': '90' } },
+        ),
+      ),
+    );
+    await expect(apiFetch('/x')).rejects.toMatchObject({
+      code: 'RATE_LIMITED',
+      message: 'Too many attempts. Please wait and try again.',
+      retryAfterSeconds: 90,
+    });
+  });
+
+  it("that isn't ours (Vercel's firewall) says what to do", async () => {
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(new Response('<html>Too Many Requests</html>', { status: 429 })),
+    );
+    await expect(apiFetch('/x')).rejects.toMatchObject({
+      status: 429,
+      code: 'RATE_LIMITED',
+      message: 'Too many requests. Please wait a minute and try again.',
+    });
+  });
+});
+
 describe('apiFetchWithMeta', () => {
   const schema = z.array(z.string());
   const metaSchema = z.object({ nextCursor: z.string().nullable() });

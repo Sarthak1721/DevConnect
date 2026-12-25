@@ -1,0 +1,11 @@
+# Only the actions in our workflows. npm packages are updated by hand (docs/adr/0008).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: monthly
+    # A release that turns out to be malicious is usually found within days.
+    cooldown:
+      default-days: 7

@@ -95,6 +95,21 @@ export async function takeDueImages(limit = CLEANER_BATCH): Promise<DueImage[]> 
   return rows;
 }
 
+/**
+ * An account is being deleted: its uploads that no post uses are due now, not after their day. Two
+ * kinds stay as they are. One whose upload is still running (no stored_at): the cleaner could finish
+ * with its row first, and then nothing would remember the picture. One the cleaner has already taken
+ * (attempts): moving its time would end the lease. Rounded down, because delete_after keeps
+ * milliseconds, and rounding up would put it into the future.
+ */
+export async function expireImagesOf(tx: Transaction, ownerId: string): Promise<void> {
+  await tx.execute(sql`
+    update unattached_images
+       set delete_after = date_trunc('milliseconds', now())
+     where owner_id = ${ownerId} and stored_at is not null and attempts = 0
+  `);
+}
+
 /** Removes images from the list once they're gone at Cloudinary. */
 export async function forgetImages(ids: string[]): Promise<void> {
   if (ids.length === 0) return;

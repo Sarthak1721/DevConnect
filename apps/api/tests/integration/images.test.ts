@@ -78,20 +78,22 @@ const putAvatar = (token: string, file: Buffer) =>
 
 const errorOf = (body: unknown) => apiErrorSchema.parse(body);
 
-/** How many attempts the rate limiter has counted for this user. */
+/** Where the limiter keeps this user's bucket of uploads, and how long one upload takes to come back. */
+function uploadBucket(userId: string) {
+  const { name, limit, windowSeconds } = RATE_LIMITS.imageUploadPerUser;
+  return { key: `rl:${name}:user:${userId}`, limit, intervalMs: (windowSeconds * 1000) / limit };
+}
+
+/** How many uploads the rate limiter has counted for this user just now. */
 async function attempts(userId: string): Promise<number> {
-  const keys = await redis.keys(`rl:image-upload:user:${userId}:*`);
-  const counts = await Promise.all(keys.map((key) => redis.get(key)));
-  return counts.reduce((sum, count) => sum + Number(count), 0);
+  const { key, intervalMs } = uploadBucket(userId);
+  const untilFull = Number((await redis.get(key)) ?? 0) - Date.now();
+  return untilFull <= 0 ? 0 : Math.round(untilFull / intervalMs);
 }
 
 async function useUpAttempts(userId: string): Promise<void> {
-  const { name, limit, windowSeconds } = RATE_LIMITS.imageUploadPerUser;
-  const window = Math.floor(Date.now() / 1000 / windowSeconds);
-  // The next window as well, in case the hour changes during the test.
-  for (const n of [window, window + 1]) {
-    await redis.set(`rl:${name}:user:${userId}:${n}`, String(limit));
-  }
+  const { key, limit, intervalMs } = uploadBucket(userId);
+  await redis.set(key, String(Date.now() + limit * intervalMs));
 }
 
 /** Opens a request on a real connection, and sends only what the test writes. */

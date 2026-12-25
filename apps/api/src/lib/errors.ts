@@ -28,6 +28,19 @@ export class AppError extends Error {
   }
 }
 
+/**
+ * "Too much at once, try again shortly": a 503 that isn't a fault. The request logger writes it as a
+ * warning, without a stack trace (middleware/http-logger.ts).
+ */
+export class BusyError extends AppError {
+  constructor(message: string, retryAfterSeconds = 5) {
+    super(503, 'SERVICE_UNAVAILABLE', message, {
+      headers: { 'Retry-After': String(retryAfterSeconds) },
+    });
+    this.name = 'BusyError';
+  }
+}
+
 export type ErrorResponse = {
   statusCode: number;
   body: ApiError;

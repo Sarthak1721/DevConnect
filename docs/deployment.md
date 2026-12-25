@@ -131,10 +131,14 @@ They live in Cloudinary's dashboard, under Settings → Security:
 | `CLOUDINARY_CLOUD_NAME`                       | API     | the Cloudinary account's cloud name (Dashboard); public, it is in every image address                    | no     |
 | `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | API     | the account's API key pair (Dashboard)                                                                   | yes    |
 | `CLOUDINARY_API_URL`                          | API     | not set: default `https://api.cloudinary.com` (tests only point it at a fake)                            | no     |
+| `PWNED_PASSWORDS_URL`                         | API     | not set: default `https://api.pwnedpasswords.com` (tests only point it at a fake)                        | no     |
+| `PROXY_SECRETS`                               | API     | the same secret as `PROXY_SECRET` (Dashboard); two, separated by a comma, while replacing it             | yes    |
+| `REQUIRE_PROXY_SECRET`                        | API     | `true` (Dashboard), set only after the web app sends the secret ([Phase 12 release](#phase-12-release))  | no     |
 | `MALLOC_ARENA_MAX`                            | API     | `2` (render.yaml)                                                                                        | no     |
 | `GITHUB_OAUTH_URL`, `GITHUB_API_URL`          | API     | not set: default `https://github.com`, `https://api.github.com` (tests only point them at a fake GitHub) | no     |
 | `PORT`                                        | API     | set by Render                                                                                            | no     |
 | `API_ORIGIN`                                  | web     | the Render URL, e.g. `https://devconnect-api.onrender.com`                                               | no     |
+| `PROXY_SECRET`                                | web     | 32 random bytes, Production and Preview ([ADR 0032](adr/0032-prove-requests-come-through-vercel.md))     | yes    |
 | `ENABLE_EXPERIMENTAL_COREPACK`                | web     | `1`                                                                                                      | no     |
 
 In production the API refuses to start without `NODE_ENV`, `WEB_ORIGIN` (https:// only) and
@@ -146,7 +150,10 @@ start without `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` ("Set GITHUB_CLIENT_
 production: GitHub linking needs the production OAuth App"), and with `GITHUB_OAUTH_URL` or
 `GITHUB_API_URL` set to anything but their defaults. Outside production the two client variables
 are both-or-neither. Since Phase 10 the three `CLOUDINARY_…` values follow the same rules: required in
-production, all or none elsewhere, and `CLOUDINARY_API_URL` can't be changed in production.
+production, all or none elsewhere, and `CLOUDINARY_API_URL` can't be changed in production. Since Phase 12
+the same goes for `PWNED_PASSWORDS_URL`; a secret in `PROXY_SECRETS` needs 32 characters or more, and
+`REQUIRE_PROXY_SECRET=true` without one refuses to start. How to replace a secret:
+[security.md](security.md#replacing-a-secret).
 
 **Secrets** go from the provider's dashboard straight into Render's (the database URL also once
 into the migration prompt, step 3), and nowhere else: not in Git, not in chat, not in a file. Each
@@ -357,8 +364,8 @@ Record the numbers in [Measurements](#measurements).
   a browser, `Googlebot/2.1` and `facebookexternalhit/1.1` alike.
 - The function calls the API directly at `API_ORIGIN`, not through the `/api` rewrite. Those calls
   carry no `X-Forwarded-For` from a visitor, so the API's `req.ip` for them is a Vercel egress
-  address. Harmless today: `GET /users/:username` and `GET /auth/me` aren't rate-limited and
-  nothing else keys on that IP ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).
+  address. They carry our secret instead (`x-devconnect-via: web:…`), and the address rule doesn't count
+  them ([ADR 0032](adr/0032-prove-requests-come-through-vercel.md)).
 
 ### How the post pages are served
 
@@ -367,12 +374,12 @@ posts streamed in by the `sin1` function from the remote cache (Runtime Cache on
 first pages are cached; "Load more" asks the API from the browser. `/u/<username>` streams its
 Posts section separately, so a new post never expires the profile.
 
-| Cached read (`apps/web/src/lib/server/`)          | Tags                                                     | Lifetime                                  |
-| ------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------- |
-| One post (`/p/<id>`)                              | `post:<id>`, then `author:<username>` once it is fetched | `'frequent'`; a missing post `'minutes'`  |
-| Its first page of comments (`/p/<id>`, Phase 7)   | `comments:<id>`                                          | `'frequent'`; a missing post `'minutes'`  |
-| An author's first page (`/u/<username>`)          | `user-posts:<username>`, `author:<username>`             | `'frequent'`; an unknown name `'minutes'` |
-| Latest posts (`/explore`, below an empty `/feed`) | `latest-posts`                                           | `'frequent'`                              |
+| Cached read (`apps/web/src/lib/server/`)          | Tags                                                        | Lifetime                                  |
+| ------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------- |
+| One post (`/p/<id>`)                              | `post:<id>`, then `author:<username>` once it is fetched    | `'frequent'`; a missing post `'minutes'`  |
+| Its first page of comments (`/p/<id>`, Phase 7)   | `comments:<id>`, then `author:<username>` of each commenter | `'frequent'`; a missing post `'minutes'`  |
+| An author's first page (`/u/<username>`)          | `user-posts:<username>`, `author:<username>`                | `'frequent'`; an unknown name `'minutes'` |
+| Latest posts (`/explore`, below an empty `/feed`) | `latest-posts`, then `author:<username>` of each author     | `'frequent'`                              |
 
 **`/feed` is private (Phase 9, [ADR 0024](adr/0024-feed.md)).** The browser fetches it from
 `GET /feed` with the access token, and the answer is `no-store`: it is never in the HTML or in the
@@ -884,6 +891,99 @@ Record what you saw, and the durations, in [Measurements](#measurements).
 **Rollback:** Render → Rollback to the previous deploy, and Vercel → the previous deployment. The migrations
 stay: the old code doesn't read the column, and the setting works for it too.
 
+**Results (2026-12-25).** Source: GitHub, Render's logs, Neon, Vercel's logs and the browser, read by Sarthak
+and his reviewer (measured, not invented).
+
+- Release: #33, CI 2 min 2 s, squash-merged into `develop` at 14:01:18 IST (`0965515`). The first try at the
+  migrations, at 14:03:52, failed with `getaddrinfo ENOTFOUND` for Neon's host: the laptop's DNS, and nothing
+  was changed ([Troubleshooting](#troubleshooting)). At 15:43:32: "Applied 2 new migration(s); 11 in total."
+  Release #34, CI 2 min 36 s, merged with a merge commit at 15:51:35 IST (`main` `27713d7`).
+- Render: Manual Deploy at 15:53:20 of commit `27713d7`, `dist/server.js` 214.9 kB, "Database reachable
+  (705 ms)", live at 15:54:06 IST after 46.3 s.
+- Neon: `random_page_cost` 1.1, 11 migrations, the one post recomputed, its index there.
+- The checks ran 15:55–16:10 IST, and all eight passed.
+- Check 1: `nodejs` and `c++` find the test post, `c` doesn't.
+- Check 2: Newest costs one API request, Back and Forward none.
+- Check 3: `adimn17` (a typo) finds `adimin17`, and `riya06 system design` finds `riya06`.
+- Check 4: the skill on a profile leads to its people.
+- Check 5: the heart's sign-in link carries the search.
+- Check 6: `the` and an email address show their own messages.
+- Check 7: after an edit only the new words find the post; deleted, it is gone.
+- Check 8: Render's lines show paths only. Vercel's Request Logs show the search text in a request's details
+  ("Search Params") and in its `Referer`; its lists don't.
+
+| Request              | API log                                                                                         | Whole request (browser)                                          |
+| -------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `GET /search/posts`  | 72 ms (first after the deploy), then 5, 7, 6, 8, 11, 5, 5, 7 and 6 ms; median of the ten 6.5 ms | 311, 424, 149, 150, 172, 161, 161, 304 and 153 ms; median 161 ms |
+| `GET /search/people` | 35, 40 and 10 ms                                                                                | 163, 197 and 166 ms                                              |
+
+## Phase 12 release
+
+Phase 12 adds rate limits for everything, the proof that requests come through the website, changing the
+password, deleting the account, and security headers ([security.md](security.md), ADRs
+[0031](adr/0031-token-buckets.md) to [0034](adr/0034-password-change-and-account-deletion.md)). **One migration,
+three new variables, and a firewall rule.** In this order:
+
+**0. The secret,** before anything else. PowerShell puts it straight into the clipboard:
+
+```powershell
+$bytes = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+[Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_') | Set-Clipboard
+```
+
+Paste the same value in both places, then copy something else:
+
+- Vercel → Settings → Environment Variables: `PROXY_SECRET`, for Production **and** Preview, marked sensitive.
+- Render → Environment: `PROXY_SECRETS`, **Save only**. Don't add `REQUIRE_PROXY_SECRET` yet.
+
+**1. Migrate** (step 3 of the first deploy, from an up-to-date `develop`): "Applied 1 new migration(s); 12 in
+total." The running API uses neither the new column nor the new index.
+
+**2. Release:** pull request `develop` → `main`, **Create a merge commit**. Vercel deploys the web app by itself.
+Render may or may not: `render.yaml` changes, but its new variables have no values in it. Look at Render → Events;
+if no deploy has started after two minutes, **Manual Deploy → Deploy latest commit**. Either way, check that it
+names the merge commit. Until it is live, the new account page can't save anything.
+
+**3. Does the secret arrive?** With `$web` and `$api` as in the [smoke test](#smoke-test-checks):
+
+```powershell
+curl.exe -s "$web/api/v1/health"   # "via":"edge"
+curl.exe -s "$api/api/v1/health"   # "via":"direct"
+```
+
+Then open a post you haven't opened today and look at Render's log: the page's own request says `"via":"web"`.
+
+If Vercel's answer says `direct`, add `PROXY_SECRET` again as a readable variable (not sensitive) and redeploy: a
+changed variable reaches new deployments only. Still `direct`? **Stop here.** Nothing is broken, only step 4 has
+to wait; the reviewer has a second way.
+
+**4. Only now:** Render → Environment → `REQUIRE_PROXY_SECRET` = `true`, **Save and deploy**. Then
+[check F](#smoke-test-checks) prints `403`, and the website still works.
+
+**5. The firewall:** Vercel → Firewall → Configure → New Rule. If the request path does **not** start with
+`/_next/`: Rate Limit, fixed window, 60 seconds, 3,000 requests, key IP address, then answer 429. Publish it. (The
+Hobby plan has one such rule per project, and 1,000,000 allowed requests a month count towards it.)
+
+**6. Check, on production:**
+
+1. DevTools → Network → the home page: `content-security-policy`, `strict-transport-security` and the others.
+2. No red line in the Console on the home page, `/explore`, a post with a picture, a profile with a GitHub photo,
+   `/search`, `/feed`, both settings pages and an unknown address.
+3. Sign up with a password that has leaked, for example `correcthorsebatterystaple`: refused at the password field.
+4. Make a throwaway account and sign in with it in a second browser too. Change its password in the first: that one
+   stays signed in, the second is signed out at its next refresh (reload the page).
+5. Let it write a post and a comment on another post, then delete the account: the home page says "Your account is
+   deleted.", and its profile, its post and its comment are gone, also from `/explore`.
+6. Link and unlink GitHub.
+7. Render's logs after a sign-in: no warning about the rate limiter. (Upstash accepts the script. A local test
+   can't show that.)
+
+Record what you saw in [Measurements](#measurements).
+
+**Rollback:** first Render → `REQUIRE_PROXY_SECRET` = `false`, Save and deploy: the previous web app doesn't send
+the secret with its own calls. Then Render → Rollback, and Vercel → the previous deployment. The migration stays.
+
 ## Smoke-test checks
 
 Run them on the production URLs. In PowerShell, set these first:
@@ -964,54 +1064,56 @@ A key `rl:login-ip:ip:203.0.113.50:…` means anyone calling Render directly can
 counted under, so per-IP limits can be bypassed. The per-account limit still holds (it is keyed on
 the email). Fixing it means proving that requests come through our proxy. On 2026-12-17 this
 happened (see the results below); [ADR 0013](adr/0013-client-ip-behind-proxy-chain.md) weighs the
-options and accepts the bypass until rate limiting is reworked (Phase 12) or deployment is
-(Phase 16).
+options. **Since Phase 12** ([ADR 0032](adr/0032-prove-requests-come-through-vercel.md)) the same command must
+print `403`: the API answers only what comes through the website. (The keys no longer end in a window, either:
+`rl:login-ip:ip:<address>`.)
 
 ## Measurements
 
 Measured on 2026-12-17/18 (smoke test), 2026-12-18 (Phase 4 release), 2026-12-23 (Phase 6
-and Phase 7 releases) and 2026-12-24 (Phase 8 and Phase 9 releases).
+and Phase 7 releases), 2026-12-24 (Phase 8, Phase 9 and Phase 10 releases) and 2026-12-25 (Phase 11
+release).
 
-| Metric                                                                                                                    | Value                                                                                                                                                                                                                                                               | How                                                                                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Render build, then deploy (first deploy)                                                                                  | 38.8 s (build + refused start, check A); first live deploy: 47.8 s (2026-12-17)                                                                                                                                                                                     | Render → Events                                                                                                                                                                                       |
-| Vercel first deploy                                                                                                       | 35 s (2026-12-17)                                                                                                                                                                                                                                                   | Vercel → Deployments                                                                                                                                                                                  |
-| `TRUST_PROXY_HOPS`                                                                                                        | 4 (2026-12-17)                                                                                                                                                                                                                                                      | Check E                                                                                                                                                                                               |
-| Login, as the API sees it (`POST /api/v1/auth/login → 200 (… ms)`), median (n=4)                                          | 193.5 ms (184, 36, 203, 209 ms)                                                                                                                                                                                                                                     | Render logs. On the laptop, one Argon2 hash took 49.6 ms on a full core                                                                                                                               |
-| Refresh, as the browser sees it (Waiting for server response), median of 5 reloads                                        | 488.78 ms (528.08, 160.39, 488.78, 202.30, 626.03 ms)                                                                                                                                                                                                               | DevTools → Network → `refresh` → Timing. Locally: 25–48 ms                                                                                                                                            |
-| Refresh, as the API sees it, median of 5 (the same five requests)                                                         | 20 ms (56, 18, 20, 18, 139 ms)                                                                                                                                                                                                                                      | Render logs                                                                                                                                                                                           |
-| Render cold start: page reload after 16+ idle minutes until `refresh` answers                                             | 23.81 s total (23.80 s waiting) after a night idle (2026-12-18); status 200, still signed in; the page showed "Checking your session…". An earlier cold start: about 24 s (read off the timeline)                                                                   | DevTools, Keep log on. Also note the status and whether you stayed signed in                                                                                                                          |
-| Neon wake-up: `Database reachable (… ms)` right after a Render cold start                                                 | median 1374 ms (1275, 1374, 1804 ms)                                                                                                                                                                                                                                | Render logs (the API pings the database when it starts)                                                                                                                                               |
-| `Database reachable (… ms)` at a deploy start                                                                             | 1755 ms and 2315 ms (2026-12-17), 796 ms (2026-12-18, 12:49 IST); 2051 ms (2026-12-18, 15:46 deploy) and 824 ms (15:51 deploy); whether Neon was asleep each time isn't known                                                                                       | Render logs                                                                                                                                                                                           |
-| Neon warm: `checks.database.latencyMs` from `curl.exe -s "$web/api/v1/health/ready"`, second call                         | 4 ms (first call 33 ms: a new pool connection)                                                                                                                                                                                                                      | curl                                                                                                                                                                                                  |
-| Redis warm: `checks.redis.latencyMs`, same call                                                                           | 2 ms                                                                                                                                                                                                                                                                | curl                                                                                                                                                                                                  |
-| A refused login (`429`) vs a wrong password (`401`), check G                                                              | 3 ms vs 113 ms                                                                                                                                                                                                                                                      | Render logs                                                                                                                                                                                           |
-| Profile page `/u/riya06` from Pune, as curl sees it (CDN delivery, no function ran), 2026-12-18 16:02 IST                 | 6 requests, all `200`. ttfb 0.077, 0.086, 0.136, 0.085, 0.110, 0.114 s; total 0.362, 13.934, 0.252, 0.195, 0.225, 0.218 s. The 13.934 s request is **unexplained**: its shell arrived at once (ttfb 0.086 s) and the rest took about 13.8 s; not investigated yet   | `curl.exe -w`, [Phase 4 release](#phase-4-release), step 5                                                                                                                                            |
-| Profile data, Runtime Cache miss and hit, as the function sees them                                                       | To be measured (Phase 13, from Vercel's logs)                                                                                                                                                                                                                       | Vercel logs                                                                                                                                                                                           |
-| GitHub link, whole callback (`github.linked` `durationMs`), **locally** with the development OAuth App, one run           | 4,189 ms (2026-12-18), the first sync's 668 ms included                                                                                                                                                                                                             | dev log                                                                                                                                                                                               |
-| GitHub refresh, **locally**: full sync (200) vs unchanged (304), one run each                                             | 668 ms (200, 2 repositories) vs 720 and 762 ms (304s)                                                                                                                                                                                                               | dev log, `github.sync` `durationMs`                                                                                                                                                                   |
-| GitHub requests left after a 200, then after two 304s (`rateLimitRemaining`), locally                                     | 4,999, then 4,999 and 4,999: the 304s cost nothing                                                                                                                                                                                                                  | dev log                                                                                                                                                                                               |
-| The same three on **production**, account `riya06`, 2026-12-18 18:34–18:35 UTC (2026-12-19 00:04–00:05 IST), one run each | Link callback 2,989 ms (`github.linked` `durationMs`; the access log line says 2991 ms). First full sync (`trigger: link`, 200, 2 repositories) 878 ms. Three refreshes with no changes (304): 448, 393 and 433 ms. `rateLimitRemaining` 4,999 after every call     | Render logs                                                                                                                                                                                           |
-| Public profile JSON, **locally** (dev seed, 2026-12-18): `aarav-mehta`, linked GitHub account with 6 repositories shown   | 2,308 bytes, of which the `github` part is 1,440. The same profile without GitHub wasn't measured. (617 bytes for `priya-nair`, a different profile with no GitHub link: not a before/after pair.)                                                                  | `curl.exe -s -o NUL -w "%{size_download}" http://localhost:4000/api/v1/users/aarav-mehta`; the GitHub part: `JSON.stringify(data.github).length` of that response (ASCII only, so characters = bytes) |
-| Phase 6 release and deploy, **production** (2026-12-23)                                                                   | Migrated 14:46:34 IST; release #24 merged 14:55:34 IST; Render Manual Deploy of `0b79394` logged "Database reachable (602 ms)" and was live at 14:57:22 IST; `dist/server.js` 145.1 kB                                                                              | Render logs, read by Sarthak and his reviewer                                                                                                                                                         |
-| Post API durations, **production**, account `riya06`, two sessions on 2026-12-23                                          | `POST /posts` 117 ms (first session) and 36 ms (second); `GET /posts` 2–18 ms; `GET /posts/:id` 2–4 ms; `GET /users/riya06/posts` 5–33 ms, median 5.5 ms of 10; `PATCH /posts/:id` 6–14 ms; `DELETE /posts/:id` 12–14 ms                                            | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
-| First requests after a deploy or an idle spell, **production**, 2026-12-23                                                | The first auth refresh after the deploy 925 ms, then 13–23 ms; in the second session the first requests after an idle spell 640–833 ms, then 12–17 ms (likely Neon waking from scale-to-zero; not proven)                                                           | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
-| Phase 7 release and deploy, **production** (2026-12-23)                                                                   | Release #26 merged 19:01:42 IST; Render Manual Deploy of `fc4ef57` started 19:11:29 IST and was live at 19:12:20 IST: 49.9 s, about 11 s of it between "Running 'node …'" and "listening"; "Database reachable (616 ms)"; `dist/server.js` 158.9 kB                 | Render logs, read by Sarthak and his reviewer                                                                                                                                                         |
-| Like, comment and post-states API durations, **production**, account `riya06`, 2026-12-23                                 | `PUT` like 9–10 ms; `DELETE` like 8–10 ms; `GET` post-states 3–9 ms (median 4 of 8); `POST` comment 14 ms (top-level) and 9 ms (reply); `GET` comments 6–54 ms (54 ms when the cache first filled); `GET` replies 7 ms; `DELETE` comment 8 ms; `POST /posts` 103 ms | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
-| First requests after an idle spell, **production** (Phase 7 release, 2026-12-23)                                          | `GET /posts` 1,156 ms; after a later cold start, "Database reachable (2375 ms)", then an auth refresh of 260 ms                                                                                                                                                     | Render logs, read by Sarthak and his reviewer                                                                                                                                                         |
-| Like burst and comment queries, **locally** (2026-12-23)                                                                  | See [database.md](database.md#comments-and-likes-phase-7): 50 likes of one post 102 ms median per request in the API log vs 50 ms over 50 posts; comment pages 0.46–0.79 ms (median of 5)                                                                           |
-| Phase 8 release and deploy, **production** (2026-12-24)                                                                   | Release #28 merged 10:51:23 IST; Render Manual Deploy of `853cb07` started 10:51:54 IST and was live at 10:52:44 IST (about 50 s); "Database reachable (796 ms)"; `dist/server.js` 168.3 kB                                                                         | GitHub and Render logs, read by Sarthak and his reviewer                                                                                                                                              |
-| Follow, follow-states and follow-list API durations, **production** (Phase 8 release, 2026-12-24)                         | `PUT` follow 8–21 ms (n=3); `DELETE` follow 11–12 ms (n=2); `GET` follow-states 3–6 ms (median 4, n=7); `GET` followers 6–11 ms (n=2); `GET` following 5 ms (n=2)                                                                                                   | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
-| Registering an account, **production** (2026-12-24), one run                                                              | `POST /auth/register` 557 ms                                                                                                                                                                                                                                        | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
-| Follow queries, **locally** (2026-12-23)                                                                                  | See [database.md](database.md#follows-phase-8): list pages 0.26–0.42 ms, follow-states for 50 names 0.37–0.45 ms, one follow 0.89 ms (medians of 5)                                                                                                                 | `EXPLAIN (ANALYZE, BUFFERS)` on `pnpm db:seed:large`                                                                                                                                                  |
-| Feed query, **locally** (2026-12-24)                                                                                      | See [database.md](database.md#feed-phase-9): 3.53 ms for a typical viewer, 28.03 ms for 2,000 followees, at 1,000,000 posts (medians of 5)                                                                                                                          | `pnpm bench:feed`                                                                                                                                                                                     |
-| Phase 9 release and deploy, **production** (2026-12-24)                                                                   | Release #30 merged 13:46:46 IST; Render Manual Deploy checked out `18b3ab3` at 13:47:22 IST and was live at 13:48:02 IST; "Database reachable (1811 ms)"; `dist/server.js` 169.6 kB                                                                                 | GitHub and Render logs, read by Sarthak and his reviewer                                                                                                                                              |
-| `GET /feed` API duration, **production** (Phase 9 release, 2026-12-24)                                                    | 3–11 ms (median 4, n=5)                                                                                                                                                                                                                                             | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
-| Phase 10 release, and uploads on **production** (2026-12-24)                                                              | Release #32 merged 20:29:14 IST; live 20:30 IST after 46.4 s; "Database reachable (2262 ms)". Six uploads: processing 34–7,592 ms, Cloudinary 1,554–3,395 ms; whole request 3,706–10,085 ms (n=4)                                                                   | [Phase 10 release](#phase-10-release), results: API log, GitHub, Render and the browser, read by Sarthak and his reviewer                                                                             |
-| Phase 11 release, and search on **production**                                                                            | To be measured                                                                                                                                                                                                                                                      | [Phase 11 release](#phase-11-release), step 5                                                                                                                                                         |
-| Memory of the API while uploading                                                                                         | At most 468 MB of 512 MB: [table below](#memory-while-uploading-phase-10)                                                                                                                                                                                           | The reviewer's test of the committed code                                                                                                                                                             |
-| Image processing and uploads, **locally** (2026-12-24)                                                                    | See [database.md](database.md#images-phase-10): 109 ms of CPU time for a shrunk photo, 344 ms for a phone photo (medians of 10); whole upload 1,740 and 2,342 ms (medians of 5)                                                                                     | `pnpm bench:images`; requests to the local API                                                                                                                                                        |
-| Other API durations, **production** (Phase 9 release, 2026-12-24)                                                         | `POST /posts` 79 and 13 ms; `PUT` follow 12 ms; `DELETE` follow 11 ms; `GET` post-states 3–8 ms (median 4, n=8); `DELETE /posts/:id` 12 ms; login 459 ms (right after the deploy) and 160 ms; auth refresh 14 and 15 ms                                             | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
+| Metric                                                                                                                    | Value                                                                                                                                                                                                                                                                           | How                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Render build, then deploy (first deploy)                                                                                  | 38.8 s (build + refused start, check A); first live deploy: 47.8 s (2026-12-17)                                                                                                                                                                                                 | Render → Events                                                                                                                                                                                       |
+| Vercel first deploy                                                                                                       | 35 s (2026-12-17)                                                                                                                                                                                                                                                               | Vercel → Deployments                                                                                                                                                                                  |
+| `TRUST_PROXY_HOPS`                                                                                                        | 4 (2026-12-17)                                                                                                                                                                                                                                                                  | Check E                                                                                                                                                                                               |
+| Login, as the API sees it (`POST /api/v1/auth/login → 200 (… ms)`), median (n=4)                                          | 193.5 ms (184, 36, 203, 209 ms)                                                                                                                                                                                                                                                 | Render logs. On the laptop, one Argon2 hash took 49.6 ms on a full core                                                                                                                               |
+| Refresh, as the browser sees it (Waiting for server response), median of 5 reloads                                        | 488.78 ms (528.08, 160.39, 488.78, 202.30, 626.03 ms)                                                                                                                                                                                                                           | DevTools → Network → `refresh` → Timing. Locally: 25–48 ms                                                                                                                                            |
+| Refresh, as the API sees it, median of 5 (the same five requests)                                                         | 20 ms (56, 18, 20, 18, 139 ms)                                                                                                                                                                                                                                                  | Render logs                                                                                                                                                                                           |
+| Render cold start: page reload after 16+ idle minutes until `refresh` answers                                             | 23.81 s total (23.80 s waiting) after a night idle (2026-12-18); status 200, still signed in; the page showed "Checking your session…". An earlier cold start: about 24 s (read off the timeline)                                                                               | DevTools, Keep log on. Also note the status and whether you stayed signed in                                                                                                                          |
+| Neon wake-up: `Database reachable (… ms)` right after a Render cold start                                                 | median 1374 ms (1275, 1374, 1804 ms)                                                                                                                                                                                                                                            | Render logs (the API pings the database when it starts)                                                                                                                                               |
+| `Database reachable (… ms)` at a deploy start                                                                             | 1755 ms and 2315 ms (2026-12-17), 796 ms (2026-12-18, 12:49 IST); 2051 ms (2026-12-18, 15:46 deploy) and 824 ms (15:51 deploy); whether Neon was asleep each time isn't known                                                                                                   | Render logs                                                                                                                                                                                           |
+| Neon warm: `checks.database.latencyMs` from `curl.exe -s "$web/api/v1/health/ready"`, second call                         | 4 ms (first call 33 ms: a new pool connection)                                                                                                                                                                                                                                  | curl                                                                                                                                                                                                  |
+| Redis warm: `checks.redis.latencyMs`, same call                                                                           | 2 ms                                                                                                                                                                                                                                                                            | curl                                                                                                                                                                                                  |
+| A refused login (`429`) vs a wrong password (`401`), check G                                                              | 3 ms vs 113 ms                                                                                                                                                                                                                                                                  | Render logs                                                                                                                                                                                           |
+| Profile page `/u/riya06` from Pune, as curl sees it (CDN delivery, no function ran), 2026-12-18 16:02 IST                 | 6 requests, all `200`. ttfb 0.077, 0.086, 0.136, 0.085, 0.110, 0.114 s; total 0.362, 13.934, 0.252, 0.195, 0.225, 0.218 s. The 13.934 s request is **unexplained**: its shell arrived at once (ttfb 0.086 s) and the rest took about 13.8 s; not investigated yet               | `curl.exe -w`, [Phase 4 release](#phase-4-release), step 5                                                                                                                                            |
+| Profile data, Runtime Cache miss and hit, as the function sees them                                                       | To be measured (Phase 13, from Vercel's logs)                                                                                                                                                                                                                                   | Vercel logs                                                                                                                                                                                           |
+| GitHub link, whole callback (`github.linked` `durationMs`), **locally** with the development OAuth App, one run           | 4,189 ms (2026-12-18), the first sync's 668 ms included                                                                                                                                                                                                                         | dev log                                                                                                                                                                                               |
+| GitHub refresh, **locally**: full sync (200) vs unchanged (304), one run each                                             | 668 ms (200, 2 repositories) vs 720 and 762 ms (304s)                                                                                                                                                                                                                           | dev log, `github.sync` `durationMs`                                                                                                                                                                   |
+| GitHub requests left after a 200, then after two 304s (`rateLimitRemaining`), locally                                     | 4,999, then 4,999 and 4,999: the 304s cost nothing                                                                                                                                                                                                                              | dev log                                                                                                                                                                                               |
+| The same three on **production**, account `riya06`, 2026-12-18 18:34–18:35 UTC (2026-12-19 00:04–00:05 IST), one run each | Link callback 2,989 ms (`github.linked` `durationMs`; the access log line says 2991 ms). First full sync (`trigger: link`, 200, 2 repositories) 878 ms. Three refreshes with no changes (304): 448, 393 and 433 ms. `rateLimitRemaining` 4,999 after every call                 | Render logs                                                                                                                                                                                           |
+| Public profile JSON, **locally** (dev seed, 2026-12-18): `aarav-mehta`, linked GitHub account with 6 repositories shown   | 2,308 bytes, of which the `github` part is 1,440. The same profile without GitHub wasn't measured. (617 bytes for `priya-nair`, a different profile with no GitHub link: not a before/after pair.)                                                                              | `curl.exe -s -o NUL -w "%{size_download}" http://localhost:4000/api/v1/users/aarav-mehta`; the GitHub part: `JSON.stringify(data.github).length` of that response (ASCII only, so characters = bytes) |
+| Phase 6 release and deploy, **production** (2026-12-23)                                                                   | Migrated 14:46:34 IST; release #24 merged 14:55:34 IST; Render Manual Deploy of `0b79394` logged "Database reachable (602 ms)" and was live at 14:57:22 IST; `dist/server.js` 145.1 kB                                                                                          | Render logs, read by Sarthak and his reviewer                                                                                                                                                         |
+| Post API durations, **production**, account `riya06`, two sessions on 2026-12-23                                          | `POST /posts` 117 ms (first session) and 36 ms (second); `GET /posts` 2–18 ms; `GET /posts/:id` 2–4 ms; `GET /users/riya06/posts` 5–33 ms, median 5.5 ms of 10; `PATCH /posts/:id` 6–14 ms; `DELETE /posts/:id` 12–14 ms                                                        | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
+| First requests after a deploy or an idle spell, **production**, 2026-12-23                                                | The first auth refresh after the deploy 925 ms, then 13–23 ms; in the second session the first requests after an idle spell 640–833 ms, then 12–17 ms (likely Neon waking from scale-to-zero; not proven)                                                                       | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
+| Phase 7 release and deploy, **production** (2026-12-23)                                                                   | Release #26 merged 19:01:42 IST; Render Manual Deploy of `fc4ef57` started 19:11:29 IST and was live at 19:12:20 IST: 49.9 s, about 11 s of it between "Running 'node …'" and "listening"; "Database reachable (616 ms)"; `dist/server.js` 158.9 kB                             | Render logs, read by Sarthak and his reviewer                                                                                                                                                         |
+| Like, comment and post-states API durations, **production**, account `riya06`, 2026-12-23                                 | `PUT` like 9–10 ms; `DELETE` like 8–10 ms; `GET` post-states 3–9 ms (median 4 of 8); `POST` comment 14 ms (top-level) and 9 ms (reply); `GET` comments 6–54 ms (54 ms when the cache first filled); `GET` replies 7 ms; `DELETE` comment 8 ms; `POST /posts` 103 ms             | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
+| First requests after an idle spell, **production** (Phase 7 release, 2026-12-23)                                          | `GET /posts` 1,156 ms; after a later cold start, "Database reachable (2375 ms)", then an auth refresh of 260 ms                                                                                                                                                                 | Render logs, read by Sarthak and his reviewer                                                                                                                                                         |
+| Like burst and comment queries, **locally** (2026-12-23)                                                                  | See [database.md](database.md#comments-and-likes-phase-7): 50 likes of one post 102 ms median per request in the API log vs 50 ms over 50 posts; comment pages 0.46–0.79 ms (median of 5)                                                                                       |
+| Phase 8 release and deploy, **production** (2026-12-24)                                                                   | Release #28 merged 10:51:23 IST; Render Manual Deploy of `853cb07` started 10:51:54 IST and was live at 10:52:44 IST (about 50 s); "Database reachable (796 ms)"; `dist/server.js` 168.3 kB                                                                                     | GitHub and Render logs, read by Sarthak and his reviewer                                                                                                                                              |
+| Follow, follow-states and follow-list API durations, **production** (Phase 8 release, 2026-12-24)                         | `PUT` follow 8–21 ms (n=3); `DELETE` follow 11–12 ms (n=2); `GET` follow-states 3–6 ms (median 4, n=7); `GET` followers 6–11 ms (n=2); `GET` following 5 ms (n=2)                                                                                                               | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
+| Registering an account, **production** (2026-12-24), one run                                                              | `POST /auth/register` 557 ms                                                                                                                                                                                                                                                    | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
+| Follow queries, **locally** (2026-12-23)                                                                                  | See [database.md](database.md#follows-phase-8): list pages 0.26–0.42 ms, follow-states for 50 names 0.37–0.45 ms, one follow 0.89 ms (medians of 5)                                                                                                                             | `EXPLAIN (ANALYZE, BUFFERS)` on `pnpm db:seed:large`                                                                                                                                                  |
+| Feed query, **locally** (2026-12-24)                                                                                      | See [database.md](database.md#feed-phase-9): 3.53 ms for a typical viewer, 28.03 ms for 2,000 followees, at 1,000,000 posts (medians of 5)                                                                                                                                      | `pnpm bench:feed`                                                                                                                                                                                     |
+| Phase 9 release and deploy, **production** (2026-12-24)                                                                   | Release #30 merged 13:46:46 IST; Render Manual Deploy checked out `18b3ab3` at 13:47:22 IST and was live at 13:48:02 IST; "Database reachable (1811 ms)"; `dist/server.js` 169.6 kB                                                                                             | GitHub and Render logs, read by Sarthak and his reviewer                                                                                                                                              |
+| `GET /feed` API duration, **production** (Phase 9 release, 2026-12-24)                                                    | 3–11 ms (median 4, n=5)                                                                                                                                                                                                                                                         | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
+| Phase 10 release, and uploads on **production** (2026-12-24)                                                              | Release #32 merged 20:29:14 IST; live 20:30 IST after 46.4 s; "Database reachable (2262 ms)". Six uploads: processing 34–7,592 ms, Cloudinary 1,554–3,395 ms; whole request 3,706–10,085 ms (n=4)                                                                               | [Phase 10 release](#phase-10-release), results: API log, GitHub, Render and the browser, read by Sarthak and his reviewer                                                                             |
+| Phase 11 release, and search on **production** (2026-12-25)                                                               | Release #34 merged 15:51:35 IST; live 15:54:06 IST after 46.3 s; "Database reachable (705 ms)"; `dist/server.js` 214.9 kB. `GET /search/posts` 5–72 ms (median 6.5, n=10), `GET /search/people` 10–40 ms (n=3); whole request 149–424 ms (median 161, n=9) and 163–197 ms (n=3) | [Phase 11 release](#phase-11-release), results: API log, GitHub, Render and the browser, read by Sarthak and his reviewer                                                                             |
+| Memory of the API while uploading                                                                                         | At most 468 MB of 512 MB: [table below](#memory-while-uploading-phase-10)                                                                                                                                                                                                       | The reviewer's test of the committed code                                                                                                                                                             |
+| Image processing and uploads, **locally** (2026-12-24)                                                                    | See [database.md](database.md#images-phase-10): 109 ms of CPU time for a shrunk photo, 344 ms for a phone photo (medians of 10); whole upload 1,740 and 2,342 ms (medians of 5)                                                                                                 | `pnpm bench:images`; requests to the local API                                                                                                                                                        |
+| Other API durations, **production** (Phase 9 release, 2026-12-24)                                                         | `POST /posts` 79 and 13 ms; `PUT` follow 12 ms; `DELETE` follow 11 ms; `GET` post-states 3–8 ms (median 4, n=8); `DELETE /posts/:id` 12 ms; login 459 ms (right after the deploy) and 160 ms; auth refresh 14 and 15 ms                                                         | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 
 What both runs support: **a `304` used none of GitHub's request limit** (`rateLimitRemaining` stayed
 at 4,999 throughout, locally and on production). Whether a `304` also saves time is open: locally
@@ -1025,7 +1127,8 @@ ever failed _after_ the API had rotated the token, the browser would keep the ol
 presenting it again more than 10 s later looks exactly like a stolen token
 (`auth.refresh_token_reused`), and the session would be revoked. Look for that event in the logs
 after every cold start. It has happened once, on 2026-12-24, most likely through a lost answer rather
-than a cold start ([Phase 9 release](#phase-9-release), Results).
+than a cold start ([Phase 9 release](#phase-9-release), Results). Since Phase 12 a lost answer no longer ends
+the session ([ADR 0011](adr/0011-refresh-token-rotation.md#addition-lost-answers-2026-12-25)).
 
 ### Memory while uploading (Phase 10)
 
@@ -1112,19 +1215,13 @@ Findings:
 - **Cold starts.** The first request after 15 idle minutes waits while Render wakes the instance:
   about a minute according to Render, 23.81 s measured on 2026-12-18 (an earlier run about 24 s).
   Free tier only; paid instances don't sleep.
-- **Direct access to Render** lets a caller choose the IP its login and sign-up attempts count
-  against: confirmed by check F, and accepted until Phase 12/16
-  ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)). The per-account limit still holds.
-- **A lost refresh answer signs the person out.** If the API rotates the refresh token but the browser
-  never keeps the new cookie (tab closed, laptop asleep, connection lost), the next refresh presents
-  the old one, which looks like a stolen token: the whole session is revoked. Safe, but a false alarm;
-  seen once on production (2026-12-24, [Phase 9 release](#phase-9-release)). Planned for Phase 12.
 - **Argon2 on 0.1 CPU.** The hashing parameters were sized for a full core
   ([auth.md](auth.md#what-the-hashing-cost-buys)); on a tenth of one, each login takes longer and
   fewer fit in a second. Measured: a whole successful login, as the API times it (Argon2 plus the
   database and Redis calls), took a median of 193.5 ms (n=4); for comparison, one hash alone took
-  49.6 ms on the laptop's full core. The parameters stay: they're the OWASP minimum, and the limits
-  keep load in check.
+  49.6 ms on the laptop's full core. The parameters stay: they're the OWASP minimum. Since Phase 12 one
+  hash runs at a time, so a burst of sign-ins waits in line instead of failing
+  ([ADR 0034](adr/0034-password-change-and-account-deletion.md)).
 - **Manual migrations and deploys,** run from one person's machine. Phase 16 moves both into CI.
 - **Preview deployments** use the production API, and their sign-ins get `403`: `WEB_ORIGIN` trusts
   one origin. That's the CSRF check working, not a bug.
@@ -1133,51 +1230,39 @@ Findings:
   behave as misses, so every profile visit would wait for the API (and Render's cold start). To be
   confirmed the first time it happens; watch the usage in the Vercel dashboard.
 - **"Not found" entries.** Anyone can request many valid-looking unknown names; each is cached as a
-  miss for a few minutes, using cache writes. No rate limit until Phase 12.
-- **No rate limits** on profile and skill writes, skill autocomplete or the page's Server Action
-  (Phase 12). They need a valid account (except autocomplete), and the Server Action only flushes the
-  caller's own profile.
+  miss for a few minutes, using cache writes, and so are random post ids. Only Vercel's firewall rule limits
+  this: 3,000 requests a minute per address.
 - **`200` for unknown profiles and capitalised URLs** (see [How the profile page is
   served](#how-the-profile-page-is-served)). Search engines read the `noindex` and the canonical
   link; a real `404`/`308` would need a `proxy.ts` running on every `/u/*` request.
 - **GitHub snapshots go stale.** There is no background refresh (Render's free plan has no worker):
   a snapshot is as fresh as its last link or Refresh. At most 100 repositories, the most recently
   pushed ([ADR 0018](adr/0018-github-repo-snapshot-refresh.md)).
-- **The GitHub callback has no per-IP rate limit.** Attempts are bounded by the per-user limit on
-  starting one (10 per 15 minutes); Phase 12 adds per-IP limits.
 - **Relative canonical link.** `alternates.canonical` is `/u/<username>`, relative, because no site
   URL is configured (`metadataBase`). Phase 14 sets `metadataBase` from Vercel's system variable
   `VERCEL_PROJECT_PRODUCTION_URL`, with no new variable.
 
-- **Any signed-in user can expire `latest-posts`** (through either Server Action), at most once per
-  call; that only makes the next `/explore` visit fetch from the API. Rate limits for actions:
-  Phase 12.
-- **Random post ids fill the cache with misses** for minutes each, like unknown profile names.
+- **Any signed-in user can expire `latest-posts`** (through `refreshPostPages`), at most once per
+  call; that only makes the next `/explore` visit fetch from the API. Each call counts against the person's
+  200 identity lookups per 15 minutes.
 - **`/explore` can be up to 60 s behind** other people's posts (the author's own change shows at
   once). After a week with no visit, the first visit waits for the API.
-- **No rate limit on reading posts** (Phase 12); creating (10) and editing (30) are limited per user
-  per 15 minutes.
 - **Any signed-in user can expire any post's comments** (`refreshComments`), at most once per call;
-  that only makes the next visit to that post fetch its comments from the API. Rate limits for
-  actions: Phase 12.
+  that only makes the next visit to that post fetch its comments from the API. Limited like the action
+  above.
 - **Cached counts can be about a minute old** for signed-out visitors (signed-in viewers get live
   counts, above), and the comment count in a cached comments heading likewise.
-- **A renamed commenter's old name can show** on a cached comments page for about a minute:
-  comment pages carry no `author:` tags, so a profile save doesn't expire them.
 - **Follower, following and post counts can be about a minute old** for signed-out visitors
   (Phase 8); signed-in viewers get live counts.
 - **A follow list's cursor reveals a time:** when the follow in the page's last row was made
   ([api.md](api.md#follows)). It holds no user id.
-- **No rate limit on reading follow lists or follow states** (Phase 12); follow changes are limited
-  to 50 per user per 15 minutes.
 - **The feed has no live updates** (Phase 9): new posts by followed people appear on the next visit once
   the loaded feed is 30 s old, or after a reload.
 - **The feed's cost grows with the number of people followed:** 28.03 ms for 2,000 followees, 40.85 ms
   with index-only scans off (locally, [database.md](database.md#feed-phase-9)). No limit on follows yet.
-- **No rate limit on reading the feed** (Phase 12).
 - **Comments can't be edited,** and deleting a comment deletes its replies (by design, ADR 0022).
-- **No rate limit on reading comments or post states** (Phase 12); likes (100) and comments (30)
-  are limited per user per 15 minutes.
+- **Reading has one limit for everything** (Phase 12): 300 requests at once and 20 a second per address. People
+  behind one address, like a campus, share it.
 - **No moderation of pictures** (Phase 10). Anyone signed in can post any picture. On free accounts Cloudinary
   checks uploads automatically, and flagged content can switch off **all** uploads (they answer `401`, ours
   `503`).
@@ -1189,16 +1274,21 @@ Findings:
   it as animated.
 - **A failed deletion at Cloudinary has no timer:** it is tried again with the next upload, deletion or
   start, 10 minutes later at the earliest ([ADR 0026](adr/0026-unattached-images-and-their-cleaner.md)).
-- **Cached comment pages show an old photo** until they are refreshed, like a changed name.
 - **At most 5 uploads at a time,** for everyone together; a sixth is asked to try again.
 - **Nobody has tested a real iPhone or Safari** (Phase 10).
 - **A tall picture loads the 1280 px file** although it is shown about 21rem wide (Phase 14).
 - **Search finds whole words only,** and corrects typos in names but not in posts. Two swapped letters, or a
   typo in a short name, are still missed ([ADR 0029](adr/0029-people-search.md)).
-- **The limit on searches is per IP address,** so it can be dodged like the other limits per IP
-  ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md), Phase 12).
+- **The limit on searches is per address:** people behind one address share it.
 - **What people search for stands in the address** (`/search?q=…`), so it is in their browser history, and
-  Vercel's own request logs may show it. Our logs don't.
+  Vercel's request logs show it, in a request's details. Our logs don't.
+- **An access token still works for up to 15 minutes** after the password was changed or the account deleted
+  (Phase 12). It can't be revoked.
+- **The limits kept in memory start fresh** whenever the API restarts, and so do all others while Redis is down.
+- **A deleted account's username is free at once,** and someone else can take it.
+- **Leaked passwords are accepted while Pwned Passwords is down** or slower than 2 seconds. The log says so.
+- **Nobody is told by email that their password was changed:** we send no email yet.
+- **Vercel's toolbar doesn't work on previews:** our Content-Security-Policy blocks it.
 
 ## Troubleshooting
 
@@ -1224,11 +1314,15 @@ Findings:
 - **`/api/v1/health/ready` answers 503.** The API can't reach Neon. Neon suspends a free project
   that used up its monthly compute until the next month: check its dashboard.
 - **`relation "users" does not exist`.** The migrations weren't applied to this database (step 3).
+- **`getaddrinfo ENOTFOUND …neon.tech` while migrating.** This computer can't look the name up. Nothing was
+  changed. Try again, or use another network or DNS server (`1.1.1.1`). Seen on 2026-12-25.
+- **`TimeoutError` with `VercelRemoteCacheHandler: Failed to set …` in Vercel's log,** for a page that was
+  served. Vercel paused the function during a background refresh. Harmless: the next visit refreshes again.
+  Seen once, on `/explore`, on 2026-12-25.
 
 ## What Phase 16 changes
 
 - The API ships as the Phase 15 Docker image (`runtime: docker` in `render.yaml`).
 - A GitHub Actions job applies migrations (expand → contract, guarded by an advisory lock), then
   triggers the deploy; `autoDeployTrigger` becomes `checksPass`.
-- Database channel binding, and a decision on direct access to Render (check F,
-  [ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).
+- Database channel binding.

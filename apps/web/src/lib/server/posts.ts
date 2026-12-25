@@ -11,8 +11,8 @@ import {
 } from '@devconnect/shared';
 import { cacheLife, cacheTag } from 'next/cache';
 import { z } from 'zod';
-import { authorTag, LATEST_POSTS_TAG, postTag, userPostsTag } from '@/lib/post-tags';
-import { apiOrigin } from './api-origin';
+import { authorTag, authorTags, LATEST_POSTS_TAG, postTag, userPostsTag } from '@/lib/post-tags';
+import { serverFetch } from './server-fetch';
 
 /**
  * The public post pages' data, cached in the remote cache like the profile (docs/adr/0014): served
@@ -44,7 +44,7 @@ async function fetchPost(id: string): Promise<Post | null> {
   'use cache: remote';
   cacheTag(postTag(id));
 
-  const response = await fetch(`${apiOrigin}/api/v1/posts/${id}`, {
+  const response = await serverFetch(`/posts/${id}`, {
     signal: AbortSignal.timeout(API_TIMEOUT_MS),
   });
   if (response.status === 404) {
@@ -76,7 +76,7 @@ async function fetchUserPostsFirstPage(username: string): Promise<PostPage | nul
   'use cache: remote';
   cacheTag(userPostsTag(username), authorTag(username));
 
-  const response = await fetch(`${apiOrigin}/api/v1/users/${encodeURIComponent(username)}/posts`, {
+  const response = await serverFetch(`/users/${encodeURIComponent(username)}/posts`, {
     signal: AbortSignal.timeout(API_TIMEOUT_MS),
   });
   if (response.status === 404) {
@@ -94,14 +94,17 @@ export async function getLatestPostsFirstPage(): Promise<PostPage> {
   'use cache: remote';
   cacheTag(LATEST_POSTS_TAG);
 
-  const response = await fetch(`${apiOrigin}/api/v1/posts`, {
+  const response = await serverFetch('/posts', {
     signal: AbortSignal.timeout(API_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`Posts request failed with HTTP ${response.status}`);
 
   // Everyone's new posts land here, and only their own author's action expires it (next.config.ts).
   cacheLife('frequent');
-  return toPage(await response.json());
+  const page = toPage(await response.json());
+  // At most 20 posts, so at most 20 tags (Next.js allows 128).
+  cacheTag(...authorTags(page.posts));
+  return page;
 }
 
 function toPage(body: unknown): PostPage {

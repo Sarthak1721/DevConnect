@@ -1,5 +1,7 @@
 import { argon2id, hash, type HashOptions, needsRehash, verify } from 'argon2';
 import { randomBytes } from 'node:crypto';
+import { BusyError } from '../../lib/errors';
+import { LineFullError, WaitingLine } from '../../lib/waiting-line';
 
 /**
  * Argon2id with OWASP's recommended minimum parameters (chosen in Phase 0):
@@ -26,14 +28,43 @@ export const PASSWORD_HASH_OPTIONS = {
  */
 const normalize = (password: string) => password.normalize('NFKC');
 
-/** Runs on libuv's thread pool, not the event loop: other requests keep being served meanwhile. */
-export async function hashPassword(password: string): Promise<string> {
-  return hash(normalize(password), PASSWORD_HASH_OPTIONS);
+/**
+ * How many hashes run at once: raise it with the server's CPUs. A hash is pure CPU work, so on a tenth
+ * of a CPU four at once finish no sooner than one after another. But four at once take all four of
+ * Node's worker threads, and opening a database connection needs one: other requests then fail.
+ */
+const HASHES_AT_ONCE = 1;
+/** Everyone after that is told to try again: a longer line would only outlast their patience. */
+const MAX_WAITING = 50;
+
+const line = new WaitingLine({ atOnce: HASHES_AT_ONCE, maxWaiting: MAX_WAITING });
+
+/** Every hash and every check waits its turn here, whatever it's for (docs/adr/0034). */
+async function inLine<T>(task: () => Promise<T>): Promise<T> {
+  try {
+    return await line.run(task);
+  } catch (error) {
+    if (!(error instanceof LineFullError)) throw error;
+    throw new BusyError('DevConnect is busy right now. Please try again in a few seconds.');
+  }
 }
 
-/** Recomputes the hash with the stored salt and parameters, then compares in constant time. */
-export async function verifyPassword(passwordHash: string, password: string): Promise<boolean> {
-  return verify(passwordHash, normalize(password));
+/** Without the line: for `pnpm bench:password`, which measures Argon2 itself. */
+export const hashNow = (password: string): Promise<string> =>
+  hash(normalize(password), PASSWORD_HASH_OPTIONS);
+
+/** Without the line, like hashNow. Uses the stored salt and parameters, compares in constant time. */
+export const verifyNow = (passwordHash: string, password: string): Promise<boolean> =>
+  verify(passwordHash, normalize(password));
+
+/** Runs on libuv's thread pool, not the event loop: other requests keep being served meanwhile. */
+export function hashPassword(password: string): Promise<string> {
+  return inLine(() => hashNow(password));
+}
+
+/** True if the password is the one this hash was made from. */
+export function verifyPassword(passwordHash: string, password: string): Promise<boolean> {
+  return inLine(() => verifyNow(passwordHash, password));
 }
 
 /** True if a stored hash was made with weaker (or just different) parameters than today's. */
@@ -51,11 +82,19 @@ export function needsUpgrade(passwordHash: string): boolean {
 let dummyHash: Promise<string> | undefined;
 
 function getDummyHash(): Promise<string> {
-  dummyHash ??= hashPassword(randomBytes(32).toString('base64url'));
+  // Forgotten when it fails (a full line): otherwise every later sign-in with an unknown email would
+  // fail too, and by that be told apart.
+  dummyHash ??= hashPassword(randomBytes(32).toString('base64url')).catch((error: unknown) => {
+    dummyHash = undefined;
+    throw error;
+  });
   return dummyHash;
 }
 
-/** Spends the same time as verifyPassword(), and always fails. */
+/**
+ * Spends the same time as verifyPassword(), and always fails. Two places in the line, one after the
+ * other and never one inside the other (that would wait for itself).
+ */
 export async function verifyAgainstDummyHash(password: string): Promise<false> {
   await verifyPassword(await getDummyHash(), password);
   return false;

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
+import type { Via } from '@devconnect/shared';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
+import { BusyError } from '../lib/errors';
 import { logger, serializeError } from '../lib/logger';
 
 // Accept a correlation id from an upstream proxy only if it looks like an id.
@@ -30,6 +32,8 @@ function withoutQuery(url: string): string {
  *  - gives every request an id and returns it in the X-Request-Id response header
  *  - writes exactly one log line when the response finishes (method, path, status, duration)
  *
+ * The health check never gets here: the gate answers it (platforms poll it every few seconds).
+ *
  * A factory so tests can pass a logger that captures its lines.
  */
 export function createHttpLogger(baseLogger: Logger) {
@@ -46,6 +50,7 @@ export function createHttpLogger(baseLogger: Logger) {
 
     // The log level follows the outcome: server errors are errors, client errors are warnings.
     customLogLevel(_req, res, err) {
+      if (res.err instanceof BusyError) return 'warn';
       if (err || res.statusCode >= 500) return 'error';
       if (res.statusCode >= 400) return 'warn';
       return 'info';
@@ -53,7 +58,17 @@ export function createHttpLogger(baseLogger: Logger) {
 
     customSuccessMessage: (req, res, responseTime) =>
       `${req.method} ${loggedPath(req)} → ${res.statusCode} (${Math.round(responseTime)} ms)`,
+    // A full waiting line is no fault: no stack trace, or a burst of requests would fill the log.
+    customErrorObject: (_req, res, _error, line: Record<string, unknown>) => {
+      if (!(res.err instanceof BusyError)) return line;
+      const { err: _err, ...rest } = line;
+      return rest;
+    },
     customErrorMessage: (req, res) => `${req.method} ${loggedPath(req)} → ${res.statusCode}`,
+
+    // "edge", "web" or "direct" (middleware/gate.ts), when a proxy secret is configured.
+    customProps: (req: IncomingMessage & { via?: Via }) =>
+      req.via === undefined ? {} : { via: req.via },
 
     // Keep access logs small and free of personal data: no headers, no bodies, no IP addresses.
     serializers: {
@@ -68,11 +83,6 @@ export function createHttpLogger(baseLogger: Logger) {
       // The error behind a 500 (error-handler.ts attaches it), without user data: see lib/logger.ts.
       // pino-http would otherwise use pino's standard serializer, which keeps query parameters.
       err: serializeError,
-    },
-
-    // Platforms poll the health endpoint every few seconds; logging each poll is noise.
-    autoLogging: {
-      ignore: (req) => req.method === 'GET' && loggedPath(req) === '/api/v1/health',
     },
   });
 }

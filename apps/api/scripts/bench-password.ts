@@ -6,9 +6,10 @@
 //
 // Why both: latency is what one user feels at login; throughput is the ceiling on logins per second
 // for one API instance. Argon2 runs on libuv's thread pool (4 threads unless UV_THREADPOOL_SIZE says
-// otherwise), so at most 4 hashes run in parallel, each holding 19 MiB of memory.
+// otherwise), so at most 4 hashes run in parallel, each holding 19 MiB of memory. This measures Argon2
+// itself: the API lets only one run at a time (password.ts).
 import { availableParallelism } from 'node:os';
-import { hashPassword, PASSWORD_HASH_OPTIONS, verifyPassword } from '../src/modules/auth/password';
+import { hashNow, PASSWORD_HASH_OPTIONS, verifyNow } from '../src/modules/auth/password';
 
 const RUNS = 20;
 const CONCURRENT = 32;
@@ -28,17 +29,17 @@ function median(values: number[]): number {
     : (sorted[middle] ?? 0);
 }
 
-const stored = await hashPassword(password); // warm-up (loads the native module), not measured
+const stored = await hashNow(password); // warm-up (loads the native module), not measured
 
 const hashTimes: number[] = [];
 const verifyTimes: number[] = [];
 for (let run = 0; run < RUNS; run += 1) {
-  hashTimes.push(await time(() => hashPassword(password)));
-  verifyTimes.push(await time(() => verifyPassword(stored, password)));
+  hashTimes.push(await time(() => hashNow(password)));
+  verifyTimes.push(await time(() => verifyNow(stored, password)));
 }
 
 const burst = await time(() =>
-  Promise.all(Array.from({ length: CONCURRENT }, () => verifyPassword(stored, password))),
+  Promise.all(Array.from({ length: CONCURRENT }, () => verifyNow(stored, password))),
 );
 
 const ms = (value: number) => `${value.toFixed(1)} ms`;

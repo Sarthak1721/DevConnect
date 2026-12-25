@@ -21,6 +21,6 @@ export function databaseUnreachableHint(nodeEnv: NodeEnv): string {
 
 export function redisUnreachableHint(nodeEnv: NodeEnv): string {
   return nodeEnv === 'production'
-    ? "Redis unreachable: rate limiting is off until it is back. Check REDIS_URL and the provider's status page (Upstash); see docs/deployment.md."
-    : 'Redis unreachable: rate limiting is off until it is back. Locally: `pnpm infra:up`.';
+    ? "Redis unreachable: rate limits are counted in this process until it is back. Check REDIS_URL and the provider's status page (Upstash); see docs/deployment.md."
+    : 'Redis unreachable: rate limits are counted in this process until it is back. Locally: `pnpm infra:up`.';
 }

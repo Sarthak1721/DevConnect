@@ -1,5 +1,6 @@
 import { DELIVERED_WIDTHS } from '@devconnect/shared';
 import type { NextConfig } from 'next';
+import { securityHeaders } from './src/lib/security-headers';
 
 /**
  * Where the Express API runs. The browser never calls it directly: it calls /api/* on this
@@ -65,6 +66,15 @@ const nextConfig: NextConfig = {
         as: '*.css',
       },
     },
+  },
+
+  async headers() {
+    return [
+      {
+        source: '/((?!api/).*)',
+        headers: securityHeaders(process.env.NODE_ENV === 'development'),
+      },
+    ];
   },
 
   async rewrites() {

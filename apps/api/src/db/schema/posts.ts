@@ -153,6 +153,12 @@ export const comments = pgTable(
     index('comments_post_created_idx').on(t.postId, t.createdAt, t.id),
     // Replies to one comment, in order (and cascades when a parent comment is deleted).
     index('comments_parent_created_idx').on(t.parentId, t.createdAt),
+    // For comments_parent_same_post_fk: every deleted comment makes Postgres look for its replies with
+    // both columns, `parent_id = $1 and post_id = $2`. Without an index on both, its statistics can make
+    // it search by post_id: all comments of the post, once per deleted comment (docs/database.md).
+    index('comments_parent_post_idx')
+      .on(t.parentId, t.postId)
+      .where(sql`${t.parentId} is not null`),
     // Fast cascades when a user is deleted.
     index('comments_author_idx').on(t.authorId),
   ],

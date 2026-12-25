@@ -17,8 +17,18 @@ describe('GET /api/v1/health', () => {
     expect(body.data.status).toBe('ok');
   });
 
-  it('sets security, caching and tracing headers', async () => {
+  it('is never cached', async () => {
     const response = await request(app).get('/api/v1/health');
+    expect(response.headers['cache-control']).toBe('no-store');
+  });
+});
+
+// Any route behind the gate will do: the 404 passes through every middleware.
+const ANY = '/api/v1/does-not-exist';
+
+describe('every other response', () => {
+  it('has security, caching and tracing headers', async () => {
+    const response = await request(app).get(ANY);
 
     expect(response.headers['x-powered-by']).toBeUndefined();
     expect(response.headers['x-content-type-options']).toBe('nosniff');
@@ -29,15 +39,13 @@ describe('GET /api/v1/health', () => {
 
 describe('request ids', () => {
   it('reuses a well-formed X-Request-Id sent by a proxy', async () => {
-    const response = await request(app).get('/api/v1/health').set('X-Request-Id', 'edge-1234-abcd');
+    const response = await request(app).get(ANY).set('X-Request-Id', 'edge-1234-abcd');
 
     expect(response.headers['x-request-id']).toBe('edge-1234-abcd');
   });
 
   it('replaces a malformed X-Request-Id with a fresh one', async () => {
-    const response = await request(app)
-      .get('/api/v1/health')
-      .set('X-Request-Id', 'not ok; injected=true');
+    const response = await request(app).get(ANY).set('X-Request-Id', 'not ok; injected=true');
 
     expect(response.headers['x-request-id']).not.toBe('not ok; injected=true');
     expect(response.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
@@ -77,23 +85,21 @@ describe('error handling', () => {
 
 describe('CORS', () => {
   it('allows the configured web origin, with credentials', async () => {
-    const response = await request(app)
-      .get('/api/v1/health')
-      .set('Origin', 'http://localhost:3000');
+    const response = await request(app).get(ANY).set('Origin', 'http://localhost:3000');
 
     expect(response.headers['access-control-allow-origin']).toBe('http://localhost:3000');
     expect(response.headers['access-control-allow-credentials']).toBe('true');
   });
 
   it('does not allow any other origin', async () => {
-    const response = await request(app).get('/api/v1/health').set('Origin', 'https://evil.example');
+    const response = await request(app).get(ANY).set('Origin', 'https://evil.example');
 
     expect(response.headers['access-control-allow-origin']).toBeUndefined();
   });
 
   it('answers CORS preflight requests', async () => {
     const response = await request(app)
-      .options('/api/v1/health')
+      .options(ANY)
       .set('Origin', 'http://localhost:3000')
       .set('Access-Control-Request-Method', 'POST');
 

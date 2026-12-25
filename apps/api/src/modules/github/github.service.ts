@@ -105,7 +105,8 @@ export type LinkRejectReason =
   | 'token_exchange_failed'
   | 'user_fetch_failed'
   | 'already_linked'
-  | 'user_gone';
+  | 'user_gone'
+  | 'rate_limited';
 
 export type LinkResult =
   | {

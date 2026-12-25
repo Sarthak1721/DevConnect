@@ -24,23 +24,23 @@ Base URL: `/api/v1`. Locally the API listens on <http://localhost:4000>; the web
 
 **Error codes** (`packages/shared/src/errors.ts`):
 
-| Code                            | Status | Meaning                                                                                                                    |
-| ------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `VALIDATION_ERROR`              | 400    | The body failed validation; `details` is `[{ path, message }]` per field                                                   |
-| `UNAUTHENTICATED`               | 401    | No valid credentials (missing token, invalid token, ended session)                                                         |
-| `TOKEN_EXPIRED`                 | 401    | The access token expired: refresh it and retry                                                                             |
-| `INVALID_CREDENTIALS`           | 401    | Wrong email or password (deliberately not saying which)                                                                    |
-| `FORBIDDEN`                     | 403    | Not allowed, e.g. a cookie request from another origin                                                                     |
-| `NOT_FOUND`                     | 404    | No such route or resource                                                                                                  |
-| `EMAIL_TAKEN`, `USERNAME_TAKEN` | 409    | Already registered; `details` names the field                                                                              |
-| `SYNC_IN_PROGRESS`              | 409    | A GitHub refresh for this user is already running                                                                          |
-| `EDIT_CONFLICT`                 | 409    | The post changed since the version being edited: reload it, then save                                                      |
-| `PAYLOAD_TOO_LARGE`             | 413    | Body over 100 kB, or an image over 4 MB                                                                                    |
-| `UNSUPPORTED_MEDIA_TYPE`        | 415    | A body encoding (`Content-Encoding`) or charset the API doesn't accept (`lib/errors.ts`), or an upload that isn't an image |
-| `RATE_LIMITED`                  | 429    | Too many attempts; see the `Retry-After` header (seconds)                                                                  |
-| `INTERNAL_ERROR`                | 500    | A bug; the response never includes internals                                                                               |
-| `UPSTREAM_ERROR`                | 502    | GitHub failed or couldn't be reached (never GitHub's own error text)                                                       |
-| `SERVICE_UNAVAILABLE`           | 503    | The database or Redis is unreachable, GitHub or Cloudinary is unavailable to us, or too many uploads at once               |
+| Code                            | Status | Meaning                                                                                                                         |
+| ------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`              | 400    | The body failed validation; `details` is `[{ path, message }]` per field                                                        |
+| `UNAUTHENTICATED`               | 401    | No valid credentials (missing token, invalid token, ended session)                                                              |
+| `TOKEN_EXPIRED`                 | 401    | The access token expired: refresh it and retry                                                                                  |
+| `INVALID_CREDENTIALS`           | 401    | Wrong email or password (deliberately not saying which), or a wrong current password                                            |
+| `FORBIDDEN`                     | 403    | Not allowed, e.g. a cookie request from another origin                                                                          |
+| `NOT_FOUND`                     | 404    | No such route or resource                                                                                                       |
+| `EMAIL_TAKEN`, `USERNAME_TAKEN` | 409    | Already registered; `details` names the field                                                                                   |
+| `SYNC_IN_PROGRESS`              | 409    | A GitHub refresh for this user is already running                                                                               |
+| `EDIT_CONFLICT`                 | 409    | The post changed since the version being edited: reload it, then save                                                           |
+| `PAYLOAD_TOO_LARGE`             | 413    | Body over 100 kB, or an image over 4 MB                                                                                         |
+| `UNSUPPORTED_MEDIA_TYPE`        | 415    | A body encoding (`Content-Encoding`) or charset the API doesn't accept (`lib/errors.ts`), or an upload that isn't an image      |
+| `RATE_LIMITED`                  | 429    | Too many attempts; see the `Retry-After` header (seconds)                                                                       |
+| `INTERNAL_ERROR`                | 500    | A bug; the response never includes internals                                                                                    |
+| `UPSTREAM_ERROR`                | 502    | GitHub failed or couldn't be reached (never GitHub's own error text)                                                            |
+| `SERVICE_UNAVAILABLE`           | 503    | The database or Redis is unreachable, GitHub or Cloudinary is unavailable to us, or too many uploads or password checks at once |
 
 **Authentication.** Protected endpoints need `Authorization: Bearer <accessToken>`. A 401 carries a
 `WWW-Authenticate: Bearer …` header (RFC 6750). The refresh token travels only in the `dc_rt`
@@ -50,21 +50,34 @@ cookie. How it all fits together: [auth.md](auth.md).
 require an `Origin` header equal to the web app's origin (`WEB_ORIGIN`). Browsers send it
 automatically; with curl, add `-H "Origin: http://localhost:3000"`.
 
+**What any endpoint can answer** (Phase 12). Before a request reaches its endpoint, the API can refuse it with
+
+- `403 FORBIDDEN` "The DevConnect API only answers through the DevConnect website.": in production, for calls
+  that go to Render directly ([ADR 0032](adr/0032-prove-requests-come-through-vercel.md));
+- `429 RATE_LIMITED` with `Retry-After`: more than 300 requests at once, then 20 a second, from one address
+  ([ADR 0031](adr/0031-token-buckets.md)).
+
+These two carry no `requestId`: they are refused before one is made. Everything that checks or stores a password
+can answer `503 SERVICE_UNAVAILABLE` with `Retry-After: 5` when 50 others are waiting. All limits in one table:
+[security.md](security.md#limits).
+
 **Caching.** Every response is `Cache-Control: no-store` unless an endpoint says otherwise.
 
 ## Health
 
 ### `GET /health` (liveness)
 
-`200 { status: "ok", uptimeSeconds, timestamp }`. Touches no database: "the process is up".
+`200 { status: "ok", uptimeSeconds, timestamp, via? }`. Touches no database: "the process is up". Always answered,
+without an `X-Request-Id`. `via` is there when a proxy secret is configured: `edge` (through the website), `web`
+(from our own server code) or `direct`.
 
 ### `GET /health/ready` (readiness)
 
-| Situation             | Status | Body                                                                                                         |
-| --------------------- | ------ | ------------------------------------------------------------------------------------------------------------ |
-| Database and Redis up | 200    | `{ status: "ready", checks: { database: { status: "up", latencyMs }, redis: { status: "up", latencyMs } } }` |
-| Redis down            | 200    | `status: "degraded"`, `checks.redis: { status: "down" }` (the API works; rate limiting is off)               |
-| Database down         | 503    | `SERVICE_UNAVAILABLE`, `details: { database: "down", redis: "up" \| "down" }`                                |
+| Situation             | Status | Body                                                                                                                                         |
+| --------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database and Redis up | 200    | `{ status: "ready", checks: { database: { status: "up", latencyMs }, redis: { status: "up", latencyMs } } }`                                 |
+| Redis down            | 200    | `status: "degraded"`, `checks.redis: { status: "down" }` (the API works; it counts rate limits in its own memory, and GitHub linking is off) |
+| Database down         | 503    | `SERVICE_UNAVAILABLE`, `details: { database: "down", redis: "up" \| "down" }`                                                                |
 
 ## Auth
 
@@ -92,7 +105,7 @@ Path=/api/v1/auth) and `dc_has_session=1` (readable by JavaScript, no secret, Pa
 
 ### `POST /auth/register`
 
-Credential: none (Origin required). Rate limit: 10 per hour per IP.
+Credential: none (Origin required). Rate limit: 30 per hour per IP.
 
 ```json
 {
@@ -108,7 +121,7 @@ Credential: none (Origin required). Rate limit: 10 per hour per IP.
 | `name`     | trimmed; 1–50 characters; no line breaks or control characters                                                                       |
 | `username` | trimmed and lower-cased; 3–30 characters of `a-z`, `0-9` and single hyphens, not at either end; not reserved (`admin`, `support`, …) |
 | `email`    | trimmed and lower-cased; valid address; at most 254 characters                                                                       |
-| `password` | 15–128 characters (code points); not too easy to guess, nor built from the other fields                                              |
+| `password` | 15–128 characters (code points); not too easy to guess, nor built from the other fields, nor known from a data breach                |
 
 | Response                             | When                                                  |
 | ------------------------------------ | ----------------------------------------------------- |
@@ -142,6 +155,7 @@ Credential: the `dc_rt` cookie (Origin required). Body: none.
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `200` session + new cookies             | the token was valid: it is now used up and replaced (rotation)                                                                |
 | `200` session + new cookies             | the token was rotated less than 10 s ago (two tabs, a retry): a sibling token is issued                                       |
+| `200` session + new cookies             | the token was rotated earlier, but nothing issued since was ever used: that answer was lost, and the session goes on          |
 | `401 UNAUTHENTICATED` + cookies deleted | no cookie, unknown or expired token, ended session, or **reuse** of an old token (which also ends the session it belonged to) |
 | `403 FORBIDDEN`                         | missing or foreign `Origin`                                                                                                   |
 
@@ -156,9 +170,44 @@ Credential: access token. Ends every session of the user on every device; delete
 cookies. `204`, or `401` without a valid access token. Access tokens already issued stay valid until
 they expire (at most 15 minutes).
 
+### `PUT /auth/password`
+
+Credential: access token **and** the current password (Origin required). Rate limit: 10 per user per 15 minutes,
+together with `POST /auth/delete-account`.
+
+```json
+{
+  "currentPassword": "analytical engine notes 1843",
+  "newPassword": "difference engine drawings 1822"
+}
+```
+
+| Response                                | When                                                                                                               |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `200` session + new cookies             | changed; every other session has ended                                                                             |
+| `400 VALIDATION_ERROR`                  | `details` names the field; for `newPassword` also: too easy to guess, the current one, or known from a data breach |
+| `401 INVALID_CREDENTIALS`               | `details: [{ path: "currentPassword", message }]`                                                                  |
+| `401 UNAUTHENTICATED` / `TOKEN_EXPIRED` | no valid access token                                                                                              |
+| `403 FORBIDDEN`                         | missing or foreign `Origin`                                                                                        |
+| `429 RATE_LIMITED`                      | over the limit                                                                                                     |
+
+### `POST /auth/delete-account`
+
+Credential: access token **and** the password (Origin required). Body `{ "password": "…" }`. Shares the limit
+above. Deletes the account and everything that belongs to it, at once and for good
+([security.md](security.md#deleting-an-account)).
+
+| Response                  | When                                       |
+| ------------------------- | ------------------------------------------ |
+| `204` + cookies deleted   | the account is gone                        |
+| `400 VALIDATION_ERROR`    | no password                                |
+| `401 INVALID_CREDENTIALS` | `details: [{ path: "password", message }]` |
+| `401`, `403`, `429`       | as for `PUT /auth/password`                |
+
 ### `GET /auth/me`
 
-Credential: access token. `200 { user }` (same user shape as above), or `401`.
+Credential: access token. `200 { user }` (same user shape as above), or `401`. Rate limit: 200 per user per 15
+minutes (only the web app's Server Actions call it).
 
 ## Users
 

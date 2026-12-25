@@ -358,9 +358,10 @@ describe('POST /api/v1/auth/refresh', () => {
     });
   });
 
-  it('detects reuse: an old token presented after the grace period ends the whole session', async () => {
+  it('detects reuse: an old token presented after its successor was used ends the whole session', async () => {
     const { refreshToken: first } = await registerAda();
     const second = refreshCookie(await refresh(first)).value;
+    const third = refreshCookie(await refresh(second)).value; // the browser moved on
     await ageRotation(first, 11);
 
     const replay = await refresh(first); // an attacker with a copy of the old token
@@ -368,8 +369,9 @@ describe('POST /api/v1/auth/refresh', () => {
     expect(replay.status).toBe(401);
     expect(refreshCookie(replay).header).toMatch(/Expires=Thu, 01 Jan 1970/); // cookie deleted
     // The legitimate holder of the newest token is logged out too: the family is revoked.
-    expect((await refresh(second)).status).toBe(401);
-    expect((await tokenRow(second)).revokedAt).not.toBeNull();
+    expect((await refresh(third)).status).toBe(401);
+    // One marked row ends the family; which one it is says which token came back.
+    expect((await tokenRow(first)).revokedAt).not.toBeNull();
   });
 
   it('forgives a repeat within 10 seconds (two tabs, or a retried request): a sibling token', async () => {
