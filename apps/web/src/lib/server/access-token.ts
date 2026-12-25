@@ -2,7 +2,7 @@ import 'server-only';
 
 import { apiSuccessSchema, currentUserSchema } from '@devconnect/shared';
 import { z } from 'zod';
-import { apiOrigin } from './api-origin';
+import { serverFetch } from './server-fetch';
 
 /**
  * Shared by the Server Actions that take the caller's access token (docs/auth.md). A Server
@@ -25,7 +25,7 @@ export async function usernameOfToken(accessToken: unknown): Promise<string | nu
   if (!token.success) return null;
 
   try {
-    const response = await fetch(`${apiOrigin}/api/v1/auth/me`, {
+    const response = await serverFetch('/auth/me', {
       headers: { Authorization: `Bearer ${token.data}` },
       cache: 'no-store',
       signal: AbortSignal.timeout(10_000),

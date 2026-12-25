@@ -12,7 +12,7 @@
  * Mark Burnett's 10-million-password corpus), only 41 entries have 15 or more characters. Most are
  * keyboard walks ("1qaz2wsx3edc4rfv"), number runs ("123456789987654321") or repetitions
  * ("passwordpassword"): the patterns below. The rest are random-looking strings that bots reused.
- * Checking against real breach data (the Pwned Passwords API) is planned for Phase 12.
+ * The API also checks a new password against real breach data (leaked-passwords.ts).
  *
  * Shared by the web app (instant feedback while typing) and the API (the actual rule).
  */

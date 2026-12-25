@@ -1,7 +1,7 @@
 # 0011. Rotating refresh tokens with reuse detection, revoked per session
 
 - Status: Accepted
-- Date: 2026-11-24
+- Date: 2026-11-24, [lost answers](#addition-lost-answers-2026-12-25) added 2026-12-25
 
 ## Context
 
@@ -90,3 +90,51 @@ never single rows: a revoked family's revoked rows are what keep its other token
   "expand, then contract" migration; not needed yet.
 - **No grace period**: correct in theory, but double refreshes happen in practice (tabs, retries),
   and each would sign the user out.
+
+## Addition: lost answers (2026-12-25)
+
+**Problem.** The API rotates a token, but the answer never reaches the browser: the tab was closed, the
+laptop fell asleep, the connection dropped. The browser's next refresh presents the old token. After 10 s
+that looked exactly like theft, and the person was signed out. It happened on production on 2026-12-24.
+
+**Decision.** If none of the tokens issued since the rotation has ever been used, the answer was lost: an
+honest browser that had received one would be using it. Those tokens are **retired**
+(`refresh_tokens.retired_at`, migration 0011) and the browser gets a new one. For a token that can't be
+claimed, in this order (`refresh-decision.ts`):
+
+| #   | Situation                                                                                      | Answer                                                                    |
+| --- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 1   | unknown, its session ended, or past its 30 days                                                | refuse                                                                    |
+| 2   | never rotated and not retired: it has expired                                                  | refuse                                                                    |
+| 3   | retired                                                                                        | reuse: end the session                                                    |
+| 4   | rotated less than 10 s ago                                                                     | a sibling token                                                           |
+| 5   | rotated earlier, not past its own expiry, and no unretired token issued since was ever rotated | lost answer: retire those, issue a new one, count this one as rotated now |
+| 6   | anything else                                                                                  | reuse: end the session                                                    |
+
+"Issued since" means `created_at >= rotated_at`. `now()` is the moment a transaction _started_, so a
+request that started first but waited for the other's lock would add a token that looks older than the
+rotation. `created_at` is therefore `greatest(now(), rotated_at)`.
+
+**Locks.** Several requests may touch several rows of one session, so they must lock them in one order:
+
+- After a failed claim, one statement locks the presented token and every never-rotated token of its
+  session, ordered by id. Only then is the state read.
+- This runs in a **second transaction**. An `UPDATE` that waited for a row and then no longer matches it
+  still keeps that row's lock until its transaction ends, outside the order. Two retired tokens presented
+  while a lost answer is being handled then each hold what the other needs. Provoked on purpose on
+  PostgreSQL 18.7: 150 of 150 rounds deadlocked with one transaction, 0 of 150 with two. (The reviewer's
+  test on PostgreSQL 16: 111 and 122 of 150, then none.)
+- Ending a session marks one row, the presented token's: one revoked token already ends its family.
+  "Log out everywhere" marks one row per session, in the order of the sessions, and so its log line now
+  counts sessions.
+
+Without `greatest()`, 8 of 200 replays of a stolen token went unnoticed in our test with one transaction,
+and none of 200 with two; the reviewer saw 1 of 60 with two. Both measures stay.
+
+**The price.** A stolen _old_ token now works until the real browser comes back, like a stolen current
+token always has. Then the browser presents a retired token and the session ends for both. Before, the
+theft was noticed at once, and so were all the false alarms.
+
+**Rejected.** A longer grace period: a laptop sleeps for hours, and during the grace nothing is noticed at
+all. Letting the browser confirm each new token with another request: one more request per refresh, whose
+answer can be lost as well.

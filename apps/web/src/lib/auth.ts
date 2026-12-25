@@ -1,6 +1,11 @@
-import { authSessionSchema, type LoginRequest, type RegisterRequest } from '@devconnect/shared';
+import {
+  authSessionSchema,
+  type ChangePasswordRequest,
+  type LoginRequest,
+  type RegisterRequest,
+} from '@devconnect/shared';
 import { apiFetch } from './api-client';
-import { endSession, startSession } from './session';
+import { endSession, startSession, withSessionLock } from './session';
 
 /**
  * The auth actions the UI calls. Each one talks to the API, then updates the session store,
@@ -32,6 +37,29 @@ export async function logout(): Promise<void> {
 export async function logoutEverywhere(): Promise<void> {
   await apiFetch('/auth/logout-all', { method: 'POST', auth: true });
   endSession();
+}
+
+/** Changes the password. Every other device is signed out; this browser gets a new session. */
+export async function changePassword(change: ChangePasswordRequest): Promise<void> {
+  await withSessionLock(async () => {
+    const session = await apiFetch('/auth/password', {
+      method: 'PUT',
+      body: change,
+      schema: authSessionSchema,
+      auth: 'no-refresh',
+    });
+    startSession(session); // before the lock is free: the next refresh plans with the new session
+  });
+}
+
+/**
+ * Deletes the account. The session store isn't told: RequireAuth would send the browser to /login,
+ * while the page is about to leave for the home page.
+ */
+export async function deleteAccount(password: string): Promise<void> {
+  await withSessionLock(() =>
+    apiFetch('/auth/delete-account', { method: 'POST', body: { password }, auth: 'no-refresh' }),
+  );
 }
 
 /**

@@ -82,9 +82,12 @@ export function createLogger(options: LoggerOptions = {}) {
       paths: [
         'req.headers.authorization',
         'req.headers.cookie',
+        'req.headers["x-devconnect-via"]',
         'res.headers["set-cookie"]',
         '*.password',
         '*.passwordHash',
+        '*.currentPassword',
+        '*.newPassword',
         '*.token',
         '*.accessToken',
         '*.refreshToken',

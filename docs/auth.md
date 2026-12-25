@@ -2,8 +2,10 @@
 
 How DevConnect knows who is calling, how sessions start, stay alive and end, and what each piece
 defends against. The decisions behind it: [ADR 0006](adr/0006-auth-tokens-and-api-proxy.md) (tokens
-and the API proxy), [ADR 0011](adr/0011-refresh-token-rotation.md) (refresh-token rotation) and
-[ADR 0012](adr/0012-fixed-window-login-rate-limiting.md) (rate limiting). Endpoint details:
+and the API proxy), [ADR 0011](adr/0011-refresh-token-rotation.md) (refresh-token rotation),
+[ADR 0031](adr/0031-token-buckets.md) (rate limiting) and
+[ADR 0034](adr/0034-password-change-and-account-deletion.md) (passwords, deleting an account). Everything else
+about security: [security.md](security.md). Endpoint details:
 [api.md](api.md).
 
 ## Two credentials
@@ -34,14 +36,14 @@ sequenceDiagram
   B->>N: POST /api/v1/auth/login {email, password}, Origin header
   N->>A: forwards the request (rewrite)
   A->>A: Origin = WEB_ORIGIN? Zod: valid input?
-  A->>R: INCR login-ip and login-account counters
+  A->>R: one from each bucket: login-ip and login-account
   A->>P: SELECT user by email
   A->>A: Argon2id verify (unknown email: verify a dummy hash, same time)
-  A->>P: INSERT refresh_tokens (new family)
+  A->>P: INSERT refresh_tokens (new family), if that hash is still the stored one
   A-->>B: 200 {user, accessToken, expiresIn} + Set-Cookie dc_rt, dc_has_session
 ```
 
-Registration is the same, except that it hashes the password and inserts the user, their profile and
+Registration is the same, except that it checks the password against known data breaches, hashes it, and inserts the user, their profile and
 the first refresh token in one transaction. The `UNIQUE` indexes decide whether an email or a
 username is taken (no "check first, then insert" race), and the API translates their error into
 `409 EMAIL_TAKEN` or `409 USERNAME_TAKEN`.
@@ -76,13 +78,32 @@ stateDiagram-v2
   Active --> Expired: 7 days unused, or the 30-day cap
   Active --> Revoked: logout / logout everywhere / reuse detected
   Rotated --> Rotated: presented again within 10 s (sibling issued)
-  Rotated --> Revoked: presented again later → REUSE: the whole family is revoked
+  Rotated --> Rotated: presented again later, nothing issued since was used (lost answer)
+  Active --> Retired: its answer was lost, the browser came back without it
+  Rotated --> Revoked: presented again later, a successor was used → REUSE
+  Retired --> Revoked: presented after all → REUSE
 ```
 
 Why reuse means theft: once a token has been rotated, its legitimate holder moved on to the
-successor. If the old token comes back, someone else has a copy. The API can't tell the user from
+successor. If the old token comes back although a successor has been used, someone else has a copy. The API can't tell the user from
 the thief, so it ends the session for both (the user signs in again, the thief can't). The details,
 including why revocation is checked for the whole family when a token is used, are in ADR 0011.
+
+If **no** token issued since was ever used, the browser never received the answer (closed tab, sleeping
+laptop). Since Phase 12 that no longer signs anyone out: the unused tokens are retired and the browser gets
+a new one. A retired token that turns up later was stolen on the way, and ends the session.
+
+### Changing the password, deleting the account (Phase 12)
+
+`PUT /auth/password` and `POST /auth/delete-account` need the access token **and** the current password: a
+stolen token alone must not lock the owner out. The details and the numbers are in
+[ADR 0034](adr/0034-password-change-and-account-deletion.md).
+
+- **A change** ends every session, and this browser gets a new one in the same transaction. A sign-in with the
+  old password at the same moment either comes first and is ended, or finds the hash changed and is refused.
+- **A deletion** is one `DELETE` that takes everything along ([security.md](security.md#deleting-an-account)).
+- **In the browser** both run under the refresh lock (`withSessionLock` in `apps/web/src/lib/session.ts`): first a
+  refresh, which takes and frees the lock, then the request itself, which must never refresh.
 
 ### The access token in a Server Action (Phase 4)
 
@@ -114,8 +135,8 @@ plus two more:
   found"), which can't hurt anyone: a missing post has no page to flush. Then it expires
   `post:<id>`, the caller's own `user-posts:<username>` and `latest-posts`.
 
-`refreshPublicProfile` now also expires `author:<username>` and `latest-posts`, so a renamed
-author's posts show the new name. Both actions answer only `true` or `false`.
+`refreshPublicProfile` now also expires `author:<username>`, so a renamed author's posts show the new name.
+Since Phase 12 `/explore`'s first page and the comment sections carry that tag too. Both actions answer only `true` or `false`.
 
 **Phase 7** adds `refreshComments(token, postId)` (`apps/web/src/lib/actions/refresh-comments.ts`),
 called after the caller's own comment, reply or delete, so a reload shows it. Same token rules,
@@ -125,6 +146,12 @@ through the API, which checked the right to make it. So any signed-in user can e
 comments; that costs one uncached read of that post's comments and reveals nothing
 ([deployment.md](deployment.md#known-limitations)). Likes call no action at all: a like changes no
 cached page ([ADR 0021](adr/0021-likes-and-counts-on-cached-pages.md)).
+
+**Phase 12** adds `forgetDeletedAccount(username)`, the only one without a token: the account it was for is gone.
+It asks the API for that profile and expires `profile:` and `author:<username>` only if the answer is `404`.
+
+All of them reach the API through `serverFetch`, which adds our secret
+([ADR 0032](adr/0032-prove-requests-come-through-vercel.md)).
 
 ## GitHub account linking
 
@@ -232,6 +259,11 @@ public section disappears. There is nothing to revoke at GitHub: the grant is al
   `12345`, `1qaz2wsx`), repeated characters or chunks, words that mean "password" (even as
   `p@ssw0rd`) and the person's own name, username and email. The same code runs in the browser
   (instant feedback) and in the API (the actual rule).
+- **Known leaks** (`apps/api/src/modules/auth/leaked-passwords.ts`, Phase 12): a new password is also checked against
+  Pwned Passwords. Only the first 5 characters of its SHA-1 are sent. If the service is down or slow, the
+  password is accepted.
+- **One at a time** (Phase 12): every hash and check waits in one line, 50 at most, so that a burst of sign-ins
+  can't take the threads that database connections need.
 - **Storage** (`apps/api/src/modules/auth/password.ts`): Argon2id with 19 MiB of memory, 2 passes, 1
   lane, a random 16-byte salt per password. The memory cost is what hurts attackers: guessing in
   parallel on a GPU needs 19 MiB per guess. Passwords are normalised (NFKC) before hashing, so one
@@ -268,8 +300,10 @@ useless to an attacker. That's why the strength rules and Argon2id work together
 | Forged or tampered JWT, `alg: none`, wrong algorithm          | `algorithms: ['HS256']`, issuer, audience and `typ` checked                     | `tokens.ts`                                      | `tokens.test.ts`                                         |
 | Replayed (stolen) refresh token                               | rotation + reuse detection revokes the family                                   | `auth.service.ts`, `auth.repository.ts`          | `auth.test.ts` (reuse)                                   |
 | Logout racing a refresh                                       | revocation checked per family, at use time                                      | `auth.repository.ts`                             | `auth.test.ts` (straggler token)                         |
-| Password guessing, credential stuffing                        | 10 attempts / 15 min per account, 50 per IP                                     | `lib/rate-limit.ts`                              | `auth.test.ts`, `rate-limit.test.ts`                     |
+| Password guessing, credential stuffing                        | 10 attempts / 15 min per account, 50 per address; no leaked passwords           | `lib/rate-limit.ts`                              | `auth.test.ts`, `rate-limit.test.ts`                     |
 | Account enumeration through login                             | same message, same status, same Argon2 work                                     | `auth.service.ts`                                | `auth.service.test.ts`, `auth.test.ts`                   |
+| Limits dodged by calling Render directly                      | a secret header only our website adds                                           | `middleware/gate.ts`                             | `gate.test.ts`, check F                                  |
+| A session of the old password survives a change               | every write names the hash it verified                                          | `auth.repository.ts`                             | `change-password.test.ts`                                |
 | Open redirect via `/login?next=`                              | URL resolved, then its origin compared                                          | `web/src/lib/auth.ts`                            | `web/src/lib/auth.test.ts`                               |
 | Secrets in logs                                               | events carry ids only; pino redacts auth headers and cookies                    | `auth.controller.ts`, `lib/logger.ts`            | review                                                   |
 | Flushing someone else's cached profile                        | the Server Action asks `GET /auth/me` whose token it is and tags only that user | `web/src/lib/actions/refresh-public-profile.ts`  | read-your-own-writes check (Phase 4 report)              |
@@ -284,22 +318,27 @@ useless to an attacker. That's why the strength rules and Argon2id work together
 
 ## Security events in the logs
 
-| Event                        | Level               | Fields                                                                                                                                                                   |
-| ---------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `auth.registered`            | info                | `userId`                                                                                                                                                                 |
-| `auth.logged_in`             | info                | `userId`                                                                                                                                                                 |
-| `auth.login_failed`          | warn                | `reason` (`unknown_email` / `wrong_password`), `userId` when known                                                                                                       |
-| `auth.refresh_grace`         | info                | `userId` (a token refreshed twice within 10 s)                                                                                                                           |
-| `auth.refresh_token_reused`  | warn                | `userId`, `sessionId`: possible theft, the session was revoked                                                                                                           |
-| `auth.logged_out_everywhere` | info                | `userId`, number of tokens revoked                                                                                                                                       |
-| `github.link_started`        | info                | `userId`                                                                                                                                                                 |
-| `github.linked`              | info                | `userId`, `githubUserId`, `replaced`, `durationMs`                                                                                                                       |
-| `github.link_rejected`       | warn                | `reason` (`denied`, `unknown_state`, `cookie_mismatch`, `token_exchange_failed`, `user_fetch_failed`, `already_linked`, `user_gone`, `unavailable`), `userId` when known |
-| `github.link_failed`         | error               | the error (an unexpected failure; the browser still gets `?github=error`)                                                                                                |
-| `github.grant_revoke_failed` | warn                | `userId`                                                                                                                                                                 |
-| `github.sync`                | info / warn / error | `userId`, `trigger` (`link`, `manual`), `result`, `durationMs`, `reason`, `repos`, `deleted`, `rateLimitRemaining`                                                       |
-| `github.featured_updated`    | info                | `userId`, `count`                                                                                                                                                        |
-| `github.unlinked`            | info                | `userId`                                                                                                                                                                 |
+| Event                                           | Level               | Fields                                                                                                                                                                                   |
+| ----------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth.registered`                               | info                | `userId`                                                                                                                                                                                 |
+| `auth.logged_in`                                | info                | `userId`                                                                                                                                                                                 |
+| `auth.login_failed`                             | warn                | `reason` (`unknown_email` / `wrong_password`), `userId` when known                                                                                                                       |
+| `auth.refresh_grace`                            | info                | `userId` (a token refreshed twice within 10 s)                                                                                                                                           |
+| `auth.refresh_token_reused`                     | warn                | `userId`, `sessionId`: possible theft, the session was revoked                                                                                                                           |
+| `auth.refresh_lost_answer`                      | info                | `userId`, `sessionId`: the session went on from the token before the lost one                                                                                                            |
+| `auth.logged_out_everywhere`                    | info                | `userId`, number of sessions ended                                                                                                                                                       |
+| `auth.password_changed`, `auth.account_deleted` | info                | `userId`                                                                                                                                                                                 |
+| `auth.password_confirm_failed`                  | warn                | `userId`, `action` (`change_password` / `delete_account`): a wrong current password                                                                                                      |
+| `auth.leak_check_unavailable`                   | warn                | `reason` (`timeout`, `network`, `status`): a new password was accepted unchecked                                                                                                         |
+| `api.refused`                                   | warn                | at most once a minute: `refused` per reason (`rate_limited`, `not_via_website`), `addresses`: how many, never which                                                                      |
+| `github.link_started`                           | info                | `userId`                                                                                                                                                                                 |
+| `github.linked`                                 | info                | `userId`, `githubUserId`, `replaced`, `durationMs`                                                                                                                                       |
+| `github.link_rejected`                          | warn                | `reason` (`denied`, `unknown_state`, `cookie_mismatch`, `token_exchange_failed`, `user_fetch_failed`, `already_linked`, `user_gone`, `rate_limited`, `unavailable`), `userId` when known |
+| `github.link_failed`                            | error               | the error (an unexpected failure; the browser still gets `?github=error`)                                                                                                                |
+| `github.grant_revoke_failed`                    | warn                | `userId`                                                                                                                                                                                 |
+| `github.sync`                                   | info / warn / error | `userId`, `trigger` (`link`, `manual`), `result`, `durationMs`, `reason`, `repos`, `deleted`, `rateLimitRemaining`                                                                       |
+| `github.featured_updated`                       | info                | `userId`, `count`                                                                                                                                                                        |
+| `github.unlinked`                               | info                | `userId`                                                                                                                                                                                 |
 
 Never logged: emails, passwords, tokens, cookies, IP addresses, and for GitHub the authorization
 code, `state`, PKCE verifier, binding cookie, user token and client secret
@@ -313,12 +352,7 @@ see [docs/deployment.md](deployment.md)).
 
 - Access tokens can't be revoked before they expire (up to 15 minutes after logout). A Redis
   deny-list of ended sessions (`sid`) would close that gap, at the cost of a lookup per request.
-- The fixed window allows bursts of up to 2× the limit at a window boundary (Phase 12: token bucket).
-- Leaked-password checking (Pwned Passwords range API) and IPv6 /64 grouping for the per-IP limit
-  come in Phase 12.
-- No email verification or password reset yet (both need an email service).
-- GitHub's callback has no per-IP rate limit. Attempts are bounded by the per-user limit on starting
-  a link (10 per 15 minutes); Phase 12 adds per-IP limits.
+- No email verification, password reset or notice about a changed password yet (all need an email service).
 
 ## Measurements
 
@@ -336,6 +370,21 @@ watch: Node runs Argon2 on a pool of 4 threads, so the ideal would be 4 / 0.0487
 verifications per second. 52 is 63% of that, because four hashes running at once each need their own
 19 MiB and compete for memory bandwidth. Login is by far the API's most expensive request, so this
 caps the logins one instance can handle per second: one more reason for the login rate limits.
+Since Phase 12 the API runs one hash at a time ([ADR 0034](adr/0034-password-change-and-account-deletion.md)), so
+the table's last row describes the hashing itself, not what the API lets through. How the API behaves under a
+burst of sign-ins: [security.md](security.md#measured).
+
+The three password endpoints, from the API's own log (built API, local Postgres and Redis, the real Pwned
+Passwords service, three accounts one after the other, 2026-12-25):
+
+| Request                     | Three runs          | What it does                                            |
+| --------------------------- | ------------------- | ------------------------------------------------------- |
+| `POST /auth/register`       | 547, 648 and 585 ms | leak check, one hash, the account                       |
+| `PUT /auth/password`        | 667, 710 and 586 ms | one verification, leak check, one hash, the new session |
+| `POST /auth/delete-account` | 71, 57 and 55 ms    | one verification, the deletion (accounts without posts) |
+
+Most of the first two is the leak check's trip over the network: the deletion verifies a password too and is
+much faster without it.
 
 GitHub linking, measured once in the Phase 5 live check (2026-12-18, development OAuth App, local API,
 real GitHub), from the `github.linked` log line: the whole callback took **4,189 ms** (token

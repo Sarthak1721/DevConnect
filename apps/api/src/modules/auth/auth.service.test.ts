@@ -9,7 +9,7 @@ import * as password from './password';
 vi.mock('./auth.repository');
 vi.mock('./password');
 
-const findUserByEmail = vi.mocked(repo.findUserByEmail);
+const findUserByEmail = vi.mocked(repo.findUserWithHashByEmail);
 const verifyPassword = vi.mocked(password.verifyPassword);
 const verifyAgainstDummyHash = vi.mocked(password.verifyAgainstDummyHash);
 
@@ -48,5 +48,47 @@ describe('login', () => {
     expect(result).toEqual({ ok: false, reason: 'wrong_password', userId: storedUser.id });
     expect(verifyPassword).toHaveBeenCalledExactlyOnceWith(storedUser.passwordHash, input.password);
     expect(verifyAgainstDummyHash).not.toHaveBeenCalled();
+  });
+});
+
+describe('login while the stored hash changes', () => {
+  const issued = { id: 'token', familyId: storedUser.id, expiresAt: new Date() };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    findUserByEmail.mockResolvedValue(storedUser);
+  });
+
+  it('looks once more, and succeeds if the password is still right (the hash was upgraded)', async () => {
+    verifyPassword.mockResolvedValue(true);
+    vi.mocked(repo.startFamily).mockResolvedValueOnce(undefined).mockResolvedValueOnce(issued);
+
+    await expect(login(input, null)).resolves.toMatchObject({ ok: true });
+    expect(verifyPassword).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails if it no longer is (the password was changed)', async () => {
+    verifyPassword.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    vi.mocked(repo.startFamily).mockResolvedValue(undefined);
+
+    await expect(login(input, null)).resolves.toMatchObject({
+      ok: false,
+      reason: 'wrong_password',
+    });
+  });
+
+  it('gives up after the second time, and hashes for an upgrade only once', async () => {
+    verifyPassword.mockResolvedValue(true);
+    vi.mocked(password.needsUpgrade).mockReturnValue(true);
+    vi.mocked(password.hashPassword).mockResolvedValue('new-hash');
+    vi.mocked(repo.replacePasswordHash).mockResolvedValue(false);
+
+    await expect(login(input, null)).resolves.toMatchObject({
+      ok: false,
+      reason: 'wrong_password',
+    });
+    expect(verifyPassword).toHaveBeenCalledTimes(2);
+    expect(password.hashPassword).toHaveBeenCalledTimes(1);
+    expect(repo.startFamily).not.toHaveBeenCalled();
   });
 });

@@ -1,74 +1,120 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from './errors';
-import { emailKey, enforceRateLimits, type RateLimitRule } from './rate-limit';
+import { logger } from './logger';
+import {
+  emailKey,
+  enforceRateLimits,
+  RATE_LIMITS,
+  type RateLimitRule,
+  resetRateLimits,
+  takeFromBuckets,
+} from './rate-limit';
 import { redis } from './redis';
 
-// Unit test: a fake Redis whose answers each test controls. The integration tests use a real one.
-vi.mock('./redis', () => ({ redis: { incr: vi.fn(), expire: vi.fn() } }));
-const incr = vi.mocked(redis.incr);
-const expire = vi.mocked(redis.expire);
+// Unit test: a fake Redis whose answers each test controls. The integration tests use a real one
+// (tests/integration/rate-limit.test.ts).
+vi.mock('./redis', () => ({ redis: { takeFromBuckets: vi.fn() } }));
+const script = vi.mocked(redis.takeFromBuckets);
 
-const rule: RateLimitRule = { name: 'test', limit: 3, windowSeconds: 60 };
+const rule: RateLimitRule = { name: 'test', limit: 3, windowSeconds: 60, store: 'redis' };
 
-describe('enforceRateLimits (fixed window)', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    // t = 999,999,970 s. Window number n = ⌊t / 60⌋ = 16,666,666, which started at
-    // n × 60 = 999,999,960 and ends at 1,000,000,020: we are 10 s in, 50 s from the end.
-    vi.setSystemTime(new Date(999_999_970 * 1000));
-    incr.mockReset();
-    expire.mockReset().mockResolvedValue(1);
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-25T12:00:00Z'));
+  script.mockReset();
+  resetRateLimits();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('RATE_LIMITS', () => {
+  it.each(Object.values(RATE_LIMITS))(
+    '$name gets a token back every whole number of milliseconds',
+    ({ limit, windowSeconds }) => {
+      expect(Number.isInteger((windowSeconds * 1000) / limit)).toBe(true);
+    },
+  );
+
+  it('gives every rule its own name', () => {
+    const names = Object.values(RATE_LIMITS).map(({ name }) => name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+});
+
+describe('enforceRateLimits', () => {
+  it('sends all buckets of a request to Redis in one script', async () => {
+    script.mockResolvedValue([0, 0]);
+
+    await enforceRateLimits([
+      { rule, key: 'ip:203.0.113.7' },
+      { rule: { ...rule, name: 'other', limit: 10 }, key: 'k' },
+    ]);
+
+    expect(script).toHaveBeenCalledExactlyOnceWith([
+      expect.objectContaining({ key: 'rl:test:ip:203.0.113.7', capacity: 3, intervalMs: 20_000 }),
+      expect.objectContaining({ key: 'rl:other:k', capacity: 10, intervalMs: 6_000 }),
+    ]);
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  it('refuses with 429, the longest wait in whole seconds, and the rules that refused', async () => {
+    script.mockResolvedValue([0, 1_200, 4_001]);
+    const named = (name: string) => ({ rule: { ...rule, name }, key: 'k' });
 
-  it('counts the request in a key that includes the window number', async () => {
-    incr.mockResolvedValue(1);
-
-    await enforceRateLimits([{ rule, key: 'ip:203.0.113.7' }]);
-
-    expect(incr).toHaveBeenCalledWith('rl:test:ip:203.0.113.7:16666666');
-    // The key expires with its window; NX = only set an expiry if there isn't one yet.
-    expect(expire).toHaveBeenCalledWith('rl:test:ip:203.0.113.7:16666666', 60, 'NX');
-  });
-
-  it('allows requests up to the limit', async () => {
-    incr.mockResolvedValue(3);
-
-    await expect(enforceRateLimits([{ rule, key: 'k' }])).resolves.toBeUndefined();
-  });
-
-  it('refuses the request after the limit with 429 and the seconds left in the window', async () => {
-    incr.mockResolvedValue(4);
-
-    const error = await enforceRateLimits([{ rule, key: 'k' }]).catch((e: unknown) => e);
+    const error = await enforceRateLimits([named('a'), named('b'), named('c')]).catch(
+      (e: unknown) => e,
+    );
 
     expect(error).toBeInstanceOf(AppError);
     expect(error).toMatchObject({
       statusCode: 429,
       code: 'RATE_LIMITED',
-      // The window started 10 s ago and lasts 60 s.
-      headers: { 'Retry-After': '50' },
+      headers: { 'Retry-After': '5' },
+      details: { retryAfterSeconds: 5, rules: ['b', 'c'] },
     });
   });
 
-  it('refuses when any one of several limits is exceeded', async () => {
-    incr.mockResolvedValueOnce(1).mockResolvedValueOnce(4);
+  it('remembers a refusal until its wait is over, without asking Redis again', async () => {
+    script.mockResolvedValue([20_000]);
+    await takeFromBuckets([{ rule, key: 'k' }]);
+    vi.advanceTimersByTime(19_000);
 
-    await expect(
-      enforceRateLimits([
-        { rule, key: 'ip:203.0.113.7' },
-        { rule, key: emailKey('someone@example.com') },
-      ]),
-    ).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    expect(await takeFromBuckets([{ rule, key: 'k' }])).toEqual({
+      retryAfterSeconds: 1,
+      rules: ['test'],
+    });
+    expect(script).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(1_000);
+    script.mockResolvedValue([0]);
+    expect(await takeFromBuckets([{ rule, key: 'k' }])).toBeUndefined();
+    expect(script).toHaveBeenCalledTimes(2);
   });
 
-  it('lets the request through when Redis fails (fail open)', async () => {
-    incr.mockRejectedValue(new Error('The client is offline'));
+  it('keeps the limits in memory when Redis fails, and warns once a minute', async () => {
+    const warn = vi.spyOn(logger, 'warn');
+    script.mockRejectedValue(new Error('The client is offline'));
+    const take = () => takeFromBuckets([{ rule, key: 'k' }]);
 
-    await expect(enforceRateLimits([{ rule, key: 'k' }])).resolves.toBeUndefined();
+    expect([await take(), await take(), await take()]).toEqual([undefined, undefined, undefined]);
+    expect(await take()).toEqual({ retryAfterSeconds: 20, rules: ['test'] });
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(60_000);
+    await take();
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('never asks Redis about a rule that lives in memory', async () => {
+    const memoryRule: RateLimitRule = { ...rule, store: 'memory' };
+    for (let i = 0; i < 3; i += 1) await enforceRateLimits([{ rule: memoryRule, key: 'k' }]);
+
+    await expect(enforceRateLimits([{ rule: memoryRule, key: 'k' }])).rejects.toMatchObject({
+      code: 'RATE_LIMITED',
+    });
+    expect(script).not.toHaveBeenCalled();
   });
 });
 

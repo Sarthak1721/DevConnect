@@ -14,7 +14,7 @@ import {
 } from '@devconnect/shared';
 import type { Request, Response } from 'express';
 import { AppError } from '../../lib/errors';
-import { enforceRateLimits, RATE_LIMITS } from '../../lib/rate-limit';
+import { enforceRateLimits, RATE_LIMITS, userKey } from '../../lib/rate-limit';
 import { authOf } from '../../middleware/authenticate';
 import { sessionEnded } from '../users/users.controller';
 import * as postsService from './posts.service';
@@ -69,7 +69,7 @@ export async function createPost(req: Request, res: Response): Promise<void> {
   // Validation first: a typo in the composer shouldn't use up one of the 10 attempts.
   const input = postCreateSchema.parse(req.body);
   const { userId } = authOf(req);
-  await enforceRateLimits([{ rule: RATE_LIMITS.postCreatePerUser, key: `user:${userId}` }]);
+  await enforceRateLimits([{ rule: RATE_LIMITS.postCreatePerUser, key: userKey(userId) }]);
 
   const result = await postsService.createPost(userId, input);
   if (result.outcome === 'session_ended') throw sessionEnded();
@@ -102,7 +102,7 @@ export async function editPost(req: Request, res: Response): Promise<void> {
   const id = postIdOf(req);
   const input = postUpdateSchema.parse(req.body);
   const { userId } = authOf(req);
-  await enforceRateLimits([{ rule: RATE_LIMITS.postEditPerUser, key: `user:${userId}` }]);
+  await enforceRateLimits([{ rule: RATE_LIMITS.postEditPerUser, key: userKey(userId) }]);
 
   const result = await postsService.editPost(id, userId, input);
   switch (result.outcome) {
@@ -139,6 +139,7 @@ export async function editPost(req: Request, res: Response): Promise<void> {
 export async function deletePost(req: Request, res: Response): Promise<void> {
   const id = postIdOf(req);
   const { userId } = authOf(req);
+  await enforceRateLimits([{ rule: RATE_LIMITS.contentDeletePerUser, key: userKey(userId) }]);
   if (!(await postsService.deletePost(id, userId))) throw postNotFound();
 
   req.log.info({ event: 'post.deleted', postId: id, userId }, 'Post deleted');
@@ -189,7 +190,7 @@ async function changeLike(req: Request, res: Response, liked: boolean): Promise<
   // Validation first: a malformed id answers 404 without a query and costs no attempt.
   const id = postIdOf(req);
   const { userId } = authOf(req);
-  await enforceRateLimits([{ rule: RATE_LIMITS.likeChangePerUser, key: `user:${userId}` }]);
+  await enforceRateLimits([{ rule: RATE_LIMITS.likeChangePerUser, key: userKey(userId) }]);
 
   const result = await postsService.setLike(userId, id, liked);
   if (result.outcome === 'not_found') throw postNotFound();

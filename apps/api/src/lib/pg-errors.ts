@@ -1,7 +1,8 @@
 import { DatabaseError } from 'pg';
 
 /**
- * SQLSTATE codes the API reacts to. Class 23 means "integrity constraint violation": the database
+ * SQLSTATE codes the API reacts to. 40P01: two transactions waited for each other, and Postgres ended
+ * this one; nothing of it was saved, so it can simply run again. Class 23 means "integrity constraint violation": the database
  * refused data that breaks one of its rules. Full list:
  * https://www.postgresql.org/docs/current/errcodes-appendix.html
  */
@@ -10,6 +11,7 @@ export const PG_ERROR_CODES = {
   FOREIGN_KEY_VIOLATION: '23503',
   UNIQUE_VIOLATION: '23505',
   CHECK_VIOLATION: '23514',
+  DEADLOCK_DETECTED: '40P01',
 } as const;
 
 /**

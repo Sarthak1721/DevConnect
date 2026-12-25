@@ -1,5 +1,6 @@
 import type { ApiSuccess, AvatarResult, ImageKind, UploadedImage } from '@devconnect/shared';
 import type { Request, Response } from 'express';
+import { enforceRateLimits, RATE_LIMITS, userKey } from '../../lib/rate-limit';
 import { authOf } from '../../middleware/authenticate';
 import { receiveImage } from '../../middleware/receive-image';
 import { sessionEnded } from '../users/users.controller';
@@ -67,7 +68,9 @@ export const replaceAvatar = receiveImage(async (req, res, file, clientGone) => 
 
 /** DELETE /api/v1/users/me/avatar (access token): also 200 when there was no own photo. */
 export async function removeAvatar(req: Request, res: Response): Promise<void> {
-  const result = await imagesService.clearAvatar(authOf(req).userId);
+  const { userId } = authOf(req);
+  await enforceRateLimits([{ rule: RATE_LIMITS.profileSavePerUser, key: userKey(userId) }]);
+  const result = await imagesService.clearAvatar(userId);
   if (!result) throw sessionEnded();
   imagesService.cleanUpImages();
   sendAvatar(res, result.avatar_url);

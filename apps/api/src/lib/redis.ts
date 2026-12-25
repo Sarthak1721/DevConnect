@@ -1,18 +1,20 @@
 import { createClient } from '@redis/client';
 import { env } from '../config/env';
+import { takeFromBucketsScript } from './bucket-script';
 import { logger } from './logger';
 import { redisUnreachableHint } from './startup-hints';
 
 /**
- * The API's shared Redis connection (node-redis). Phase 3 keeps rate-limit counters in it; later
- * phases add locks and OAuth state.
+ * The API's shared Redis connection (node-redis): rate-limit buckets, locks and OAuth state.
  *
  * Redis is a helper here, not a source of truth: if it's unreachable the API keeps serving
- * requests (the rate limiter lets them through, see middleware/rate-limit.ts). So every setting
+ * requests (the rate limiter counts in memory meanwhile, see rate-limit.ts). So every setting
  * below is about failing FAST rather than making a request wait for Redis.
  */
 export const redis = createClient({
   url: env.REDIS_URL,
+  // Sent by its hash (EVALSHA); the client sends the whole script when Redis doesn't know it yet.
+  scripts: { takeFromBuckets: takeFromBucketsScript },
   // While disconnected, reject commands at once instead of queueing them until Redis is back.
   disableOfflineQueue: true,
   // Redis answers in well under a millisecond; no answer within 500 ms means something is wrong.

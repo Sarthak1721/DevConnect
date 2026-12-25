@@ -1,4 +1,19 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["sin1"]
+  "regions": ["sin1"],
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "continue": true,
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": { "key": "x-devconnect-via" },
+          "args": "edge:${PROXY_SECRET}",
+          "env": ["PROXY_SECRET"]
+        }
+      ]
+    }
+  ]
 }

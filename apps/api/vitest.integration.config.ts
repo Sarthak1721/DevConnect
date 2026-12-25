@@ -36,6 +36,8 @@ export default defineConfig({
       CLOUDINARY_API_KEY: '123456789012345',
       CLOUDINARY_API_SECRET: 'integration_tests_only_not_real',
       CLOUDINARY_API_URL: 'http://127.0.0.1:4012',
+      // Pwned Passwords, faked: tests/helpers/fake-pwned.ts.
+      PWNED_PASSWORDS_URL: 'http://127.0.0.1:4013',
     },
     hookTimeout: 30_000,
   },

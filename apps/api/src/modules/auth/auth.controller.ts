@@ -1,13 +1,15 @@
 import {
   type ApiSuccess,
   type AuthSession,
+  changePasswordRequestSchema,
   type CurrentUser,
+  deleteAccountRequestSchema,
   loginRequestSchema,
   registerRequestSchema,
 } from '@devconnect/shared';
 import type { Request, Response } from 'express';
 import { AppError } from '../../lib/errors';
-import { emailKey, enforceRateLimits, ipKey, RATE_LIMITS } from '../../lib/rate-limit';
+import { emailKey, enforceRateLimits, ipKey, RATE_LIMITS, userKey } from '../../lib/rate-limit';
 import { authOf } from '../../middleware/authenticate';
 import * as authService from './auth.service';
 import { clearSessionCookies, readRefreshCookie, setSessionCookies } from './refresh-cookie';
@@ -88,7 +90,17 @@ export async function refresh(req: Request, res: Response): Promise<void> {
   const result = await authService.refresh(presented, userAgentOf(req));
 
   if (result.ok) {
-    if (result.viaGracePeriod) {
+    if (result.via === 'lost_answer') {
+      req.log.info(
+        {
+          event: 'auth.refresh_lost_answer',
+          userId: result.session.user.id,
+          sessionId: result.sessionId,
+        },
+        'An earlier refresh answer never arrived: the session goes on from the token before it',
+      );
+    }
+    if (result.via === 'grace') {
       req.log.info(
         { event: 'auth.refresh_grace', userId: result.session.user.id },
         'Token refreshed twice within the grace period (concurrent tabs or a retried request)',
@@ -129,9 +141,59 @@ export async function logoutAll(req: Request, res: Response): Promise<void> {
   res.status(204).end();
 }
 
+/** What a wrong password costs is the same for every endpoint that asks for it again. */
+function wrongPassword(req: Request, userId: string, action: string, field: string): AppError {
+  req.log.warn(
+    { event: 'auth.password_confirm_failed', userId, action },
+    'Password confirmation failed',
+  );
+  return new AppError(401, 'INVALID_CREDENTIALS', 'The password is incorrect.', {
+    details: [{ path: field, message: "This isn't your current password." }],
+  });
+}
+
+/**
+ * PUT /api/v1/auth/password (credential: access token, and the current password). Signs out every
+ * other device; this browser gets a new session.
+ */
+export async function changePassword(req: Request, res: Response): Promise<void> {
+  const { userId } = authOf(req);
+  const input = changePasswordRequestSchema.parse(req.body);
+  await enforceRateLimits([{ rule: RATE_LIMITS.passwordConfirmPerUser, key: userKey(userId) }]);
+
+  const result = await authService.changePassword(userId, input, userAgentOf(req));
+  if (result.outcome === 'nobody') throw sessionEnded();
+  if (result.outcome === 'wrong') {
+    throw wrongPassword(req, userId, 'change_password', 'currentPassword');
+  }
+
+  req.log.info({ event: 'auth.password_changed', userId }, 'Password changed');
+  sendSession(res, 200, result.value);
+}
+
+/**
+ * POST /api/v1/auth/delete-account (credential: access token, and the password). Not DELETE: the
+ * password travels in the body, and some proxies drop the body of a DELETE.
+ */
+export async function deleteAccount(req: Request, res: Response): Promise<void> {
+  const { userId } = authOf(req);
+  const { password } = deleteAccountRequestSchema.parse(req.body);
+  await enforceRateLimits([{ rule: RATE_LIMITS.passwordConfirmPerUser, key: userKey(userId) }]);
+
+  const result = await authService.deleteAccount(userId, password);
+  if (result.outcome === 'nobody') throw sessionEnded();
+  if (result.outcome === 'wrong') throw wrongPassword(req, userId, 'delete_account', 'password');
+
+  req.log.info({ event: 'auth.account_deleted', userId }, 'Account deleted');
+  clearSessionCookies(res);
+  res.status(204).end();
+}
+
 /** GET /api/v1/auth/me (credential: access token) */
 export async function me(req: Request, res: Response): Promise<void> {
-  const user = await authService.getCurrentUser(authOf(req).userId);
+  const { userId } = authOf(req);
+  await enforceRateLimits([{ rule: RATE_LIMITS.identityPerUser, key: userKey(userId) }]);
+  const user = await authService.getCurrentUser(userId);
   // A valid token for a user who no longer exists (deleted within the last 15 minutes).
   if (!user) throw sessionEnded();
 

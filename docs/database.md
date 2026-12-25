@@ -78,7 +78,7 @@ erDiagram
 | `post_likes`                             | one row per (user, post)                                | composite primary key: a second like is impossible                                                        |
 | `comments`                               | comments and one level of replies                       | reply on the same post (composite FK); replies to replies blocked (trigger)                               |
 | `github_accounts`, `github_repositories` | a linked GitHub account and its repo snapshot (Phase 5) | one GitHub account per user, one user per GitHub account                                                  |
-| `refresh_tokens`                         | one row per issued refresh token (ADR 0011)             | only SHA-256 hex digests are stored, never raw tokens                                                     |
+| `refresh_tokens`                         | one row per issued refresh token (ADR 0011)             | only SHA-256 hex digests are stored, never raw tokens; `retired_at` marks a token whose answer was lost   |
 | `unattached_images`                      | stored images that no post or profile uses (Phase 10)   | one row per image; no foreign key, so it outlives the account                                             |
 
 Conventions (ADR 0009): `uuid DEFAULT uuidv7()` keys, `timestamptz(3)` timestamps, `text` + named
@@ -160,6 +160,16 @@ Deleting a post makes Postgres find its likes and comments (`ON DELETE CASCADE`)
 on `post_likes.post_id`, that is a full scan of every like, for every deleted post. Every foreign key
 column here leads some index. And `comments (post_id, …)` is deliberately not a partial index
 (`WHERE parent_id IS NULL`): the cascade must find replies too.
+
+"Leads some index" isn't always enough. A reply's foreign key has two columns, `(parent_id, post_id)`,
+so for every deleted comment Postgres looks for replies with `parent_id = $1 AND post_id = $2`. Until
+migration `0011` no index had both columns. When replies are rare, or sit in few threads, the statistics
+make the search by post look cheaper, and then every deleted comment reads all comments of the post:
+7,000 comments, 7,000 times. In the reviewer's test (100,000 posts) deleting a post with 7,000 comments
+took 8.6 s, close to the API's 10 s statement timeout, and deleting its author as well.
+`comments_parent_post_idx (parent_id, post_id) WHERE parent_id IS NOT NULL` brought it to 58 ms, for
+112 kB. On `pnpm db:seed:large`: see [Measured](#measured-dev-machine-2026-12-23), "Deleting the busy
+post".
 
 ### Lesson 3: the planner skips an index that wouldn't help
 
@@ -646,6 +656,18 @@ the script, network and JSON included:
 
 The difference is the queue on the one post row's lock. After every round the post's
 `like_count` was exactly 50, and there was no counter drift after the run.
+
+**Deleting the busy post** (Phase 12): 7,001 comments, 2,000 of them replies, 107,000 comments in the table.
+`EXPLAIN (ANALYZE) DELETE FROM posts WHERE id = …` after `ANALYZE comments`, three runs each, rolled back,
+PostgreSQL 18.7, 2026-12-25:
+
+| `comments_parent_post_idx` | Execution time               | Of that, the foreign key for replies |
+| -------------------------- | ---------------------------- | ------------------------------------ |
+| without                    | 10,490, 10,419 and 10,338 ms | 10,477, 10,406 and 10,324 ms         |
+| with                       | 216, 210 and 222 ms          | 196, 197 and 210 ms                  |
+
+For each deleted comment Postgres looks for its replies (`comments_parent_same_post_fk`, 7,001 times), and the
+index answers exactly that question. It is 32 kB here, because it holds only the replies.
 
 ## Follows (Phase 8)
 

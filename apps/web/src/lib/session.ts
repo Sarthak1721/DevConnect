@@ -105,9 +105,36 @@ function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
   return navigator.locks.request('devconnect:refresh', task);
 }
 
+/** How long a 429 asks us to wait: at least 1 s, and never longer than 5 s. */
+function busyWaitMs(response: Response): number {
+  const seconds = Number(response.headers.get('retry-after'));
+  return Math.min(Math.max(Number.isFinite(seconds) ? seconds : 0, 1), 5) * 1000;
+}
+
+/**
+ * For a request whose answer replaces or deletes the session cookie itself (a new password, a deleted
+ * account). It runs under the refresh lock, so that no tab refreshes with the old cookie in the
+ * meantime and then finds itself signed out.
+ *
+ * The refresh comes first, on its own: it needs the same lock, and asking for that again while holding
+ * it would wait forever. For the same reason `send` must never refresh (apiFetch: 'no-refresh').
+ */
+export async function withSessionLock<T>(send: () => Promise<T>): Promise<T> {
+  // If the refresh fails, `send` most likely fails too, and with a message for the form.
+  await refreshSession().catch(() => null);
+  return withRefreshLock(send);
+}
+
 async function callRefreshEndpoint(): Promise<AuthSession | null> {
   // The browser attaches the dc_rt cookie by itself; JavaScript never sees it.
-  const response = await fetch('/api/v1/auth/refresh', { method: 'POST', cache: 'no-store' });
+  const send = () => fetch('/api/v1/auth/refresh', { method: 'POST', cache: 'no-store' });
+  let response = await send();
+  if (response.status === 429) {
+    // Many people on one address, or a burst of requests: the session is fine. Without a second try
+    // the page would look signed out.
+    await new Promise((resolve) => setTimeout(resolve, busyWaitMs(response)));
+    response = await send();
+  }
   if (response.status === 401) {
     endSession();
     return null;

@@ -2,7 +2,9 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env';
+import { logger } from './lib/logger';
 import { errorHandler } from './middleware/error-handler';
+import { createGate } from './middleware/gate';
 import { httpLogger } from './middleware/http-logger';
 import { noStore } from './middleware/no-store';
 import { notFound } from './middleware/not-found';
@@ -23,6 +25,14 @@ export function createApp(): Express {
   // Number of proxies in front of us, so req.ip is the real client and not the load balancer.
   app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
+  // 0. Where does the request come from, and is it one too many? Refusals end here, unlogged.
+  app.use(
+    createGate({
+      secrets: env.PROXY_SECRETS,
+      requireSecret: env.REQUIRE_PROXY_SECRET,
+      logger,
+    }),
+  );
   // 1. Request id + one structured log line per request.
   app.use(httpLogger);
   // 2. Security headers (nosniff, frame protection, HSTS, ...).
@@ -35,7 +45,7 @@ export function createApp(): Express {
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
-      exposedHeaders: ['X-Request-Id', 'Retry-After', 'RateLimit', 'RateLimit-Policy'],
+      exposedHeaders: ['X-Request-Id', 'Retry-After'],
       maxAge: 600,
     }),
   );

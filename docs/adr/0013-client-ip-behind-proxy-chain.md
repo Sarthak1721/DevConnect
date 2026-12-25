@@ -1,6 +1,6 @@
 # 0013. Finding the client IP behind Vercel, Cloudflare and Render
 
-- Status: Accepted (the check F bypass to be revisited in Phase 12 or 16)
+- Status: Accepted (the check F bypass is closed by [0032](0032-prove-requests-come-through-vercel.md))
 - Date: 2026-12-18
 
 ## Context
