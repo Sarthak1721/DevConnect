@@ -144,7 +144,16 @@ async function errorCodeOf(response: Response): Promise<ErrorCode | undefined> {
 async function toApiRequestError(response: Response): Promise<ApiRequestError> {
   const parsed = apiErrorSchema.safeParse(await response.json().catch(() => null));
   if (!parsed.success) {
-    // Not our JSON envelope: typically the Next.js proxy answering 500 because the API is down.
+    // Not our JSON envelope. A 429 is then Vercel's firewall, which counts every request to the site.
+    if (response.status === 429) {
+      return new ApiRequestError(
+        429,
+        'RATE_LIMITED',
+        'Too many requests. Please wait a minute and try again.',
+      );
+    }
+    // Anything else is typically the Next.js proxy answering 500 because the API is
+    // down.
     return new ApiRequestError(
       response.status,
       'SERVICE_UNAVAILABLE',

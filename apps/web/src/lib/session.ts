@@ -105,9 +105,22 @@ function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
   return navigator.locks.request('devconnect:refresh', task);
 }
 
+/** How long a 429 asks us to wait: at least 1 s, and never longer than 5 s. */
+function busyWaitMs(response: Response): number {
+  const seconds = Number(response.headers.get('retry-after'));
+  return Math.min(Math.max(Number.isFinite(seconds) ? seconds : 0, 1), 5) * 1000;
+}
+
 async function callRefreshEndpoint(): Promise<AuthSession | null> {
   // The browser attaches the dc_rt cookie by itself; JavaScript never sees it.
-  const response = await fetch('/api/v1/auth/refresh', { method: 'POST', cache: 'no-store' });
+  const send = () => fetch('/api/v1/auth/refresh', { method: 'POST', cache: 'no-store' });
+  let response = await send();
+  if (response.status === 429) {
+    // Many people on one address, or a burst of requests: the session is fine. Without a second try
+    // the page would look signed out.
+    await new Promise((resolve) => setTimeout(resolve, busyWaitMs(response)));
+    response = await send();
+  }
   if (response.status === 401) {
     endSession();
     return null;
