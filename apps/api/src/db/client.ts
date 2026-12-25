@@ -13,6 +13,11 @@ export type DatabaseOptions = {
    * long statements on purpose (migrations, the large seed) pass 0.
    */
   statementTimeoutMs?: number;
+  /**
+   * How long to wait for a connection, in ms. Requests get 5 s; a script a person started can wait longer
+   * for a sleeping Neon to wake up.
+   */
+  connectionTimeoutMs?: number;
 };
 
 /**
@@ -28,7 +33,7 @@ export function createDatabase(options: DatabaseOptions = {}) {
     max: options.maxConnections ?? env.DATABASE_POOL_MAX,
     // Waiting longer than this for a connection means the database is down or every connection is
     // busy: fail the request rather than let it hang.
-    connectionTimeoutMillis: 5_000,
+    connectionTimeoutMillis: options.connectionTimeoutMs ?? 5_000,
     // Close connections that sat unused for 30 s; they're reopened on demand.
     idleTimeoutMillis: 30_000,
     // Safety nets enforced by Postgres itself: cancel a runaway statement, and end a session whose

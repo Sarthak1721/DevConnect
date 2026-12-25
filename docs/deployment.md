@@ -199,7 +199,8 @@ up-to-date `main` or `develop`: right after a release both hold the same migrati
 connection string as it is: the input is hidden and stays out of your command history, the script
 replaces everything after `?` with `sslmode=verify-full` (no hand editing), and `Remove-Variable`
 plus `finally` remove it from the terminal even if the migration fails, so a later `pnpm dev` in
-that window can't touch production:
+that window can't touch production. If the website is running already, first open
+`https://<web>.vercel.app/api/v1/health/ready` and wait for its answer: it wakes Neon up.
 
 ```powershell
 $neon = [Net.NetworkCredential]::new('', (Read-Host 'Neon connection string' -AsSecureString)).Password
@@ -246,7 +247,8 @@ Feature and fix pull requests target `develop`; only a release targets `main`. C
 branch before creating a pull request: anything merged into `main`, a revert included, is a
 release.
 
-1. If the release contains migrations, apply them **before merging** (step 3 above). They must
+1. If the release contains migrations, open `/api/v1/health/ready` on the website first and wait for its
+   answer (it wakes Render and Neon up), then apply them **before merging** (step 3 above). They must
    work with the code that is still running anyway
    ([database.md](database.md#changing-the-schema): expand, then contract), and a release that
    changes this service's settings in `render.yaml` deploys the moment it lands on `main` (Blueprint
@@ -1026,7 +1028,9 @@ the secret with its own calls. Then Render → Rollback, and Vercel → the prev
 
 ## Smoke-test checks
 
-Run them on the production URLs. In PowerShell, set these first:
+Run them on the production URLs. Since Phase 12 the API answers only what comes through the website, so every check
+uses `$web`. A call to `$api` gets `403` for everything except `/api/v1/health`; only check F makes one, to see
+exactly that. In PowerShell, set these first:
 
 ```powershell
 $web = 'https://<web>.vercel.app'
@@ -1041,7 +1045,7 @@ Set-Content "$env:TEMP\probe.json" '{"email":"probe@example.com","password":"wro
 | C   | `Origin` arrives unchanged           | Signing in on `$web` works; the same request without `Origin` gets `403`                         |
 | D   | Vercel doesn't cache API answers     | `cache-control: no-store`; `x-vercel-cache` is not `HIT`                                         |
 | E   | The API sees the visitor's IP        | The smallest `TRUST_PROXY_HOPS` whose rate-limit key shows your IP                               |
-| F   | What a direct call to Render can do  | Recorded either way: tells whether per-IP limits can be bypassed                                 |
+| F   | What a direct call to Render can do  | `403` (since Phase 12): nobody gets past the website and its limits                              |
 | G   | Rate limiting works on Upstash       | 10 × `401`, then `429`; the key's TTL counts down from 900                                       |
 | H   | No internals in error responses      | `400 VALIDATION_ERROR` and `404 NOT_FOUND` as JSON, no stack trace                               |
 | I   | Logs are JSON, free of personal data | One JSON object per line with `"env":"production"`; `auth.login_failed` has a `reason`, no email |
@@ -1085,7 +1089,7 @@ that shows your IP.
 1. Your public IP: `curl.exe -s https://api64.ipify.org` (IPv6 if your connection has it).
 2. One failed login through Vercel:
    `curl.exe -s -o NUL -w "%{http_code}" -X POST "$web/api/v1/auth/login" -H "Origin: $web" -H "Content-Type: application/json" --data-binary "@$env:TEMP\probe.json"`
-3. Upstash → the database → **Data Browser**: the newest key `rl:login-ip:ip:<address>:<window>`
+3. Upstash → the database → **Data Browser**: the newest key `rl:login-ip:ip:<address>`
    holds the address the API used.
 4. Not your IP? Render → **Environment** → `TRUST_PROXY_HOPS` + 1 → **Save and deploy**, then
    repeat from step 2. The first value that shows your IP is the answer; it then goes into
@@ -1093,20 +1097,16 @@ that shows your IP.
    Re-measure whenever the hosting path changes.
 
 **Check F: calling Render directly.** The API is also public at `$api`, without Vercel in front.
-Send a made-up address (203.0.113.50 is reserved for documentation) and see what the limiter keys
-on:
+Since Phase 12 ([ADR 0032](adr/0032-prove-requests-come-through-vercel.md)) this must print `403`:
 
 ```powershell
 curl.exe -s -o NUL -w "%{http_code}" -X POST "$api/api/v1/auth/login" -H "Origin: $web" -H "X-Forwarded-For: 203.0.113.50" -H "Content-Type: application/json" --data-binary "@$env:TEMP\probe.json"
 ```
 
-A key `rl:login-ip:ip:203.0.113.50:…` means anyone calling Render directly can pick the IP they're
-counted under, so per-IP limits can be bypassed. The per-account limit still holds (it is keyed on
-the email). Fixing it means proving that requests come through our proxy. On 2026-12-17 this
-happened (see the results below); [ADR 0013](adr/0013-client-ip-behind-proxy-chain.md) weighs the
-options. **Since Phase 12** ([ADR 0032](adr/0032-prove-requests-come-through-vercel.md)) the same command must
-print `403`: the API answers only what comes through the website. (The keys no longer end in a window, either:
-`rl:login-ip:ip:<address>`.)
+Anything else means that `REQUIRE_PROXY_SECRET` isn't `true`, and that a caller can pick the address they're
+counted under: `X-Forwarded-For` above is made up (203.0.113.50 is reserved for documentation). That was so
+until Phase 12: on 2026-12-17 the limiter counted such a call under that address (see the results below), and
+[ADR 0013](adr/0013-client-ip-behind-proxy-chain.md) weighed the options.
 
 ## Measurements
 
@@ -1357,6 +1357,10 @@ Findings:
 - **`relation "users" does not exist`.** The migrations weren't applied to this database (step 3).
 - **`getaddrinfo ENOTFOUND …neon.tech` while migrating.** This computer can't look the name up. Nothing was
   changed. Try again, or use another network or DNS server (`1.1.1.1`). Seen on 2026-12-25.
+- **`Connection terminated due to connection timeout` while migrating.** The database didn't answer in time,
+  most likely because Neon was asleep. Nothing was changed: no query had been sent. Open
+  `/api/v1/health/ready` on the website, wait for its answer, and try again. Seen on 2026-12-25, when the
+  script waited 5 seconds; since Phase 13 it waits 30.
 - **`TimeoutError` with `VercelRemoteCacheHandler: Failed to set …` in Vercel's log,** for a page that was
   served. Vercel paused the function during a background refresh. Harmless: the next visit refreshes again.
   Seen once, on `/explore`, on 2026-12-25.
