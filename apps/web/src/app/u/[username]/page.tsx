@@ -1,6 +1,5 @@
 import { isPossibleUsername } from '@devconnect/shared';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { PostListSection } from '@/components/posts/feed-view';
@@ -10,6 +9,7 @@ import { ProfileSkeleton } from '@/components/public-profile/profile-skeleton';
 import { ProfileView } from '@/components/public-profile/profile-view';
 import { getUserPostsFirstPage } from '@/lib/server/posts';
 import { getPublicProfile } from '@/lib/server/public-profile';
+import { SiteNav } from '@/components/ui/site-nav';
 
 /**
  * /u/<username>: a developer's public profile, rendered on the server from the remote cache
@@ -24,9 +24,7 @@ import { getPublicProfile } from '@/lib/server/public-profile';
 export default function PublicProfilePage({ params }: PageProps<'/u/[username]'>) {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-6 py-16">
-      <Link href="/" className="font-mono text-sm text-muted hover:text-ink">
-        ~/devconnect
-      </Link>
+      <SiteNav />
       {/* Empty in the shared HTML; "Post deleted." after a delete on /p/<id> (?deleted=1). */}
       <PostDeletedNotice />
       <Suspense fallback={<ProfileSkeleton />}>

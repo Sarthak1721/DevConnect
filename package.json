@@ -33,6 +33,7 @@
     "bench:password": "pnpm --filter @devconnect/api bench:password",
     "bench:likes": "pnpm --filter @devconnect/api bench:likes",
     "bench:feed": "pnpm --filter @devconnect/api bench:feed",
+    "bench:search": "pnpm --filter @devconnect/api bench:search",
     "bench:images": "pnpm --filter @devconnect/api bench:images"
   },
   "devDependencies": {

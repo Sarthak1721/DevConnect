@@ -8,6 +8,9 @@
 //   pnpm db:seed:large --busy-comments 0 --busy-replies 0    no busy post (Phase 7 measurements)
 //   pnpm db:seed:large --likes-per-post 0 --comments-per-post 0 --busy-comments 0 --busy-replies 0
 //                                                       posts and follows only
+//   pnpm db:seed:large --realistic                      real-looking names, 100+ skills, and posts
+//                                                       cut from this repo's docs (Phase 11: pnpm
+//                                                       bench:search). bench:feed needs the default.
 //
 // Every row is generated INSIDE Postgres with generate_series(): one INSERT ... SELECT per table,
 // instead of sending millions of rows from Node one by one. The counter triggers stay on: they run
@@ -16,12 +19,15 @@
 // The script prints how long each step took and how big each table became. Those numbers are
 // measurements of YOUR machine; record them, don't quote someone else's.
 import { sql } from 'drizzle-orm';
+import { readdir, readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { logger } from '../../lib/logger';
 import { createDatabase } from '../client';
 import { findCounterDrift } from '../counter-drift';
 import { SKILLS } from './dev-data';
 import { SEED_PASSWORD_HASH, assertLocalDevelopmentDatabase } from './guard';
+import { FIRST_NAMES, LAST_NAMES, REALISTIC_SKILLS, wordsOf } from './realistic-data';
 import { emptyAllTables } from './wipe';
 
 const { values: args } = parseArgs({
@@ -34,6 +40,8 @@ const { values: args } = parseArgs({
     // Phase 7: one busy post, for measuring the comment lists (docs/database.md).
     'busy-comments': { type: 'string', default: '5000' },
     'busy-replies': { type: 'string', default: '2000' },
+    // Phase 11: the default stays as it is, so that older measurements stay comparable.
+    realistic: { type: 'boolean', default: false },
   },
 });
 
@@ -51,6 +59,7 @@ const config = {
   commentsPerPost: positiveInt('comments-per-post', args['comments-per-post']),
   busyComments: positiveInt('busy-comments', args['busy-comments']),
   busyReplies: positiveInt('busy-replies', args['busy-replies']),
+  realistic: args.realistic,
 };
 if (config.busyReplies > 0 && config.busyComments === 0) {
   throw new Error('--busy-replies needs --busy-comments: the replies answer one of those comments');
@@ -69,6 +78,19 @@ async function step(label: string, work: () => Promise<unknown>): Promise<void> 
   logger.info(`${label.padEnd(44)} ${seconds.padStart(7)} s`);
 }
 
+/** The README and every file in docs/, as one list of words. */
+async function docWords(): Promise<string[]> {
+  const root = fileURLToPath(new URL('../../../../../', import.meta.url));
+  const docs = await readdir(`${root}docs`, { recursive: true });
+  const files = ['README.md', ...docs.sort().map((name) => `docs/${name}`)].filter((name) =>
+    name.endsWith('.md'),
+  );
+  return wordsOf(await Promise.all(files.map((name) => readFile(`${root}${name}`, 'utf8'))));
+}
+
+/** The longest text a generated post is cut from, in words. */
+const MAX_WORDS = 100;
+
 const startedAt = performance.now();
 logger.info({ config }, `Generating a large dataset in ${target}`);
 
@@ -79,18 +101,38 @@ try {
     db.execute(sql`
       INSERT INTO skills (name, slug)
       SELECT name, slug
-      FROM jsonb_to_recordset(${JSON.stringify(SKILLS.map(([name, slug]) => ({ name, slug })))}::jsonb)
+      FROM jsonb_to_recordset(${JSON.stringify(
+        config.realistic ? REALISTIC_SKILLS : SKILLS.map(([name, slug]) => ({ name, slug })),
+      )}::jsonb)
            AS s(name text, slug text)
     `),
   );
 
   await step(`Users (${config.users.toLocaleString('en-US')}) + profiles`, async () => {
-    await db.execute(sql`
-      INSERT INTO users (email, username, name, password_hash, created_at)
-      SELECT 'load-user-' || g || '@example.com', 'load-user-' || g, 'Load Test User ' || g,
-             ${SEED_PASSWORD_HASH}, now() - random() * interval '730 days'
-      FROM generate_series(1, ${config.users}::int) AS g
-    `);
+    if (config.realistic) {
+      // "asha-rao" for the first Asha Rao, then "asha-rao-2", "asha-rao-3", …
+      await db.execute(sql`
+        WITH picks AS MATERIALIZED (
+          SELECT g,
+                 (${sql.param(FIRST_NAMES)}::text[])[1 + floor(random() * ${FIRST_NAMES.length}::int)::int] AS first,
+                 (${sql.param(LAST_NAMES)}::text[])[1 + floor(random() * ${LAST_NAMES.length}::int)::int] AS last
+          FROM generate_series(1, ${config.users}::int) AS g
+        ),
+        named AS (SELECT *, row_number() OVER (PARTITION BY first, last ORDER BY g) AS nth FROM picks)
+        INSERT INTO users (email, username, name, password_hash, created_at)
+        SELECT 'load-user-' || g || '@example.com',
+               lower(first || '-' || last) || CASE WHEN nth > 1 THEN '-' || nth ELSE '' END,
+               first || ' ' || last, ${SEED_PASSWORD_HASH}, now() - random() * interval '730 days'
+        FROM named
+      `);
+    } else {
+      await db.execute(sql`
+        INSERT INTO users (email, username, name, password_hash, created_at)
+        SELECT 'load-user-' || g || '@example.com', 'load-user-' || g, 'Load Test User ' || g,
+               ${SEED_PASSWORD_HASH}, now() - random() * interval '730 days'
+        FROM generate_series(1, ${config.users}::int) AS g
+      `);
+    }
     await db.execute(sql`
       INSERT INTO profiles (user_id, headline)
       SELECT id, 'Developer #' || substr(id::text, 1, 8) FROM users
@@ -103,20 +145,47 @@ try {
     numbered AS MATERIALIZED (SELECT id, row_number() OVER (ORDER BY id)::int AS n FROM users)
   `;
 
-  await step('User skills (3 each)', () =>
-    db.execute(sql`
-      WITH ${numberedUsers},
-      skill_list AS MATERIALIZED (
-        SELECT id, row_number() OVER (ORDER BY slug)::int - 1 AS k, count(*) OVER ()::int AS total
-        FROM skills
-      )
-      INSERT INTO user_skills (user_id, skill_id, position)
-      SELECT u.id, s.id, p.position
-      FROM numbered u
-      CROSS JOIN generate_series(0, 2) AS p(position)
-      JOIN skill_list s ON s.k = (u.n * 7 + p.position * 5) % s.total
-    `),
-  );
+  if (config.realistic) {
+    // 1 to 10 per person. power(random(), 2) picks the front of REALISTIC_SKILLS much more often; a
+    // skill picked twice counts once.
+    await step('User skills (1 to 10 each)', () =>
+      db.execute(sql`
+        WITH people AS MATERIALIZED (
+          SELECT id, 1 + floor(random() * 10)::int AS wanted FROM users
+        ),
+        picks AS MATERIALIZED (
+          SELECT p.id AS user_id, t AS try,
+                 1 + floor(power(random(), 2) * ${REALISTIC_SKILLS.length}::int)::int AS n
+          FROM people p CROSS JOIN LATERAL generate_series(1, p.wanted) AS t
+        ),
+        popular AS (
+          SELECT s.id, o.n
+          FROM unnest(${sql.param(REALISTIC_SKILLS.map((skill) => skill.slug))}::text[])
+               WITH ORDINALITY AS o(slug, n)
+          JOIN skills s USING (slug)
+        )
+        INSERT INTO user_skills (user_id, skill_id, position)
+        SELECT k.user_id, s.id, row_number() OVER (PARTITION BY k.user_id ORDER BY min(k.try)) - 1
+        FROM picks k JOIN popular s USING (n)
+        GROUP BY k.user_id, s.id
+      `),
+    );
+  } else {
+    await step('User skills (3 each)', () =>
+      db.execute(sql`
+        WITH ${numberedUsers},
+        skill_list AS MATERIALIZED (
+          SELECT id, row_number() OVER (ORDER BY slug)::int - 1 AS k, count(*) OVER ()::int AS total
+          FROM skills
+        )
+        INSERT INTO user_skills (user_id, skill_id, position)
+        SELECT u.id, s.id, p.position
+        FROM numbered u
+        CROSS JOIN generate_series(0, 2) AS p(position)
+        JOIN skill_list s ON s.k = (u.n * 7 + p.position * 5) % s.total
+      `),
+    );
+  }
 
   // Who follows whom. Real social graphs are skewed: a few accounts have most of the followers.
   // power(random(), 3) piles the picks up near user #1, so low-numbered users become "popular".
@@ -140,26 +209,58 @@ try {
 
   // Posts, spread over the last year. Active users post more (power(random(), 2) skew).
   // The text is built from a small vocabulary, so full-text search has real words to find.
-  await step(`Posts (${config.posts.toLocaleString('en-US')})`, () =>
-    db.execute(sql`
-      WITH ${numberedUsers},
-      picks AS MATERIALIZED (
-        SELECT g, 1 + floor(power(random(), 2) * ${config.users}::int)::int AS author_n
-        FROM generate_series(1, ${config.posts}::int) AS g
-      )
-      INSERT INTO posts (author_id, content, created_at)
-      SELECT u.id,
-             (ARRAY['Shipped', 'Debugging', 'Refactoring', 'Benchmarking', 'Learning', 'Reviewing'])[1 + g % 6]
-             || ' ' ||
-             (ARRAY['a Postgres query', 'React hooks', 'a Rust CLI', 'Docker builds', 'TypeScript generics',
-                    'a Go service', 'Redis caching', 'a Python notebook', 'GraphQL resolvers', 'Kubernetes manifests'])[1 + (g / 6) % 10]
-             || ' today. ' ||
-             (ARRAY['Lessons learned below.', 'Thread incoming.', 'Any tips?', 'Pairing tomorrow.', 'Notes in my blog.'])[1 + (g / 60) % 5]
-             || ' #' || g,
-             now() - random() * interval '365 days'
-      FROM picks p JOIN numbered u ON u.n = p.author_n
-    `),
-  );
+  if (config.realistic) {
+    // The next 100 words from every position in the docs. A post is the first 10 to 100 of one entry,
+    // so its words follow each other as in real text. A temporary table, because cutting each post out
+    // of one huge array would unpack that whole array for every post.
+    const words = await docWords();
+    await step(`Text windows (${words.length.toLocaleString('en-US')} words of docs)`, async () => {
+      await db.execute(sql`
+        CREATE TEMP TABLE text_windows AS
+        SELECT n::int AS n, words FROM (
+          SELECT n, array_agg(word) OVER (ORDER BY n ROWS BETWEEN CURRENT ROW AND ${sql.raw(String(MAX_WORDS - 1))} FOLLOWING) AS words
+          FROM unnest(${sql.param(words)}::text[]) WITH ORDINALITY AS w(word, n)
+        ) AS w WHERE cardinality(words) = ${MAX_WORDS}::int
+      `);
+      await db.execute(sql`ANALYZE text_windows`);
+    });
+    await step(`Posts (${config.posts.toLocaleString('en-US')})`, () =>
+      db.execute(sql`
+        WITH ${numberedUsers},
+        picks AS MATERIALIZED (
+          SELECT 1 + floor(power(random(), 2) * ${config.users}::int)::int AS author_n,
+                 1 + floor(random() * ${words.length - MAX_WORDS + 1}::int)::int AS window_n,
+                 10 + floor(random() * ${MAX_WORDS - 9}::int)::int AS length
+          FROM generate_series(1, ${config.posts}::int)
+        )
+        INSERT INTO posts (author_id, content, created_at)
+        SELECT u.id, left(array_to_string(t.words[1:p.length], ' '), 3000),
+               now() - random() * interval '365 days'
+        FROM picks p JOIN numbered u ON u.n = p.author_n JOIN text_windows t ON t.n = p.window_n
+      `),
+    );
+  } else {
+    await step(`Posts (${config.posts.toLocaleString('en-US')})`, () =>
+      db.execute(sql`
+        WITH ${numberedUsers},
+        picks AS MATERIALIZED (
+          SELECT g, 1 + floor(power(random(), 2) * ${config.users}::int)::int AS author_n
+          FROM generate_series(1, ${config.posts}::int) AS g
+        )
+        INSERT INTO posts (author_id, content, created_at)
+        SELECT u.id,
+               (ARRAY['Shipped', 'Debugging', 'Refactoring', 'Benchmarking', 'Learning', 'Reviewing'])[1 + g % 6]
+               || ' ' ||
+               (ARRAY['a Postgres query', 'React hooks', 'a Rust CLI', 'Docker builds', 'TypeScript generics',
+                      'a Go service', 'Redis caching', 'a Python notebook', 'GraphQL resolvers', 'Kubernetes manifests'])[1 + (g / 6) % 10]
+               || ' today. ' ||
+               (ARRAY['Lessons learned below.', 'Thread incoming.', 'Any tips?', 'Pairing tomorrow.', 'Notes in my blog.'])[1 + (g / 60) % 5]
+               || ' #' || g,
+               now() - random() * interval '365 days'
+        FROM picks p JOIN numbered u ON u.n = p.author_n
+      `),
+    );
+  }
 
   await step(`Likes (~${config.likesPerPost} per post)`, () =>
     db.execute(sql`

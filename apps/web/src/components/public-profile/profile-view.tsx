@@ -1,6 +1,8 @@
 import type { PublicProfile, SocialLinks } from '@devconnect/shared';
+import Link from 'next/link';
 import { Avatar } from '@/components/ui/avatar';
 import { displayUrl, formatJoined, formatYearMonth, safeHttpUrl } from '@/lib/profile-format';
+import { searchHref } from '@/lib/search-address';
 import { ProfileFollowBar } from '../follows/profile-follow-bar';
 import { GithubSection } from './github-section';
 import { OwnerEditLink } from './owner-edit-link';
@@ -77,8 +79,14 @@ export function ProfileView({ profile }: { profile: PublicProfile }) {
         <Section title="Skills">
           <ul className="flex flex-wrap gap-2">
             {profile.skills.map((skill) => (
-              <li key={skill.slug} className="rounded-full border border-line px-3 py-1 text-sm">
-                {skill.name}
+              <li key={skill.slug}>
+                {/* The people who have this skill. */}
+                <Link
+                  href={searchHref({ q: skill.name, type: 'people' })}
+                  className="inline-block rounded-full border border-line px-3 py-1 text-sm break-words hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  {skill.name}
+                </Link>
               </li>
             ))}
           </ul>

@@ -33,7 +33,7 @@ export type PostRow = {
 };
 
 /** The post columns of a PostRow, for a query whose posts are called `p`. */
-const POST_COLUMNS = sql`p.id, p.content,
+export const POST_COLUMNS = sql`p.id, p.content,
   p.image_url, p.image_width, p.image_height, p.image_alt, ${iso(sql`p.created_at`)} as created_at,
   ${iso(sql`p.edited_at`)} as edited_at, p.like_count, p.comment_count`;
 

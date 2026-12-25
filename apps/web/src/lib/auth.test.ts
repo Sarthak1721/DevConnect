@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { safeNextPath } from './auth';
+import { safeNextPath, signInHref } from './auth';
 
 const origin = 'http://localhost:3000';
 
@@ -23,4 +23,14 @@ describe('safeNextPath', () => {
   ])('falls back to /feed for %s', (_case, search) => {
     expect(safeNextPath(search, origin)).toBe('/feed');
   });
+});
+
+describe('signInHref', () => {
+  it.each(['', 'q=c%2B%2B&type=people', 'q=%22a+b%22+-c&sort=newest'])(
+    'leads back to the same address: ?%s',
+    (query) => {
+      const login = new URL(signInHref('/search', query), 'https://devconnect.example');
+      expect(safeNextPath(login.search, login.origin)).toBe(query ? `/search?${query}` : '/search');
+    },
+  );
 });

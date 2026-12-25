@@ -54,3 +54,8 @@ export function safeNextPath(search: string, origin: string): string {
     return '/feed'; // not even a URL
   }
 }
+
+/** The sign-in page, and back to this address afterwards, its query included (a search, say). */
+export function signInHref(pathname: string, query = ''): string {
+  return `/login?next=${encodeURIComponent(query === '' ? pathname : `${pathname}?${query}`)}`;
+}

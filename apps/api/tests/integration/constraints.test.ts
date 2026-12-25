@@ -513,4 +513,39 @@ describe('generated search column', () => {
     expect(row?.vector).toContain("'run'");
     expect(row?.vector).toContain("'benchmark'");
   });
+
+  it('stores developer words the way search_text() writes them', async () => {
+    const author = await createUser();
+    const post = await createPost(author.id, { content: 'Node.js, C++ and C# with CI/CD' });
+
+    const [row] = await db
+      .select({
+        vector: sql<string>`${posts.searchVector}::text`,
+        text: sql<string>`search_text(${posts.content})`,
+        same: sql<boolean>`${posts.searchVector} = to_tsvector('english', search_text(${posts.content}))`,
+      })
+      .from(posts)
+      .where(eq(posts.id, post.id));
+    expect(row?.text).toBe('Node_js, cpp and Csharp with CI_CD');
+    expect(row?.vector).toBe("'cd':8 'ci':7 'cpp':3 'csharp':5 'js':2 'node':1");
+    expect(row?.same).toBe(true);
+  });
+
+  it('is still indexed after migration 0009 changed its formula', async () => {
+    const { rows } = await db.execute<{ indexdef: string }>(
+      sql`select indexdef from pg_indexes where indexname = 'posts_search_vector_idx'`,
+    );
+    expect(rows).toEqual([
+      {
+        indexdef: 'CREATE INDEX posts_search_vector_idx ON public.posts USING gin (search_vector)',
+      },
+    ]);
+  });
+});
+
+describe('settings of the database', () => {
+  it('gives every new connection the page cost of migration 0010', async () => {
+    const { rows } = await db.execute<{ random_page_cost: string }>(sql`show random_page_cost`);
+    expect(rows).toEqual([{ random_page_cost: '1.1' }]);
+  });
 });

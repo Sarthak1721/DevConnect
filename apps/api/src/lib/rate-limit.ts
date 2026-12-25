@@ -48,6 +48,8 @@ export const RATE_LIMITS = {
   commentCreatePerUser: { name: 'comment-create', limit: 30, windowSeconds: 15 * 60 },
   /** Uploaded images per user, photos and post images together: each costs CPU and storage. */
   imageUploadPerUser: { name: 'image-upload', limit: 20, windowSeconds: 60 * 60 },
+  /** Searches per IP, posts and people together. Generous: a campus or office shares one IP. */
+  searchPerIp: { name: 'search-ip', limit: 100, windowSeconds: 5 * 60 },
 } satisfies Record<string, RateLimitRule>;
 
 export type RateLimitCheck = { rule: RateLimitRule; key: string };

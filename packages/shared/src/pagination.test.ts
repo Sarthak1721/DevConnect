@@ -48,6 +48,8 @@ describe('keyset cursor', () => {
   it.each([
     ['a date without milliseconds', `2026-12-19T09:30:00Z|${ID}`],
     ['a date that does not exist', `2026-02-30T09:30:00.000Z|${ID}`],
+    // JavaScript has a year 0; Postgres doesn't, and would answer an error.
+    ['the year 0000', `0000-01-01T00:00:00.000Z|${ID}`],
     ['a local time', `2026-12-19T09:30:00.123+01:00|${ID}`],
     ['an upper-case id', `2026-12-19T09:30:00.123Z|${ID.toUpperCase()}`],
     ['no id', '2026-12-19T09:30:00.123Z|'],

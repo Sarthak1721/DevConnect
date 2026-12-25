@@ -52,12 +52,15 @@ export function PostListView({
   more,
   title,
   emptyText,
+  moreErrorText = "More posts couldn't be loaded. Please try again.",
 }: {
   pages: PostPage[];
   more: LoadMore;
   title: string;
   /** Not needed by a caller that only shows the list when there are posts. */
   emptyText?: string;
+  /** What to say when "Load more" failed. */
+  moreErrorText?: string;
 }) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -127,7 +130,7 @@ export function PostListView({
       )}
       {more.isFetchNextPageError && (
         <p role="alert" className="text-sm text-danger">
-          More posts couldn&apos;t be loaded. Please try again.
+          {moreErrorText}
         </p>
       )}
     </section>
