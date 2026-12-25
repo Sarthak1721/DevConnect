@@ -1,10 +1,13 @@
 import { z } from 'zod';
+import { viaSchema } from './proxy';
 
 /** Payload of GET /api/v1/health: "the API process is up and answering". */
 export const healthStatusSchema = z.object({
   status: z.literal('ok'),
   uptimeSeconds: z.number().int().nonnegative(),
   timestamp: z.iso.datetime(),
+  /** How this request reached the API (docs/adr/0032). Only when a secret is configured. */
+  via: viaSchema.optional(),
 });
 
 export type HealthStatus = z.infer<typeof healthStatusSchema>;

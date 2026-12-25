@@ -10,7 +10,7 @@ import {
 import { cacheLife, cacheTag } from 'next/cache';
 import { z } from 'zod';
 import { commentsTag } from '@/lib/post-tags';
-import { apiOrigin } from './api-origin';
+import { serverFetch } from './server-fetch';
 
 // The same timeout as the post pages (lib/server/posts.ts): above the API's cold start on Render.
 const API_TIMEOUT_MS = 60_000;
@@ -34,7 +34,7 @@ async function fetchCommentsFirstPage(postId: string): Promise<CommentPage | nul
   'use cache: remote';
   cacheTag(commentsTag(postId));
 
-  const response = await fetch(`${apiOrigin}/api/v1/posts/${postId}/comments`, {
+  const response = await serverFetch(`/posts/${postId}/comments`, {
     signal: AbortSignal.timeout(API_TIMEOUT_MS),
   });
   if (response.status === 404) {

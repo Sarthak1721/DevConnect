@@ -4,7 +4,7 @@ import { isPossibleUsername, type PublicProfile, publicProfileSchema } from '@de
 import { cacheLife, cacheTag } from 'next/cache';
 import { z } from 'zod';
 import { profileTag } from '@/lib/profile-tag';
-import { apiOrigin } from './api-origin';
+import { serverFetch } from './server-fetch';
 
 /**
  * A public profile for /u/<username>, cached in the remote cache (Vercel Runtime Cache in
@@ -31,7 +31,7 @@ async function fetchPublicProfile(username: string): Promise<PublicProfile | nul
 
   // 60 s: above the API's measured cold start on Render (about 24 s), below the 300 s limit of a
   // Vercel Function on Hobby.
-  const response = await fetch(`${apiOrigin}/api/v1/users/${encodeURIComponent(username)}`, {
+  const response = await serverFetch(`/users/${encodeURIComponent(username)}`, {
     signal: AbortSignal.timeout(60_000),
   });
 

@@ -41,6 +41,8 @@ describe('parseEnv', () => {
       CLOUDINARY_API_KEY: undefined,
       CLOUDINARY_API_SECRET: undefined,
       CLOUDINARY_API_URL: 'https://api.cloudinary.com',
+      PROXY_SECRETS: [],
+      REQUIRE_PROXY_SECRET: false,
     });
   });
 
@@ -117,6 +119,42 @@ describe('parseEnv', () => {
     ['REFRESH_TOKEN_TTL_DAYS', { REFRESH_TOKEN_TTL_DAYS: '365' }],
   ])('rejects an invalid %s with a message naming the variable', (name, source) => {
     expect(() => parseEnv({ ...required, ...source })).toThrow(name);
+  });
+});
+
+describe('the proxy secret', () => {
+  const [first, second] = ['first-fake-secret-', 'second-fake-secret-'].map((s) =>
+    s.padEnd(43, 'x'),
+  );
+
+  it.each([
+    ['', []],
+    [first, [first]],
+    [`${first}, ${second}`, [first, second]],
+  ])('reads one or two secrets', (value, expected) => {
+    expect(parseEnv({ ...required, PROXY_SECRETS: value }).PROXY_SECRETS).toEqual(expected);
+  });
+
+  it.each(['short', `${first},`, `${first},short`, `${first},${second},${first}`, `${first} x`])(
+    'refuses a malformed value without quoting it (%#)',
+    (value) => {
+      let message = '';
+      try {
+        parseEnv({ ...required, PROXY_SECRETS: value });
+      } catch (error) {
+        message = String(error);
+      }
+      expect(message).toContain('PROXY_SECRETS');
+      expect(message).not.toContain(first);
+      expect(message).not.toContain('short');
+    },
+  );
+
+  it('can only be required when there is one', () => {
+    expect(() => parseEnv({ ...required, REQUIRE_PROXY_SECRET: 'true' })).toThrow('PROXY_SECRETS');
+    expect(() => parseEnv({ ...required, REQUIRE_PROXY_SECRET: 'yes' })).toThrow('true or false');
+    const env = parseEnv({ ...required, REQUIRE_PROXY_SECRET: 'true', PROXY_SECRETS: first });
+    expect(env.REQUIRE_PROXY_SECRET).toBe(true);
   });
 });
 

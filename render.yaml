@@ -79,6 +79,15 @@ services:
         sync: false
       - key: CLOUDINARY_API_SECRET
         sync: false
+      # Proof that a request came through Vercel (Phase 12, ADR 0032). Added by hand in the Dashboard
+      # before the merge: the same secret as PROXY_SECRET at Vercel. Optional: without it nothing is
+      # checked.
+      - key: PROXY_SECRETS
+        sync: false
+      # "true" refuses requests without the secret. Set by hand, only after /api/v1/health shows "edge"
+      # through Vercel (docs/deployment.md, Phase 12 release); back to "false" to undo it.
+      - key: REQUIRE_PROXY_SECRET
+        sync: false
       # Read by Linux's C library, not by our code: at most 2 memory pools instead of 8 per core.
       # Each pool keeps freed memory for itself, and decoding pictures frees a lot of it: without
       # this, memory grows with every upload towards this plan's 512 MB (ADR 0025).

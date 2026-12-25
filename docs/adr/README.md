@@ -40,6 +40,7 @@ new ADR that supersedes the old one and update the old one's status.
 | [0029](0029-people-search.md)                            | People search: names by similarity, skills exactly                         | Accepted           |
 | [0030](0030-random-page-cost.md)                         | `random_page_cost` = 1.1 for the whole database                            | Accepted           |
 | [0031](0031-token-buckets.md)                            | Rate limits: token buckets in Redis, in memory when it fails               | Accepted           |
+| [0032](0032-prove-requests-come-through-vercel.md)       | Prove requests come through Vercel: a secret header                        | Accepted           |
 
 ## Template
 

@@ -77,6 +77,12 @@ export const RATE_LIMITS = {
 
   // Volume, not guessing: these are cheap to count here, and may start again after a restart.
 
+  /**
+   * Every request, per address: 300 at once, then 20 a second. On Render's free plan (a tenth of a
+   * CPU) the API answers about 85 simple requests a second, so one address gets at most a quarter.
+   */
+  perAddress: { name: 'address', limit: 300, windowSeconds: 15, store: 'memory' },
+
   /** Browsers coming back from GitHub, per address. */
   githubCallbackPerIp: {
     name: 'github-callback',

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
+import type { Via } from '@devconnect/shared';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import { logger, serializeError } from '../lib/logger';
@@ -30,6 +31,8 @@ function withoutQuery(url: string): string {
  *  - gives every request an id and returns it in the X-Request-Id response header
  *  - writes exactly one log line when the response finishes (method, path, status, duration)
  *
+ * The health check never gets here: the gate answers it (platforms poll it every few seconds).
+ *
  * A factory so tests can pass a logger that captures its lines.
  */
 export function createHttpLogger(baseLogger: Logger) {
@@ -55,6 +58,10 @@ export function createHttpLogger(baseLogger: Logger) {
       `${req.method} ${loggedPath(req)} → ${res.statusCode} (${Math.round(responseTime)} ms)`,
     customErrorMessage: (req, res) => `${req.method} ${loggedPath(req)} → ${res.statusCode}`,
 
+    // "edge", "web" or "direct" (middleware/gate.ts), when a proxy secret is configured.
+    customProps: (req: IncomingMessage & { via?: Via }) =>
+      req.via === undefined ? {} : { via: req.via },
+
     // Keep access logs small and free of personal data: no headers, no bodies, no IP addresses.
     serializers: {
       // pino-http hands this serializer its own request object, whose `url` is the raw URL with
@@ -68,11 +75,6 @@ export function createHttpLogger(baseLogger: Logger) {
       // The error behind a 500 (error-handler.ts attaches it), without user data: see lib/logger.ts.
       // pino-http would otherwise use pino's standard serializer, which keeps query parameters.
       err: serializeError,
-    },
-
-    // Platforms poll the health endpoint every few seconds; logging each poll is noise.
-    autoLogging: {
-      ignore: (req) => req.method === 'GET' && loggedPath(req) === '/api/v1/health',
     },
   });
 }
