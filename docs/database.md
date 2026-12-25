@@ -121,7 +121,9 @@ query does, independent of how fast the machine is.
 | Comment thread (`WHERE post_id = … AND parent_id IS NULL`)                                               | `comments_post_created_idx`                                                            | Index Scan + filter                                                 | 4       |
 | Followers list of the most-followed user                                                                 | `follows_followee_created_idx`                                                         | Index Only Scan                                                     | 4       |
 | "Which of these 20 posts did I like?"                                                                    | `post_likes_pkey`                                                                      | Index Only Scan                                                     | 3       |
-| Full-text search (`search_vector @@ websearch_to_tsquery(…)`)                                            | `posts_search_vector_idx` (GIN)                                                        | Bitmap Index Scan                                                   | 54      |
+| Post search, a rare word (926 matches) ([Search](#search-phase-11))                                      | `posts_search_vector_idx` (GIN), `posts_pkey`, `users_pkey`                            | Bitmap Index Scan, then a top-21 sort (dev machine, 2026-12-25)     | 1,108   |
+| Post search, a common word (32,780 matches)                                                              | the same                                                                               | the same (dev machine, 2026-12-25)                                  | 12,168  |
+| People search, first and last name                                                                       | `users_name_trgm_idx`, `users_username_trgm_idx` (GIN)                                 | BitmapOr of both, per word (dev machine, 2026-12-25)                | 339     |
 | "Has this session been revoked?" (every refresh, lesson 4)                                               | `refresh_tokens_revoked_family_idx` (partial)                                          | Index Only Scan                                                     | 2       |
 | Public profile by username (users + profiles + skills, Phase 4)                                          | `users_username_key`, `profiles_pkey`, `user_skills_user_position_key`                 | Index Scans (dev machine, 2026-12-18)                               | 13      |
 | …plus the GitHub section (30 repos, Phase 5)                                                             | + `github_accounts_pkey`, `github_repositories_user_repo_key`                          | Index Scan + Bitmap Heap Scan, top-N sort (dev machine, 2026-12-18) | 62      |
@@ -163,7 +165,11 @@ column here leads some index. And `comments (post_id, …)` is deliberately not 
 
 On the generated data, a trigram search for `load-usr-123` used a sequential scan: every generated
 username starts with `load-user-`, so nearly every row is "similar" and reading the whole table is
-cheaper. Indexes pay off for selective conditions. Phase 11 revisits this with realistic names.
+cheaper. Indexes pay off for selective conditions.
+
+With realistic names (`pnpm db:seed:large --realistic`, Phase 11) the same indexes are used: "sarthak
+kankarej" reads 339 pages, and `pnpm bench:search` fails if a rare name stops using them. Test data decides
+which plan you see, so it must look like the real thing.
 
 ### Lesson 4: a partial index for a question about rare rows
 
@@ -229,6 +235,23 @@ explain (analyze, buffers)
 select exists (select 1 from refresh_tokens r where r.family_id = :'fam' and r.revoked_at is not null);
 rollback;
 ```
+
+### Lesson 5: a table can be mostly empty pages
+
+An `UPDATE` in Postgres writes a new copy of the row. `VACUUM` lets the old copy's space be used again, but
+the file doesn't shrink. After the seed's likes and comments, on the development machine:
+
+```sql
+with t as (select (ctid::text::point)[0]::int as page from posts)
+select count(distinct page) as pages_with_posts, pg_relation_size('posts') / 8192 as pages_in_file from t;
+--  pages_with_posts | pages_in_file
+--             14921 |         34157
+```
+
+Reading the whole table goes through all 34,157 pages; an index goes only to pages with posts. Postgres
+chose the whole table for a common search word all the same, because its default `random_page_cost` makes
+index reads look expensive. Migration 0010 lowers it ([ADR 0030](adr/0030-random-page-cost.md)). At 1,000,000
+posts without likes and comments the table has no empty pages: 117,521 of 117,521 hold posts.
 
 ## Profiles and skills (Phase 4)
 
@@ -400,7 +423,7 @@ the five warm runs 0.832 ms**.
 `posts` existed since migration 0001 (with its counters from 0002); Phase 6 adds the API that
 writes it. One row per post: `author_id` (cascades from `users`), `content` (1–3,000 code points,
 checked since 0001), `created_at`, `edited_at` (null until the first real edit), `updated_at`, the
-like and comment counters, and a generated `search_vector` for a later phase.
+like and comment counters, and a generated `search_vector` ([Search](#search-phase-11)).
 
 ### What the database checks, and what only the API checks
 
@@ -930,6 +953,113 @@ accounts have no photo address; the lookup reads the same row either way.
 Peak memory of the API while uploading, on Linux with 512 MB: at most 468 MB
 ([deployment.md](deployment.md#memory-while-uploading-phase-10)).
 
+## Search (Phase 11)
+
+Posts are found by their words ([ADR 0028](adr/0028-post-search-with-postgres.md)), people by name,
+username or skill ([ADR 0029](adr/0029-people-search.md)). PostgreSQL does both.
+
+### Two kinds of index
+
+- **Words (posts).** Postgres cuts a text into tokens, drops very common words ("the") and reduces the rest
+  to their roots: "running" and "runs" are both `run`. That list is the column `search_vector`. The GIN index
+  on it works like the index of a book: for each root, the posts that hold it.
+- **Letters (people).** `pg_trgm` cuts a name into groups of three letters. Two names that share many groups
+  are similar, so a typo still finds the person. The GIN indexes on `users.name` and `users.username` list
+  the names for each group.
+
+### Developer words: `search_text()` (migration 0009)
+
+Postgres's parser reads "Node.js" and "CI/CD" as one token each and drops the pluses of C++. `search_text()`
+rewrites such words first; the migration explains each step. The column and every search use it.
+
+```
+Node.js, nodejs, #nodejs → node_js     C++, #cpp → cpp     C# → Csharp     CI/CD → CI_CD
+```
+
+**To change the function,** write a migration that replaces it **and** repeats
+`ALTER TABLE posts ALTER COLUMN search_vector SET EXPRESSION AS (…)`. Postgres doesn't recompute stored
+columns by itself: old posts would keep the old words. drizzle-kit doesn't see the function at all; when the
+column's formula changes, it generates DROP COLUMN + ADD COLUMN, which also drops the index. Replace that SQL
+by hand, keep the snapshot. SET EXPRESSION locks the table and rewrites every row.
+
+### Post search: matches first, then the page
+
+1. `matches`: the index finds every post that holds the words; each gets a score (`ts_rank`: more mentions,
+   and words close together, score higher). For "newest" everyone's score is 0.
+2. `page`: the best 21 after the cursor.
+3. Only for those: text, author, photo.
+
+`MATERIALIZED` keeps step 1 apart from step 2. Without it Postgres may walk the posts from the newest and
+test each one until it has 21. That is quick for a common word, and reads everything for a word nobody uses:
+4,407.3 ms against 2.4 ms at 1,000,000 posts.
+
+### People search: every word must match
+
+`people-words.ts` cuts the text into terms and asks which are exactly a skill. The query then collects, per
+term, the people whose name, username or skills fit, keeps each person's best hit per term, drops everyone
+who misses a term, and adds up the rest. The trigram operators stand in branches of their own; in one `OR`
+with a length check, Postgres couldn't use the indexes.
+
+### Measured (dev machine, 2026-12-25)
+
+`pnpm bench:search` on `pnpm db:seed:large --realistic` (10,000 people, 99 skills; PostgreSQL 18.7, Docker
+Desktop on Windows 11, code of `7cd96fe` and migration 0010). Median of 5 on the client, after a warm-up. The
+rule, set before measuring: under 150 ms at 100,000 posts, except for twelve words. It held in three runs;
+this is the third. The seed's texts are cut from this repository's docs, so other docs give other counts.
+
+| Posts, 100,000 (ms)       | Matches | Best match | Newest | Newest without `MATERIALIZED` |
+| ------------------------- | ------- | ---------- | ------ | ----------------------------- |
+| one common word           | 32,780  | 53.6       | 35.5   | 3.1                           |
+| three common words, `or`  | 62,226  | 94.6       | 59.8   | 3.7                           |
+| one word without another  | 23,730  | 37.8       | 30.7   | 3.3                           |
+| two words                 | 7,204   | 21.1       | 13.5   | 3.3                           |
+| a phrase                  | 4,701   | 24.3       | 17.9   | 3.6                           |
+| a dotted word             | 2,153   | 9.3        | 7.7    | 8.1                           |
+| a rare word               | 926     | 4.9        | 4.2    | 5.4                           |
+| two rare words            | 119     | 5.4        | 3.6    | 3.8                           |
+| a word nobody uses        | 0       | 2.9        | 2.6    | 2.3                           |
+| twelve common words, `or` | 79,235  | 348.3      | 185.6  | 3.2                           |
+
+| Posts, 1,000,000 (ms), one run | Matches | Best match | Newest  | Newest without `MATERIALIZED` |
+| ------------------------------ | ------- | ---------- | ------- | ----------------------------- |
+| one common word                | 329,835 | 867.4      | 766.4   | 3.4                           |
+| three common words, `or`       | 624,151 | 1,414.3    | 1,027.6 | 3.8                           |
+| one word without another       | 239,418 | 929.4      | 858.2   | 3.3                           |
+| two words                      | 70,200  | 618.1      | 510.0   | 3.0                           |
+| a phrase                       | 45,755  | 630.4      | 556.4   | 3.2                           |
+| a dotted word                  | 21,267  | 329.7      | 319.0   | 3.4                           |
+| a rare word                    | 9,386   | 18.9       | 19.3    | 4.6                           |
+| two rare words                 | 1,092   | 8.8        | 6.2     | 6.2                           |
+| a word nobody uses             | 0       | 2.5        | 2.4     | 4,407.3                       |
+| twelve common words, `or`      | 794,236 | 3,489.4    | 1,639.9 | 3.0                           |
+
+**Where it stops being fast:** between these two sizes. At 1,000,000 posts, words with about 20,000 matches
+or more take 0.3 to 1.4 s (twelve words 3.5 s); rare words stay under 20 ms. ADR 0028 names the next step.
+
+| People, 10,000 (ms)                  | Default page cost, one run | With 1.1 |
+| ------------------------------------ | -------------------------- | -------- |
+| a first name (`priya`)               | 15.2                       | 12.6     |
+| first and last name                  | 13.6                       | 12.5     |
+| a typo that needs `<<%` (`sharthak`) | 11.1                       | 10.9     |
+| a typo that `<%` finds (`venkatsh`)  | 14.0                       | 11.1     |
+| the most popular skill               | 22.9                       | 20.7     |
+| three popular skills                 | 20.2                       | 18.6     |
+| `nodejs`                             | 11.0                       | 12.6     |
+| a name and a skill                   | 14.6                       | 14.3     |
+| nobody                               | 8.2                        | 6.3      |
+| six single letters                   | 234.1                      | 7.1      |
+
+| Other                                                                                                 | Value                                |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Migration 0009's `SET EXPRESSION` on 100,000 posts, one run                                           | 21,963 ms, then 378 ms for `ANALYZE` |
+| Size of `posts_search_vector_idx`                                                                     | 43 MB; 125 MB at 1,000,000 posts     |
+| `GET /search/posts`, common word, built API, 100,000 posts (`curl`, six requests without the slowest) | 53.8 ms best match, 46.2 ms newest   |
+| `GET /search/posts`, rare word, the same way                                                          | 11.9 ms                              |
+| `GET /search/people`, most popular skill and a first name, the same way                               | 25.5 ms and 17.0 ms                  |
+| A page of 20 posts, uncompressed, three searches                                                      | 13,257 to 24,927 bytes               |
+| A page of 20 people, uncompressed, two searches                                                       | 3,021 and 3,260 bytes                |
+| `db:seed:large --realistic --posts 1000000` without likes and comments, one run                       | 271.8 s in total; posts step 208.6 s |
+
 ## Triggers
 
 Migration `0002_counters_and_rules.sql`:
@@ -965,8 +1095,9 @@ old one).
 | `pnpm db:seed`                       | 8 fictional developers with profiles, skills, posts, likes, comments and follows; `aarav-mehta` has a linked GitHub account with 8 repositories. Password for every account: `seed-password-for-local-dev`                                                                                               |
 | `pnpm db:seed:large`                 | 10,000 users, 100,000 posts, ~480,000 follows, ~300,000 likes, 100,000 comments plus one busy post (5,000 top-level comments, 2,000 replies to one of them; `--busy-comments`, `--busy-replies`); every 10th user has a linked GitHub account with 30 repositories (1,000 accounts, 30,000 repositories) |
 | `pnpm db:seed:large --posts 1000000` | ten times the posts. The feed benchmark adds `--likes-per-post 0 --comments-per-post 0 --busy-comments 0 --busy-replies 0` ([Feed](#feed-phase-9))                                                                                                                                                       |
+| `pnpm db:seed:large --realistic`     | the same amounts, with real-looking names, 99 skills (1–10 per person, popular ones more often) and posts of 10–100 consecutive words from this repository's docs, for `pnpm bench:search`. The 1,000,000-post measurement adds the same four zeros. `pnpm bench:feed` needs the default data            |
 
-Both replace all data and refuse to run against anything but a database on this machine. The seeded
+All of them replace all data and refuse to run against anything but a database on this machine. The seeded
 GitHub logins contain two hyphens in a row (`devconnect--seed-aarav`, `devconnect--load-<n>`),
 which GitHub doesn't allow, so no seeded link can lead to a real person's account.
 `db:seed:large` prints each step's duration and the final table sizes.

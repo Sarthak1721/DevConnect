@@ -36,6 +36,9 @@ new ADR that supersedes the old one and update the old one's status.
 | [0025](0025-image-upload-through-the-api.md)             | Image upload: through our API, re-encoded, one at a time                   | Accepted |
 | [0026](0026-unattached-images-and-their-cleaner.md)      | No forgotten images: a list, triggers and a cleaner                        | Accepted |
 | [0027](0027-which-photo-is-shown.md)                     | Which photo is shown: their own, GitHub's, or initials                     | Accepted |
+| [0028](0028-post-search-with-postgres.md)                | Post search: Postgres full-text search with our own word rules             | Accepted |
+| [0029](0029-people-search.md)                            | People search: names by similarity, skills exactly                         | Accepted |
+| [0030](0030-random-page-cost.md)                         | `random_page_cost` = 1.1 for the whole database                            | Accepted |
 
 ## Template
 

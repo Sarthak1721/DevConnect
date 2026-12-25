@@ -54,7 +54,7 @@ function escapeLike(value: string): string {
  * Autocomplete: names containing the query, best matches first: the exact name, then names that
  * start with it, then by trigram similarity, then alphabetically. ILIKE '%…%' is served by the
  * trigram index skills_name_trgm_idx once the query has 3 characters; shorter ones scan the
- * vocabulary, which stays small. Real search comes in Phase 11.
+ * vocabulary, which stays small. Finding people by skill is another query (modules/search).
  */
 export async function searchSkills(query: string): Promise<Skill[]> {
   const escaped = escapeLike(query);

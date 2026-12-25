@@ -837,6 +837,53 @@ and his reviewer (measured, not invented).
 | The 4.19 MB JPEG                   | 4,190,000 → 1,858,163   | 2,819 + 3,395 ms        | 8,042 ms                |
 | The slowest PNG                    | 155,564 → 23,161        | 7,592 + 2,218 ms        | 10,085 ms               |
 
+## Phase 11 release
+
+Phase 11 adds search ([api.md](api.md#search), ADRs [0028](adr/0028-post-search-with-postgres.md),
+[0029](adr/0029-people-search.md) and [0030](adr/0030-random-page-cost.md)): **two migrations, no new
+variables, and no change to `render.yaml`, so Render needs a Manual Deploy.** In this order:
+
+**1. Pre-check,** in Neon's SQL editor: how many posts migration 0009 will rewrite.
+
+```sql
+SELECT count(*) FROM posts;
+```
+
+It locks `posts` while it rewrites them. On the development machine 100,000 posts took 22.0 s; a few dozen
+take no noticeable time.
+
+**2. Migrate** (step 3 of the first deploy, from an up-to-date `develop`): "Applied 2 new migration(s); 11 in
+total." The running API reads neither the column nor the new function, so it carries on. Then open a **new**
+SQL editor session in Neon:
+
+```sql
+SHOW random_page_cost; -- 1.1
+```
+
+**3. Release:** pull request `develop` → `main`, **Create a merge commit**. Vercel deploys the web app by
+itself.
+
+**4. Render → Manual Deploy → Deploy latest commit.** Check that it names that merge commit. Until it is live,
+don't open `/search`: the old API answers `404` there. The restart also gives the API's connections the new
+`random_page_cost`.
+
+**5. Check, on production** (`riya06` and the second account):
+
+1. Write a test post: "Testing search with Node.js and C++". `nodejs` and `c++` find it; `c` doesn't.
+2. Switch to Newest and back; Back and Forward show the same results at once.
+3. People: search for a name, then for one with a typo, then for a skill.
+4. Click a skill on a profile: the people who have it.
+5. Signed out, press the heart on a result, sign in: the same search is back.
+6. `the` shows the message about common words, and an email address its own.
+7. Edit the test post: only its new words find it. Then delete it: it's gone from the results.
+8. Render's logs: `GET /api/v1/search/posts` without the text searched for. Then look at Vercel's own request
+   logs: they may show `/search?q=…`, which our logger can't prevent. Note what you see.
+
+Record what you saw, and the durations, in [Measurements](#measurements).
+
+**Rollback:** Render → Rollback to the previous deploy, and Vercel → the previous deployment. The migrations
+stay: the old code doesn't read the column, and the setting works for it too.
+
 ## Smoke-test checks
 
 Run them on the production URLs. In PowerShell, set these first:
@@ -961,6 +1008,7 @@ and Phase 7 releases) and 2026-12-24 (Phase 8 and Phase 9 releases).
 | Phase 9 release and deploy, **production** (2026-12-24)                                                                   | Release #30 merged 13:46:46 IST; Render Manual Deploy checked out `18b3ab3` at 13:47:22 IST and was live at 13:48:02 IST; "Database reachable (1811 ms)"; `dist/server.js` 169.6 kB                                                                                 | GitHub and Render logs, read by Sarthak and his reviewer                                                                                                                                              |
 | `GET /feed` API duration, **production** (Phase 9 release, 2026-12-24)                                                    | 3–11 ms (median 4, n=5)                                                                                                                                                                                                                                             | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 | Phase 10 release, and uploads on **production** (2026-12-24)                                                              | Release #32 merged 20:29:14 IST; live 20:30 IST after 46.4 s; "Database reachable (2262 ms)". Six uploads: processing 34–7,592 ms, Cloudinary 1,554–3,395 ms; whole request 3,706–10,085 ms (n=4)                                                                   | [Phase 10 release](#phase-10-release), results: API log, GitHub, Render and the browser, read by Sarthak and his reviewer                                                                             |
+| Phase 11 release, and search on **production**                                                                            | To be measured                                                                                                                                                                                                                                                      | [Phase 11 release](#phase-11-release), step 5                                                                                                                                                         |
 | Memory of the API while uploading                                                                                         | At most 468 MB of 512 MB: [table below](#memory-while-uploading-phase-10)                                                                                                                                                                                           | The reviewer's test of the committed code                                                                                                                                                             |
 | Image processing and uploads, **locally** (2026-12-24)                                                                    | See [database.md](database.md#images-phase-10): 109 ms of CPU time for a shrunk photo, 344 ms for a phone photo (medians of 10); whole upload 1,740 and 2,342 ms (medians of 5)                                                                                     | `pnpm bench:images`; requests to the local API                                                                                                                                                        |
 | Other API durations, **production** (Phase 9 release, 2026-12-24)                                                         | `POST /posts` 79 and 13 ms; `PUT` follow 12 ms; `DELETE` follow 11 ms; `GET` post-states 3–8 ms (median 4, n=8); `DELETE /posts/:id` 12 ms; login 459 ms (right after the deploy) and 160 ms; auth refresh 14 and 15 ms                                             | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
@@ -1145,6 +1193,12 @@ Findings:
 - **At most 5 uploads at a time,** for everyone together; a sixth is asked to try again.
 - **Nobody has tested a real iPhone or Safari** (Phase 10).
 - **A tall picture loads the 1280 px file** although it is shown about 21rem wide (Phase 14).
+- **Search finds whole words only,** and corrects typos in names but not in posts. Two swapped letters, or a
+  typo in a short name, are still missed ([ADR 0029](adr/0029-people-search.md)).
+- **The limit on searches is per IP address,** so it can be dodged like the other limits per IP
+  ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md), Phase 12).
+- **What people search for stands in the address** (`/search?q=…`), so it is in their browser history, and
+  Vercel's own request logs may show it. Our logs don't.
 
 ## Troubleshooting
 
