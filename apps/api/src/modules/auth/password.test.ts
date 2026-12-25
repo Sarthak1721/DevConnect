@@ -44,9 +44,12 @@ describe('password hashing (Argon2id)', () => {
   });
 
   it('runs one at a time: 50 may wait, and the next is asked to come back', async () => {
-    // Cheap parameters: a check uses the ones in the hash, and this test is about the line.
-    const stored = await hash('correct horse battery staple', { memoryCost: 1024, timeCost: 2 });
-    const accepted = Array.from({ length: 51 }, () => verifyPassword(stored, 'wrong'));
+    // Not a hash, so each check fails at its turn without any Argon2 work: this test is about the line,
+    // and 51 real checks take seconds on a busy machine.
+    const stored = 'not a hash';
+    const accepted = Promise.allSettled(
+      Array.from({ length: 51 }, () => verifyPassword(stored, 'wrong')),
+    );
 
     // Whatever it is for: a hash, a check, or the check for an email nobody has.
     for (const refused of [
@@ -61,7 +64,13 @@ describe('password hashing (Argon2id)', () => {
         headers: { 'Retry-After': '5' },
       });
     }
-    await expect(Promise.all(accepted)).resolves.toHaveLength(51);
+    // All 51 had their turn: none was refused by the line.
+    const outcomes = await accepted;
+    expect(outcomes).toHaveLength(51);
+    for (const outcome of outcomes) {
+      expect(outcome).toMatchObject({ status: 'rejected' });
+      expect(outcome).not.toMatchObject({ reason: { statusCode: 503 } });
+    }
     // The failed dummy hash was forgotten: the next unknown email works again.
     await expect(verifyAgainstDummyHash('wrong')).resolves.toBe(false);
   });
