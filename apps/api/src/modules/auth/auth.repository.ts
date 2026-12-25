@@ -1,5 +1,5 @@
 import type { AuthUser } from '@devconnect/shared';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, type SQL, sql } from 'drizzle-orm';
 import { env } from '../../config/env';
 import { db, type Executor, type Transaction } from '../../db/client';
 import { profiles, users } from '../../db/schema';
@@ -39,23 +39,70 @@ export async function insertUserWithProfile(tx: Transaction, newUser: NewUser): 
   return user;
 }
 
-export async function findUserByEmail(
-  email: string,
-): Promise<(AuthUser & { passwordHash: string }) | undefined> {
+/** Only for checking a password. The hash never leaves the service. */
+export type UserWithHash = AuthUser & { passwordHash: string };
+
+async function findUserWithHash(where: SQL): Promise<UserWithHash | undefined> {
   const [user] = await db
     .select({ ...authUserColumns, passwordHash: users.passwordHash })
     .from(users)
-    .where(eq(users.email, email));
+    .where(where);
   return user;
 }
+
+export const findUserWithHashByEmail = (email: string) => findUserWithHash(eq(users.email, email));
+
+export const findUserWithHashById = (id: string) => findUserWithHash(eq(users.id, id));
 
 export async function findUserById(id: string): Promise<AuthUser | undefined> {
   const [user] = await db.select(authUserColumns).from(users).where(eq(users.id, id));
   return user;
 }
 
-export async function updatePasswordHash(userId: string, passwordHash: string): Promise<void> {
-  await db.update(users).set({ passwordHash }).where(eq(users.id, userId));
+/**
+ * Replaces the hash that was just verified, and only that one. False when it's no longer the stored one:
+ * without this condition, a sign-in that upgrades an old hash could write the old password back over a
+ * change made in the meantime.
+ */
+export async function replacePasswordHash(
+  executor: Executor,
+  userId: string,
+  verifiedHash: string,
+  newHash: string,
+): Promise<boolean> {
+  const changed = await executor
+    .update(users)
+    .set({ passwordHash: newHash })
+    .where(and(eq(users.id, userId), eq(users.passwordHash, verifiedHash)))
+    .returning({ id: users.id });
+  return changed.length > 0;
+}
+
+/** Any number will do, as long as nothing else in the API locks the same one. */
+const ACCOUNT_DELETION_LOCK = 1_200_034;
+
+/**
+ * Lets account deletions run one after another, until the transaction ends. Two people who follow each
+ * other and leave at the same moment would otherwise wait for each other's counters: a deadlock.
+ */
+export async function lockAccountDeletion(tx: Transaction): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(${ACCOUNT_DELETION_LOCK})`);
+}
+
+/**
+ * Deletes the account, if `verifiedHash` is still the stored one. ON DELETE CASCADE takes everything
+ * that belongs to it along, and the triggers correct other people's counters and hand over the pictures.
+ */
+export async function deleteUser(
+  tx: Transaction,
+  userId: string,
+  verifiedHash: string,
+): Promise<boolean> {
+  const deleted = await tx
+    .delete(users)
+    .where(and(eq(users.id, userId), eq(users.passwordHash, verifiedHash)))
+    .returning({ id: users.id });
+  return deleted.length > 0;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -94,25 +141,35 @@ const toIssued = (row: IssuedRow): IssuedRefreshToken => ({
   expiresAt: new Date(row.expires_at),
 });
 
-/** Login or registration: the first token of a new family. All times come from the database clock. */
+/**
+ * Login, registration or a new password: the first token of a new family. All times come from the
+ * database clock.
+ *
+ * Undefined when `verifiedHash` is no longer the stored one. The check and the insert are one statement,
+ * and FOR SHARE waits for a password change that is under way: a sign-in with the old password can't
+ * slip a session in just after the change has ended all of them.
+ */
 export async function startFamily(
   executor: Executor,
-  token: { userId: string; tokenHash: string; userAgent: string | null },
-): Promise<IssuedRefreshToken> {
+  token: { userId: string; verifiedHash: string; tokenHash: string; userAgent: string | null },
+): Promise<IssuedRefreshToken | undefined> {
   const { rows } = await executor.execute<IssuedRow>(sql`
+    with person as (
+      select id from users
+       where id = ${token.userId} and password_hash = ${token.verifiedHash}
+         for share
+    )
     insert into refresh_tokens
       (user_id, family_id, token_hash, expires_at, family_expires_at, user_agent)
-    values (
-      ${token.userId}, uuidv7(), ${token.tokenHash},
-      now() + make_interval(days => ${env.REFRESH_TOKEN_TTL_DAYS}),
-      now() + make_interval(days => ${SESSION_MAX_DAYS}),
-      ${token.userAgent}
-    )
+    select person.id, uuidv7(), ${token.tokenHash},
+           now() + make_interval(days => ${env.REFRESH_TOKEN_TTL_DAYS}),
+           now() + make_interval(days => ${SESSION_MAX_DAYS}),
+           ${token.userAgent}
+      from person
     returning id, family_id, expires_at
   `);
   const [row] = rows;
-  if (!row) throw new Error('INSERT ... RETURNING returned no row');
-  return toIssued(row);
+  return row && toIssued(row);
 }
 
 /**

@@ -1,7 +1,9 @@
 import {
   type ApiSuccess,
   type AuthSession,
+  changePasswordRequestSchema,
   type CurrentUser,
+  deleteAccountRequestSchema,
   loginRequestSchema,
   registerRequestSchema,
 } from '@devconnect/shared';
@@ -135,6 +137,54 @@ export async function logoutAll(req: Request, res: Response): Promise<void> {
   const revoked = await authService.logoutEverywhere(userId);
 
   req.log.info({ event: 'auth.logged_out_everywhere', userId, revoked }, 'Logged out everywhere');
+  clearSessionCookies(res);
+  res.status(204).end();
+}
+
+/** What a wrong password costs is the same for every endpoint that asks for it again. */
+function wrongPassword(req: Request, userId: string, action: string, field: string): AppError {
+  req.log.warn(
+    { event: 'auth.password_confirm_failed', userId, action },
+    'Password confirmation failed',
+  );
+  return new AppError(401, 'INVALID_CREDENTIALS', 'The password is incorrect.', {
+    details: [{ path: field, message: "This isn't your current password." }],
+  });
+}
+
+/**
+ * PUT /api/v1/auth/password (credential: access token, and the current password). Signs out every
+ * other device; this browser gets a new session.
+ */
+export async function changePassword(req: Request, res: Response): Promise<void> {
+  const { userId } = authOf(req);
+  const input = changePasswordRequestSchema.parse(req.body);
+  await enforceRateLimits([{ rule: RATE_LIMITS.passwordConfirmPerUser, key: userKey(userId) }]);
+
+  const result = await authService.changePassword(userId, input, userAgentOf(req));
+  if (result.outcome === 'nobody') throw sessionEnded();
+  if (result.outcome === 'wrong') {
+    throw wrongPassword(req, userId, 'change_password', 'currentPassword');
+  }
+
+  req.log.info({ event: 'auth.password_changed', userId }, 'Password changed');
+  sendSession(res, 200, result.value);
+}
+
+/**
+ * POST /api/v1/auth/delete-account (credential: access token, and the password). Not DELETE: the
+ * password travels in the body, and some proxies drop the body of a DELETE.
+ */
+export async function deleteAccount(req: Request, res: Response): Promise<void> {
+  const { userId } = authOf(req);
+  const { password } = deleteAccountRequestSchema.parse(req.body);
+  await enforceRateLimits([{ rule: RATE_LIMITS.passwordConfirmPerUser, key: userKey(userId) }]);
+
+  const result = await authService.deleteAccount(userId, password);
+  if (result.outcome === 'nobody') throw sessionEnded();
+  if (result.outcome === 'wrong') throw wrongPassword(req, userId, 'delete_account', 'password');
+
+  req.log.info({ event: 'auth.account_deleted', userId }, 'Account deleted');
   clearSessionCookies(res);
   res.status(204).end();
 }

@@ -159,20 +159,42 @@ export const registerRequestSchema = z
 export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 
 /**
- * Login checks only that a password was given (and isn't absurdly long). The strength rules apply
- * when a password is chosen; applying them here would only lock people out if the rules change.
+ * A password someone already has. Checks only that one was given (and isn't absurdly long). The
+ * strength rules apply when a password is chosen; applying them here would only lock people out if
+ * the rules change.
  */
-export const loginRequestSchema = z.object({
-  email: emailSchema,
-  password: z
-    .string({ error: 'Enter your password.' })
-    .min(1, { error: 'Enter your password.' })
+const existingPasswordSchema = (missing: string) =>
+  z
+    .string({ error: missing })
+    .min(1, { error: missing })
     .refine((password) => countCharacters(password) <= PASSWORD_MAX_LENGTH, {
       error: `Passwords have at most ${PASSWORD_MAX_LENGTH} characters.`,
-    }),
+    });
+
+export const loginRequestSchema = z.object({
+  email: emailSchema,
+  password: existingPasswordSchema('Enter your password.'),
 });
 
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
+
+/**
+ * Body of PUT /api/v1/auth/password. That the new password isn't built from the person's own details,
+ * and isn't the current one, is checked by the API, which knows both.
+ */
+export const changePasswordRequestSchema = z.object({
+  currentPassword: existingPasswordSchema('Enter your current password.'),
+  newPassword: newPasswordSchema,
+});
+
+export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
+
+/** Body of POST /api/v1/auth/delete-account. */
+export const deleteAccountRequestSchema = z.object({
+  password: existingPasswordSchema('Enter your password.'),
+});
+
+export type DeleteAccountRequest = z.infer<typeof deleteAccountRequestSchema>;
 
 /** The signed-in user, as the auth endpoints return it. Includes the email: only ever sent to its owner. */
 export const authUserSchema = z.object({
