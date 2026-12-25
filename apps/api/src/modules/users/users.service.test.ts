@@ -120,12 +120,13 @@ describe('sortExperience', () => {
 });
 
 describe('sortEducation', () => {
-  it('puts ongoing studies first, then the newest start', () => {
+  it('puts ongoing studies first, then the newest start, then the newest end', () => {
     const sorted = sortEducation([
       { school: 'A', degree: 'x', startYear: 2010, endYear: 2014 },
       { school: 'B', degree: 'x', startYear: 2020, endYear: null },
       { school: 'C', degree: 'x', startYear: 2016, endYear: 2018 },
+      { school: 'D', degree: 'x', startYear: 2016, endYear: 2021 },
     ]);
-    expect(sorted.map((e) => e.school)).toEqual(['B', 'C', 'A']);
+    expect(sorted.map((e) => e.school)).toEqual(['B', 'D', 'C', 'A']);
   });
 });

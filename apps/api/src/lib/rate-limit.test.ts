@@ -31,6 +31,34 @@ afterEach(() => {
 });
 
 describe('RATE_LIMITS', () => {
+  // Written out a second time on purpose: a zero too many in one of them would be noticed by nobody.
+  it('allows exactly this much', () => {
+    const limits = Object.entries(RATE_LIMITS).map(([key, { limit, windowSeconds, store }]) => [
+      key,
+      `${limit} per ${windowSeconds} s, ${store}`,
+    ]);
+    expect(Object.fromEntries(limits)).toEqual({
+      loginPerAccount: '10 per 900 s, redis',
+      loginPerIp: '50 per 900 s, redis',
+      registerPerIp: '30 per 3600 s, redis',
+      githubLinkPerUser: '10 per 900 s, redis',
+      githubSyncPerUser: '10 per 3600 s, redis',
+      postCreatePerUser: '10 per 900 s, redis',
+      postEditPerUser: '30 per 900 s, redis',
+      likeChangePerUser: '100 per 900 s, redis',
+      followChangePerUser: '50 per 900 s, redis',
+      commentCreatePerUser: '30 per 900 s, redis',
+      imageUploadPerUser: '20 per 3600 s, redis',
+      searchPerIp: '100 per 300 s, redis',
+      contentDeletePerUser: '60 per 900 s, redis',
+      profileSavePerUser: '60 per 900 s, redis',
+      passwordConfirmPerUser: '10 per 900 s, redis',
+      perAddress: '300 per 15 s, memory',
+      githubCallbackPerIp: '60 per 900 s, memory',
+      identityPerUser: '200 per 900 s, memory',
+    });
+  });
+
   it.each(Object.values(RATE_LIMITS))(
     '$name gets a token back every whole number of milliseconds',
     ({ limit, windowSeconds }) => {
