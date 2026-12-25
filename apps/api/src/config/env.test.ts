@@ -41,6 +41,7 @@ describe('parseEnv', () => {
       CLOUDINARY_API_KEY: undefined,
       CLOUDINARY_API_SECRET: undefined,
       CLOUDINARY_API_URL: 'https://api.cloudinary.com',
+      PWNED_PASSWORDS_URL: 'https://api.pwnedpasswords.com',
       PROXY_SECRETS: [],
       REQUIRE_PROXY_SECRET: false,
     });
@@ -181,6 +182,15 @@ describe('parseEnv with NODE_ENV=production', () => {
     ).toThrow("CLOUDINARY_API_URL can't be overridden in production");
     expect(() =>
       parseEnv({ ...production, CLOUDINARY_API_URL: 'https://api.cloudinary.com' }),
+    ).not.toThrow();
+  });
+
+  it('refuses another Pwned Passwords address, but accepts the real one', () => {
+    expect(() =>
+      parseEnv({ ...production, PWNED_PASSWORDS_URL: 'https://pwned.example.com' }),
+    ).toThrow("PWNED_PASSWORDS_URL can't be overridden in production");
+    expect(() =>
+      parseEnv({ ...production, PWNED_PASSWORDS_URL: 'https://api.pwnedpasswords.com' }),
     ).not.toThrow();
   });
 

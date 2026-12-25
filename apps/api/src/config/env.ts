@@ -20,6 +20,9 @@ const GITHUB_DEFAULTS = {
 /** Cloudinary's real address: the default, and the only value production accepts. */
 const CLOUDINARY_API_URL = 'https://api.cloudinary.com';
 
+/** Pwned Passwords' real address: the default, and the only value production accepts. */
+const PWNED_PASSWORDS_URL = 'https://api.pwnedpasswords.com';
+
 const CLOUDINARY_CREDENTIALS = [
   'CLOUDINARY_CLOUD_NAME',
   'CLOUDINARY_API_KEY',
@@ -155,6 +158,13 @@ const envSchema = z.object({
     .default(CLOUDINARY_API_URL)
     .transform((value) => new URL(value).origin),
 
+  // New passwords are checked against known data breaches (docs/adr/0034): free, no account needed.
+  // Overridable only outside production, for the tests' fake service.
+  PWNED_PASSWORDS_URL: z
+    .url({ protocol: /^https?$/ })
+    .default(PWNED_PASSWORDS_URL)
+    .transform((value) => new URL(value).origin),
+
   // Proof that a request came through our website (docs/adr/0032). The web app sends the secret with
   // every request; the API compares. Two, separated by a comma, while one replaces the other. Without
   // any, nothing is checked, so local work needs none. No message ever quotes a value.
@@ -277,15 +287,17 @@ function productionProblems(source: EnvSource): string[] {
       });
     }
   }
-  const cloudinaryUrl = source.CLOUDINARY_API_URL;
-  if (
-    cloudinaryUrl !== undefined &&
-    (!URL.canParse(cloudinaryUrl) || new URL(cloudinaryUrl).origin !== CLOUDINARY_API_URL)
-  ) {
-    problems.push({
-      variable: 'CLOUDINARY_API_URL',
-      message: `CLOUDINARY_API_URL can't be overridden in production: remove it (its default is ${CLOUDINARY_API_URL})`,
-    });
+  for (const [variable, real] of [
+    ['CLOUDINARY_API_URL', CLOUDINARY_API_URL],
+    ['PWNED_PASSWORDS_URL', PWNED_PASSWORDS_URL],
+  ] as const) {
+    const value = source[variable];
+    if (value !== undefined && (!URL.canParse(value) || new URL(value).origin !== real)) {
+      problems.push({
+        variable,
+        message: `${variable} can't be overridden in production: remove it (its default is ${real})`,
+      });
+    }
   }
 
   // The same layout as z.prettifyError, so both kinds of problem read alike.

@@ -4,6 +4,7 @@ import { db, type Executor } from '../../db/client';
 import { AppError } from '../../lib/errors';
 import { isPgError, PG_ERROR_CODES } from '../../lib/pg-errors';
 import * as repo from './auth.repository';
+import { isLeakedPassword, LEAKED_PASSWORD_MESSAGE } from './leaked-passwords';
 import { hashPassword, needsUpgrade, verifyAgainstDummyHash, verifyPassword } from './password';
 import { decideRefresh } from './refresh-decision';
 import {
@@ -59,6 +60,7 @@ export async function register(
   input: RegisterRequest,
   userAgent: string | null,
 ): Promise<IssuedSession> {
+  await assertNotLeaked(input.password, 'password');
   // Hash before opening the transaction: no point holding a database connection for ~30 ms
   // of pure CPU work.
   const passwordHash = await hashPassword(input.password);
@@ -85,6 +87,18 @@ export async function register(
     }
     throw error;
   }
+}
+
+/** Refuses a password that attackers already have on their lists. `field` is the form field it's for. */
+async function assertNotLeaked(password: string, field: string): Promise<void> {
+  if (await isLeakedPassword(password)) throw invalidField(field, LEAKED_PASSWORD_MESSAGE);
+}
+
+/** Like a failed Zod check, for a rule that a schema can't know. */
+function invalidField(field: string, message: string): AppError {
+  return new AppError(400, 'VALIDATION_ERROR', 'The request contains invalid data.', {
+    details: [{ path: field, message }],
+  });
 }
 
 function conflict(code: 'EMAIL_TAKEN' | 'USERNAME_TAKEN', field: string, message: string) {
