@@ -43,6 +43,29 @@ describe('password hashing (Argon2id)', () => {
     expect(needsUpgrade(SEED_PASSWORD_HASH)).toBe(false);
   });
 
+  it('runs one at a time: 50 may wait, and the next is asked to come back', async () => {
+    // Cheap parameters: a check uses the ones in the hash, and this test is about the line.
+    const stored = await hash('correct horse battery staple', { memoryCost: 1024, timeCost: 2 });
+    const accepted = Array.from({ length: 51 }, () => verifyPassword(stored, 'wrong'));
+
+    // Whatever it is for: a hash, a check, or the check for an email nobody has.
+    for (const refused of [
+      hashPassword('x'),
+      verifyPassword(stored, 'wrong'),
+      verifyAgainstDummyHash('wrong'),
+    ]) {
+      await expect(refused).rejects.toMatchObject({
+        statusCode: 503,
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'DevConnect is busy right now. Please try again in a few seconds.',
+        headers: { 'Retry-After': '5' },
+      });
+    }
+    await expect(Promise.all(accepted)).resolves.toHaveLength(51);
+    // The failed dummy hash was forgotten: the next unknown email works again.
+    await expect(verifyAgainstDummyHash('wrong')).resolves.toBe(false);
+  });
+
   it('the dummy check always fails, whatever the password', async () => {
     await expect(verifyAgainstDummyHash('correct horse battery staple')).resolves.toBe(false);
   });

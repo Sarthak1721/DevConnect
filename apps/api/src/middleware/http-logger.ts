@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import type { Via } from '@devconnect/shared';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
+import { BusyError } from '../lib/errors';
 import { logger, serializeError } from '../lib/logger';
 
 // Accept a correlation id from an upstream proxy only if it looks like an id.
@@ -49,6 +50,7 @@ export function createHttpLogger(baseLogger: Logger) {
 
     // The log level follows the outcome: server errors are errors, client errors are warnings.
     customLogLevel(_req, res, err) {
+      if (res.err instanceof BusyError) return 'warn';
       if (err || res.statusCode >= 500) return 'error';
       if (res.statusCode >= 400) return 'warn';
       return 'info';
@@ -56,6 +58,12 @@ export function createHttpLogger(baseLogger: Logger) {
 
     customSuccessMessage: (req, res, responseTime) =>
       `${req.method} ${loggedPath(req)} → ${res.statusCode} (${Math.round(responseTime)} ms)`,
+    // A full waiting line is no fault: no stack trace, or a burst of requests would fill the log.
+    customErrorObject: (_req, res, _error, line: Record<string, unknown>) => {
+      if (!(res.err instanceof BusyError)) return line;
+      const { err: _err, ...rest } = line;
+      return rest;
+    },
     customErrorMessage: (req, res) => `${req.method} ${loggedPath(req)} → ${res.statusCode}`,
 
     // "edge", "web" or "direct" (middleware/gate.ts), when a proxy secret is configured.

@@ -1,3 +1,5 @@
+import { WaitingLine } from '../../lib/waiting-line';
+
 /**
  * How many uploads the process handles at once. Memory is the reason: Render's free instance has
  * 512 MB for everything, one picture can need a good part of it, and every upload that is still
@@ -56,17 +58,6 @@ export class UploadPlaces {
   }
 }
 
-/** Runs tasks one after another, in the order they came. A failing task doesn't stop the next. */
-export class OneAtATime {
-  #last: Promise<unknown> = Promise.resolve();
-
-  run<T>(task: () => Promise<T>): Promise<T> {
-    const result = this.#last.then(task);
-    this.#last = result.catch(() => undefined);
-    return result;
-  }
-}
-
-/** The process's own: every upload shares them. */
+/** The process's own: every upload shares them. Pictures are processed one after another. */
 export const uploadPlaces = new UploadPlaces();
-export const processing = new OneAtATime();
+export const processing = new WaitingLine();
