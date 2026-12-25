@@ -18,11 +18,17 @@ export function userPostsTag(username: string): string {
 }
 
 /**
- * Everything that shows this author's name: their post pages and their list. A rename in the
- * profile editor expires it, so the new name shows everywhere at once.
+ * Everything that shows this author's name: their post pages, their list, and the first page of
+ * /explore and of a post's comments while they appear there. Expired by a rename in the profile editor
+ * and by deleting the account.
  */
 export function authorTag(username: string): string {
   return `author:${username.toLowerCase()}`;
+}
+
+/** The authors on one page, each once: what a cached list has to be tagged with. */
+export function authorTags(items: readonly { author: { username: string } }[]): string[] {
+  return [...new Set(items.map(({ author }) => authorTag(author.username)))];
 }
 
 /** The first page of /explore (and below an empty /feed): the latest posts from everyone. */

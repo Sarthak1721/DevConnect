@@ -9,7 +9,7 @@ import {
 } from '@devconnect/shared';
 import { cacheLife, cacheTag } from 'next/cache';
 import { z } from 'zod';
-import { commentsTag } from '@/lib/post-tags';
+import { authorTags, commentsTag } from '@/lib/post-tags';
 import { serverFetch } from './server-fetch';
 
 // The same timeout as the post pages (lib/server/posts.ts): above the API's cold start on Render.
@@ -45,5 +45,6 @@ async function fetchCommentsFirstPage(postId: string): Promise<CommentPage | nul
 
   cacheLife('frequent');
   const parsed = listResponse.parse(await response.json());
+  cacheTag(...authorTags(parsed.data)); // at most 20 comments
   return { comments: parsed.data, nextCursor: parsed.meta.nextCursor };
 }

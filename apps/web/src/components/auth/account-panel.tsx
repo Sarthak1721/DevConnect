@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Avatar } from '@/components/ui/avatar';
 import { logout, logoutEverywhere } from '@/lib/auth';
 
-/** Who is signed in, their profile links, and the two ways to sign out. */
+/** Who is signed in, their profile and account links, and the two ways to sign out. */
 export function AccountPanel({ user }: { user: AuthUser }) {
   const [pending, setPending] = useState<'logout' | 'everywhere' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,12 +36,18 @@ export function AccountPanel({ user }: { user: AuthUser }) {
         </div>
       </div>
 
-      <nav aria-label="Your profile" className="flex flex-wrap gap-4 text-sm font-medium">
+      <nav
+        aria-label="Your profile and account"
+        className="flex flex-wrap gap-4 text-sm font-medium"
+      >
         <Link href="/settings/profile" className="underline underline-offset-4">
           Edit profile
         </Link>
         <Link href={`/u/${user.username}`} className="underline underline-offset-4">
           View public profile
+        </Link>
+        <Link href="/settings/account" className="underline underline-offset-4">
+          Account settings
         </Link>
       </nav>
 

@@ -11,7 +11,7 @@ import {
 } from '@devconnect/shared';
 import { cacheLife, cacheTag } from 'next/cache';
 import { z } from 'zod';
-import { authorTag, LATEST_POSTS_TAG, postTag, userPostsTag } from '@/lib/post-tags';
+import { authorTag, authorTags, LATEST_POSTS_TAG, postTag, userPostsTag } from '@/lib/post-tags';
 import { serverFetch } from './server-fetch';
 
 /**
@@ -101,7 +101,10 @@ export async function getLatestPostsFirstPage(): Promise<PostPage> {
 
   // Everyone's new posts land here, and only their own author's action expires it (next.config.ts).
   cacheLife('frequent');
-  return toPage(await response.json());
+  const page = toPage(await response.json());
+  // At most 20 posts, so at most 20 tags (Next.js allows 128).
+  cacheTag(...authorTags(page.posts));
+  return page;
 }
 
 function toPage(body: unknown): PostPage {

@@ -1,7 +1,7 @@
 'use server';
 
 import { updateTag } from 'next/cache';
-import { authorTag, LATEST_POSTS_TAG } from '@/lib/post-tags';
+import { authorTag } from '@/lib/post-tags';
 import { profileTag } from '@/lib/profile-tag';
 import { usernameOfToken } from '@/lib/server/access-token';
 
@@ -15,9 +15,9 @@ import { usernameOfToken } from '@/lib/server/access-token';
  * user's cache entries only: nobody can flush someone else's profile. The token is never logged and
  * no error detail is returned: the answer is just "done" or "not done".
  *
- * Besides the profile, it expires everything that shows the owner's name (Phase 6): their post
- * pages and post list (author:<username>) and /explore's first page. A rename then shows
- * everywhere at once.
+ * Besides the profile, it expires everything that shows the owner's name (author:<username>): their
+ * post pages and post list, and /explore's first page and comment sections while they appear there.
+ * A rename then shows everywhere at once.
  *
  * Returns false when the token isn't valid or the API can't be reached: the save itself has
  * already succeeded, and the cached page catches up on its own (cacheLife).
@@ -28,6 +28,5 @@ export async function refreshPublicProfile(accessToken: unknown): Promise<boolea
 
   updateTag(profileTag(username));
   updateTag(authorTag(username));
-  updateTag(LATEST_POSTS_TAG);
   return true;
 }
