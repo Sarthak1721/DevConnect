@@ -542,3 +542,10 @@ describe('generated search column', () => {
     ]);
   });
 });
+
+describe('settings of the database', () => {
+  it('gives every new connection the page cost of migration 0010', async () => {
+    const { rows } = await db.execute<{ random_page_cost: string }>(sql`show random_page_cost`);
+    expect(rows).toEqual([{ random_page_cost: '1.1' }]);
+  });
+});

@@ -71,6 +71,13 @@
       "when": 1798134688309,
       "tag": "0009_search_text",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798136394113,
+      "tag": "0010_random_page_cost",
+      "breakpoints": true
     }
   ]
 }
