@@ -984,6 +984,46 @@ Record what you saw in [Measurements](#measurements).
 **Rollback:** first Render → `REQUIRE_PROXY_SECRET` = `false`, Save and deploy: the previous web app doesn't send
 the secret with its own calls. Then Render → Rollback, and Vercel → the previous deployment. The migration stays.
 
+**Results (2026-12-25).** Source: GitHub, Render's logs and the browser, read by Sarthak and his reviewer
+(measured, not invented). Times are IST.
+
+- Release: #35, CI 2 min 32 s, squash-merged into `develop` at 20:32:48 (`e75bec7`). The first try at the
+  migration, at 20:37:50, failed before its first query with "Connection terminated due to connection timeout",
+  and nothing was changed. Neon was probably asleep; the log can't prove it
+  ([Troubleshooting](#troubleshooting)). After opening `/api/v1/health/ready` through the website, at 20:50:41:
+  "Applied 1 new migration(s); 12 in total." Release #36, merged with a merge commit at 20:56:00 (`main`
+  `86f7548`).
+- Render started nothing by itself: Manual Deploy at 20:56:54, live at 20:57:35 after 41 s, "Database reachable
+  (1890 ms)".
+- Step 3: "edge" through Vercel, so a sensitive variable works; "direct" at Render; page views log "web".
+- Step 4: with `REQUIRE_PROXY_SECRET=true` (new instance at 21:06:47), `/posts`, `/users/riya06`,
+  `/health/ready` and two guessed headers answer `403` at Render, and `/health` answers `200`. The first
+  summary line: `not_via_website` 3, addresses 3.
+- Step 5: the firewall rule is published. It is the one rate-limit rule of the Hobby plan.
+- Check 1: the headers are on five pages, a 404 among them. Three harmless attack attempts were blocked.
+- Check 2: no violation on nine pages.
+- Check 3: the leaked password was refused (`400`, 471 ms).
+- Check 4: the password was changed. **Not seen:** the second device being signed out; its window probably wasn't
+  reloaded. Since Phase 13 a browser test checks it.
+- Check 5: the account was deleted, and its profile, its post and its comment were gone from every page, cached
+  ones included, about four minutes later at the latest.
+- Check 6: GitHub linked (callback 1,669 ms, first sync 388 ms) and unlinked.
+- Check 7: no rate limiter warning, no error line.
+
+| Request          | API log, one run each |
+| ---------------- | --------------------- |
+| Register         | 406 ms                |
+| Sign in          | 227 ms                |
+| Refused sign-in  | 311 ms                |
+| Refresh          | 13–20 ms              |
+| Password change  | 490 ms                |
+| Account deletion | 106 ms                |
+| `GET /feed`      | 4–11 ms               |
+| Search           | 35 ms                 |
+| New post         | 71 ms                 |
+| Like             | 13 ms                 |
+| Comment          | 18 ms                 |
+
 ## Smoke-test checks
 
 Run them on the production URLs. In PowerShell, set these first:
@@ -1072,7 +1112,7 @@ print `403`: the API answers only what comes through the website. (The keys no l
 
 Measured on 2026-12-17/18 (smoke test), 2026-12-18 (Phase 4 release), 2026-12-23 (Phase 6
 and Phase 7 releases), 2026-12-24 (Phase 8, Phase 9 and Phase 10 releases) and 2026-12-25 (Phase 11
-release).
+and Phase 12 releases).
 
 | Metric                                                                                                                    | Value                                                                                                                                                                                                                                                                           | How                                                                                                                                                                                                   |
 | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1111,6 +1151,7 @@ release).
 | `GET /feed` API duration, **production** (Phase 9 release, 2026-12-24)                                                    | 3–11 ms (median 4, n=5)                                                                                                                                                                                                                                                         | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 | Phase 10 release, and uploads on **production** (2026-12-24)                                                              | Release #32 merged 20:29:14 IST; live 20:30 IST after 46.4 s; "Database reachable (2262 ms)". Six uploads: processing 34–7,592 ms, Cloudinary 1,554–3,395 ms; whole request 3,706–10,085 ms (n=4)                                                                               | [Phase 10 release](#phase-10-release), results: API log, GitHub, Render and the browser, read by Sarthak and his reviewer                                                                             |
 | Phase 11 release, and search on **production** (2026-12-25)                                                               | Release #34 merged 15:51:35 IST; live 15:54:06 IST after 46.3 s; "Database reachable (705 ms)"; `dist/server.js` 214.9 kB. `GET /search/posts` 5–72 ms (median 6.5, n=10), `GET /search/people` 10–40 ms (n=3); whole request 149–424 ms (median 161, n=9) and 163–197 ms (n=3) | [Phase 11 release](#phase-11-release), results: API log, GitHub, Render and the browser, read by Sarthak and his reviewer                                                                             |
+| Phase 12 release, and accounts on **production** (2026-12-25)                                                             | Release #36 merged 20:56:00 IST; live 20:57:35 IST after 41 s; "Database reachable (1890 ms)". Password change 490 ms, account deletion 106 ms, leaked password refused in 471 ms, register 406 ms, sign-in 227 ms, refused sign-in 311 ms, refresh 13–20 ms (one run each)     | [Phase 12 release](#phase-12-release), results: API log, GitHub, Render and the browser, read by Sarthak and his reviewer                                                                             |
 | Memory of the API while uploading                                                                                         | At most 468 MB of 512 MB: [table below](#memory-while-uploading-phase-10)                                                                                                                                                                                                       | The reviewer's test of the committed code                                                                                                                                                             |
 | Image processing and uploads, **locally** (2026-12-24)                                                                    | See [database.md](database.md#images-phase-10): 109 ms of CPU time for a shrunk photo, 344 ms for a phone photo (medians of 10); whole upload 1,740 and 2,342 ms (medians of 5)                                                                                                 | `pnpm bench:images`; requests to the local API                                                                                                                                                        |
 | Other API durations, **production** (Phase 9 release, 2026-12-24)                                                         | `POST /posts` 79 and 13 ms; `PUT` follow 12 ms; `DELETE` follow 11 ms; `GET` post-states 3–8 ms (median 4, n=8); `DELETE /posts/:id` 12 ms; login 459 ms (right after the deploy) and 160 ms; auth refresh 14 and 15 ms                                                         | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
