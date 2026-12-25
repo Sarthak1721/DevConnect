@@ -27,6 +27,9 @@ export const refreshTokens = pgTable(
     familyExpiresAt: timestamptz('family_expires_at').notNull(), // hard cap for the session (30 days)
     rotatedAt: timestamptz('rotated_at'),
     revokedAt: timestamptz('revoked_at'),
+    // Set on a token nobody ever used, when the browser came back with the token before it: the answer
+    // that carried this one was lost, so nobody honest has it. If it appears, someone stole it (ADR 0011).
+    retiredAt: timestamptz('retired_at'),
     // The successor's id, for auditing a chain. Not a foreign key on purpose: that would need yet
     // another index on a write-heavy table, for a column we never join on.
     replacedBy: uuid('replaced_by'),
