@@ -60,11 +60,11 @@ automatically; with curl, add `-H "Origin: http://localhost:3000"`.
 
 ### `GET /health/ready` (readiness)
 
-| Situation             | Status | Body                                                                                                         |
-| --------------------- | ------ | ------------------------------------------------------------------------------------------------------------ |
-| Database and Redis up | 200    | `{ status: "ready", checks: { database: { status: "up", latencyMs }, redis: { status: "up", latencyMs } } }` |
-| Redis down            | 200    | `status: "degraded"`, `checks.redis: { status: "down" }` (the API works; rate limiting is off)               |
-| Database down         | 503    | `SERVICE_UNAVAILABLE`, `details: { database: "down", redis: "up" \| "down" }`                                |
+| Situation             | Status | Body                                                                                                                                         |
+| --------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database and Redis up | 200    | `{ status: "ready", checks: { database: { status: "up", latencyMs }, redis: { status: "up", latencyMs } } }`                                 |
+| Redis down            | 200    | `status: "degraded"`, `checks.redis: { status: "down" }` (the API works; it counts rate limits in its own memory, and GitHub linking is off) |
+| Database down         | 503    | `SERVICE_UNAVAILABLE`, `details: { database: "down", redis: "up" \| "down" }`                                                                |
 
 ## Auth
 
