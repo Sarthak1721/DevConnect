@@ -1052,7 +1052,8 @@ ever failed _after_ the API had rotated the token, the browser would keep the ol
 presenting it again more than 10 s later looks exactly like a stolen token
 (`auth.refresh_token_reused`), and the session would be revoked. Look for that event in the logs
 after every cold start. It has happened once, on 2026-12-24, most likely through a lost answer rather
-than a cold start ([Phase 9 release](#phase-9-release), Results).
+than a cold start ([Phase 9 release](#phase-9-release), Results). Since Phase 12 a lost answer no longer ends
+the session ([ADR 0011](adr/0011-refresh-token-rotation.md#addition-lost-answers-2026-12-25)).
 
 ### Memory while uploading (Phase 10)
 
@@ -1142,10 +1143,6 @@ Findings:
 - **Direct access to Render** lets a caller choose the IP its login and sign-up attempts count
   against: confirmed by check F, and accepted until Phase 12/16
   ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)). The per-account limit still holds.
-- **A lost refresh answer signs the person out.** If the API rotates the refresh token but the browser
-  never keeps the new cookie (tab closed, laptop asleep, connection lost), the next refresh presents
-  the old one, which looks like a stolen token: the whole session is revoked. Safe, but a false alarm;
-  seen once on production (2026-12-24, [Phase 9 release](#phase-9-release)). Planned for Phase 12.
 - **Argon2 on 0.1 CPU.** The hashing parameters were sized for a full core
   ([auth.md](auth.md#what-the-hashing-cost-buys)); on a tenth of one, each login takes longer and
   fewer fit in a second. Measured: a whole successful login, as the API times it (Argon2 plus the

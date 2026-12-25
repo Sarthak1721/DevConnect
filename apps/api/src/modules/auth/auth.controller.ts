@@ -88,7 +88,17 @@ export async function refresh(req: Request, res: Response): Promise<void> {
   const result = await authService.refresh(presented, userAgentOf(req));
 
   if (result.ok) {
-    if (result.viaGracePeriod) {
+    if (result.via === 'lost_answer') {
+      req.log.info(
+        {
+          event: 'auth.refresh_lost_answer',
+          userId: result.session.user.id,
+          sessionId: result.sessionId,
+        },
+        'An earlier refresh answer never arrived: the session goes on from the token before it',
+      );
+    }
+    if (result.via === 'grace') {
       req.log.info(
         { event: 'auth.refresh_grace', userId: result.session.user.id },
         'Token refreshed twice within the grace period (concurrent tabs or a retried request)',

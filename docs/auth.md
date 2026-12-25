@@ -76,13 +76,20 @@ stateDiagram-v2
   Active --> Expired: 7 days unused, or the 30-day cap
   Active --> Revoked: logout / logout everywhere / reuse detected
   Rotated --> Rotated: presented again within 10 s (sibling issued)
-  Rotated --> Revoked: presented again later → REUSE: the whole family is revoked
+  Rotated --> Rotated: presented again later, nothing issued since was used (lost answer)
+  Active --> Retired: its answer was lost, the browser came back without it
+  Rotated --> Revoked: presented again later, a successor was used → REUSE
+  Retired --> Revoked: presented after all → REUSE
 ```
 
 Why reuse means theft: once a token has been rotated, its legitimate holder moved on to the
-successor. If the old token comes back, someone else has a copy. The API can't tell the user from
+successor. If the old token comes back although a successor has been used, someone else has a copy. The API can't tell the user from
 the thief, so it ends the session for both (the user signs in again, the thief can't). The details,
 including why revocation is checked for the whole family when a token is used, are in ADR 0011.
+
+If **no** token issued since was ever used, the browser never received the answer (closed tab, sleeping
+laptop). Since Phase 12 that no longer signs anyone out: the unused tokens are retired and the browser gets
+a new one. A retired token that turns up later was stolen on the way, and ends the session.
 
 ### The access token in a Server Action (Phase 4)
 
@@ -291,7 +298,8 @@ useless to an attacker. That's why the strength rules and Argon2id work together
 | `auth.login_failed`          | warn                | `reason` (`unknown_email` / `wrong_password`), `userId` when known                                                                                                       |
 | `auth.refresh_grace`         | info                | `userId` (a token refreshed twice within 10 s)                                                                                                                           |
 | `auth.refresh_token_reused`  | warn                | `userId`, `sessionId`: possible theft, the session was revoked                                                                                                           |
-| `auth.logged_out_everywhere` | info                | `userId`, number of tokens revoked                                                                                                                                       |
+| `auth.refresh_lost_answer`   | info                | `userId`, `sessionId`: the session went on from the token before the lost one                                                                                            |
+| `auth.logged_out_everywhere` | info                | `userId`, number of sessions ended                                                                                                                                       |
 | `github.link_started`        | info                | `userId`                                                                                                                                                                 |
 | `github.linked`              | info                | `userId`, `githubUserId`, `replaced`, `durationMs`                                                                                                                       |
 | `github.link_rejected`       | warn                | `reason` (`denied`, `unknown_state`, `cookie_mismatch`, `token_exchange_failed`, `user_fetch_failed`, `already_linked`, `user_gone`, `unavailable`), `userId` when known |

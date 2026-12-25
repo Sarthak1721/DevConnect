@@ -5,6 +5,7 @@ import { AppError } from '../../lib/errors';
 import { isPgError, PG_ERROR_CODES } from '../../lib/pg-errors';
 import * as repo from './auth.repository';
 import { hashPassword, needsUpgrade, verifyAgainstDummyHash, verifyPassword } from './password';
+import { decideRefresh } from './refresh-decision';
 import {
   generateRefreshToken,
   hashRefreshToken,
@@ -127,22 +128,71 @@ export async function login(input: LoginRequest, userAgent: string | null): Prom
 // ---------------------------------------------------------------------------------------------
 
 export type RefreshResult =
-  | { ok: true; session: IssuedSession; viaGracePeriod: boolean }
+  | {
+      ok: true;
+      session: IssuedSession;
+      sessionId: string;
+      via: 'rotation' | 'grace' | 'lost_answer';
+    }
   | { ok: false; reason: 'malformed' | 'unknown' | 'expired' | 'revoked' }
   | { ok: false; reason: 'reused'; userId: string; sessionId: string };
 
+/** What a transaction of refresh() decided; the access token is signed after it has committed. */
+type RefreshOutcome =
+  | {
+      ok: true;
+      issued: repo.IssuedRefreshToken;
+      userId: string;
+      via: 'rotation' | 'grace' | 'lost_answer';
+    }
+  | Extract<RefreshResult, { ok: false }>;
+
+type NextToken = { tokenHash: string; userAgent: string | null };
+
+/** The normal case: uses the token up and issues its successor. Undefined when it can't be claimed. */
+function rotate(tokenHash: string, next: NextToken): Promise<RefreshOutcome | undefined> {
+  return db.transaction(async (tx) => {
+    const claimed = await repo.claimToken(tx, tokenHash);
+    if (!claimed) return undefined;
+    const successor = await repo.issueInFamilyOf(tx, claimed.id, next);
+    // Only possible if the family was revoked between the two statements (a concurrent logout).
+    if (!successor) return { ok: false, reason: 'revoked' };
+    await repo.recordSuccessor(tx, claimed.id, successor.id);
+    return { ok: true, issued: successor, userId: claimed.userId, via: 'rotation' };
+  });
+}
+
+/** The token couldn't be claimed: finds out why, and acts on it (decideRefresh). */
+function resolveUnclaimable(tokenHash: string, next: NextToken): Promise<RefreshOutcome> {
+  return db.transaction(async (tx) => {
+    await repo.lockPresentedAndUnused(tx, tokenHash);
+    const state = await repo.findTokenState(tx, tokenHash);
+    const decision = decideRefresh(state);
+    if (decision.action === 'refuse') return { ok: false, reason: decision.reason };
+    // decideRefresh refuses an unknown token, so there is a state from here on.
+    if (!state) return { ok: false, reason: 'unknown' };
+
+    if (decision.action === 'reuse') {
+      await repo.endSessionOf(tx, state.id);
+      return { ok: false, reason: 'reused', userId: state.userId, sessionId: state.familyId };
+    }
+
+    const lost = decision.action === 'lost_answer';
+    if (lost) await repo.retireUnusedSuccessors(tx, state.id);
+    const issued = await repo.issueInFamilyOf(tx, state.id, next);
+    if (!issued) return { ok: false, reason: 'expired' };
+    if (lost) await repo.recordSuccessor(tx, state.id, issued.id);
+    return { ok: true, issued, userId: state.userId, via: lost ? 'lost_answer' : 'grace' };
+  });
+}
+
 /**
- * Trades a refresh token for a new one (plus a new access token). Decision table, for a token
- * that can't simply be claimed:
+ * Trades a refresh token for a new one (plus a new access token). What happens to a token that can't
+ * simply be claimed is decided in refresh-decision.ts.
  *
- *   not in the database                     → refuse
- *   its family is revoked                   → refuse
- *   not rotated (so: expired)               → refuse
- *   its family is past the 30-day cap       → refuse
- *   rotated < 10 s ago                      → two tabs refreshed at once: issue a sibling token
- *   rotated earlier, family still alive     → REUSE: someone replayed an old token. Revoke the
- *                                             family; whoever holds its newest token (the real
- *                                             user or the thief) is logged out too.
+ * Two transactions, not one: a claim that waited for another request and then found the token used
+ * still holds that token's row lock until its transaction ends. Going on from there, two requests
+ * with two tokens of one session could each hold what the other needs next: a deadlock.
  */
 export async function refresh(
   presentedToken: string,
@@ -154,41 +204,7 @@ export async function refresh(
   const nextToken = generateRefreshToken();
   const next = { tokenHash: hashRefreshToken(nextToken), userAgent };
 
-  const outcome = await db.transaction(async (tx) => {
-    const claimed = await repo.claimToken(tx, tokenHash);
-    if (claimed) {
-      const successor = await repo.issueInFamilyOf(tx, claimed.id, next);
-      // Only possible if the family was revoked between the two statements (a concurrent logout).
-      if (!successor) return { ok: false, reason: 'revoked' } as const;
-      await repo.recordSuccessor(tx, claimed.id, successor.id);
-      return {
-        ok: true,
-        issued: successor,
-        userId: claimed.userId,
-        viaGracePeriod: false,
-      } as const;
-    }
-
-    const state = await repo.findTokenState(tx, tokenHash);
-    if (!state) return { ok: false, reason: 'unknown' } as const;
-    if (state.familyRevoked) return { ok: false, reason: 'revoked' } as const;
-    if (!state.rotated || state.familyExpired) return { ok: false, reason: 'expired' } as const;
-
-    if (state.withinGrace) {
-      const sibling = await repo.issueInFamilyOf(tx, state.id, next);
-      if (!sibling) return { ok: false, reason: 'expired' } as const;
-      return { ok: true, issued: sibling, userId: state.userId, viaGracePeriod: true } as const;
-    }
-
-    await repo.revokeFamily(tx, state.familyId);
-    return {
-      ok: false,
-      reason: 'reused',
-      userId: state.userId,
-      sessionId: state.familyId,
-    } as const;
-  });
-
+  const outcome = (await rotate(tokenHash, next)) ?? (await resolveUnclaimable(tokenHash, next));
   if (!outcome.ok) return outcome;
 
   const user = await repo.findUserById(outcome.userId);
@@ -197,7 +213,8 @@ export async function refresh(
 
   return {
     ok: true,
-    viaGracePeriod: outcome.viaGracePeriod,
+    via: outcome.via,
+    sessionId: outcome.issued.familyId,
     session: {
       user,
       accessToken: await signAccessToken({ userId: user.id, sessionId: outcome.issued.familyId }),
@@ -215,12 +232,12 @@ export async function refresh(
 /** Ends the session the token belongs to. Idempotent: an unknown or malformed token is a no-op. */
 export async function logout(presentedToken: string): Promise<void> {
   if (!isWellFormedRefreshToken(presentedToken)) return;
-  await repo.revokeFamilyOfToken(db, hashRefreshToken(presentedToken));
+  await repo.endSessionOfToken(db, hashRefreshToken(presentedToken));
 }
 
-/** Ends every session of the user, on every device. Returns how many tokens were revoked. */
+/** Ends every session of the user, on every device. Returns how many sessions that ended. */
 export async function logoutEverywhere(userId: string): Promise<number> {
-  return repo.revokeAllForUser(db, userId);
+  return repo.endAllSessions(db, userId);
 }
 
 export async function getCurrentUser(userId: string): Promise<AuthUser | undefined> {

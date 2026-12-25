@@ -142,6 +142,7 @@ Credential: the `dc_rt` cookie (Origin required). Body: none.
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `200` session + new cookies             | the token was valid: it is now used up and replaced (rotation)                                                                |
 | `200` session + new cookies             | the token was rotated less than 10 s ago (two tabs, a retry): a sibling token is issued                                       |
+| `200` session + new cookies             | the token was rotated earlier, but nothing issued since was ever used: that answer was lost, and the session goes on          |
 | `401 UNAUTHENTICATED` + cookies deleted | no cookie, unknown or expired token, ended session, or **reuse** of an old token (which also ends the session it belonged to) |
 | `403 FORBIDDEN`                         | missing or foreign `Origin`                                                                                                   |
 
