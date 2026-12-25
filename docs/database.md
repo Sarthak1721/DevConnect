@@ -657,7 +657,17 @@ the script, network and JSON included:
 The difference is the queue on the one post row's lock. After every round the post's
 `like_count` was exactly 50, and there was no counter drift after the run.
 
-**Deleting the busy post** (Phase 12), without and with `comments_parent_post_idx`: to be measured.
+**Deleting the busy post** (Phase 12): 7,001 comments, 2,000 of them replies, 107,000 comments in the table.
+`EXPLAIN (ANALYZE) DELETE FROM posts WHERE id = …` after `ANALYZE comments`, three runs each, rolled back,
+PostgreSQL 18.7, 2026-12-25:
+
+| `comments_parent_post_idx` | Execution time               | Of that, the foreign key for replies |
+| -------------------------- | ---------------------------- | ------------------------------------ |
+| without                    | 10,490, 10,419 and 10,338 ms | 10,477, 10,406 and 10,324 ms         |
+| with                       | 216, 210 and 222 ms          | 196, 197 and 210 ms                  |
+
+For each deleted comment Postgres looks for its replies (`comments_parent_same_post_fk`, 7,001 times), and the
+index answers exactly that question. It is 32 kB here, because it holds only the replies.
 
 ## Follows (Phase 8)
 
