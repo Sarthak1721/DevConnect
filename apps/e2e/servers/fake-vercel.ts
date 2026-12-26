@@ -16,9 +16,9 @@ export type FakeVercelOptions = { port: number; webPort: number; apiPort: number
  * browser, /api/* to the API with the proof that it came through the website, everything else to Next.js.
  */
 export async function startFakeVercel(options: FakeVercelOptions): Promise<void> {
-  // Next.js hangs up after 5 quiet seconds, and a request sent at that moment would be lost: only the
-  // API's connections are kept.
-  const apiAgent = new Agent({ keepAlive: true });
+  // Connections are used again. With a new one for every file of every page, the tests used up the 16,384
+  // that Windows has (a closed one stays reserved for a while), and pages came without their scripts.
+  const agent = new Agent({ keepAlive: true });
 
   const handle = (req: IncomingMessage, res: ServerResponse): void => {
     const toApi = req.url?.startsWith('/api/') === true;
@@ -36,7 +36,7 @@ export async function startFakeVercel(options: FakeVercelOptions): Promise<void>
     const forwarded = request({
       host: '127.0.0.1',
       port: toApi ? options.apiPort : options.webPort,
-      agent: toApi ? apiAgent : false,
+      agent,
       method: req.method,
       path: req.url,
       headers,
@@ -55,7 +55,14 @@ export async function startFakeVercel(options: FakeVercelOptions): Promise<void>
       res.writeHead(answer.statusCode ?? 502, answerHeaders);
       pipeline(answer, res, () => undefined); // either side may hang up
     });
-    forwarded.on('error', () => {
+    forwarded.on('error', (error: NodeJS.ErrnoException) => {
+      // Not when the browser left first. Otherwise a page is missing something, and this says why.
+      if (!res.destroyed) {
+        const server = toApi ? 'The API' : 'Next.js';
+        console.error(
+          `${server} didn't answer ${req.method} ${req.url?.split('?')[0]}: ${error.code}`,
+        );
+      }
       if (res.headersSent) res.destroy();
       else res.writeHead(502).end();
     });

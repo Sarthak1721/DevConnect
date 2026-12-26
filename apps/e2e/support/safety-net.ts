@@ -22,6 +22,17 @@ export async function watch(
   allowed: readonly RegExp[],
 ): Promise<void> {
   await context.addInitScript((prefix) => {
+    // Firefox hands an error object over as "JSHandle@object". Written out here, the test can say what it was.
+    const write = console.error.bind(console);
+    console.error = (...values: unknown[]) => {
+      write(
+        ...values.map((value) =>
+          value instanceof Error
+            ? `${value.name}: ${value.message}\n${value.stack ?? ''}`.trimEnd()
+            : value,
+        ),
+      );
+    };
     document.addEventListener('securitypolicyviolation', (event) => {
       console.error(`${prefix} ${event.violatedDirective} refused ${event.blockedURI}`);
     });

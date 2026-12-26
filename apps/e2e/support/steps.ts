@@ -30,7 +30,11 @@ export async function untilCacheKnows(page: Page, change: () => Promise<void>): 
     (response) => response.request().headers()['next-action'] !== undefined,
   );
   await change();
-  expect((await told).ok()).toBe(true);
+  const response = await told;
+  expect(response.ok()).toBe(true);
+  // The refreshed page comes behind the result, in the same answer. Leaving before its end cuts it off, and
+  // Firefox writes a red line about that.
+  await response.finished();
 }
 
 /**

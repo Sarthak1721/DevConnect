@@ -71,7 +71,9 @@ async function start(): Promise<void> {
   });
   // Next.js reads apps/web/.env.local by itself; what it is given here wins.
   const next = createRequire(`${web}package.json`).resolve('next/dist/bin/next');
-  startNode('Next.js', web, [next, 'start', '-H', '127.0.0.1', '-p', String(PORTS.web)], {
+  const listen = ['-H', '127.0.0.1', '-p', String(PORTS.web)];
+  // Next.js would hang up after 5 quiet seconds, maybe just as the stand-in sends the next request.
+  startNode('Next.js', web, [next, 'start', ...listen, '--keepAliveTimeout', '50000'], {
     NODE_ENV: 'production',
     NEXT_TELEMETRY_DISABLED: '1',
     API_ORIGIN: `http://127.0.0.1:${PORTS.api}`,

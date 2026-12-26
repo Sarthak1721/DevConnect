@@ -78,7 +78,17 @@ test('a refresh whose answer is lost signs nobody out', async ({
   await expect(signedInAs(page, person)).toBeVisible();
 });
 
-test('a deleted account is gone from every page', async ({ newPerson, signedIn, visit }) => {
+test('a deleted account is gone from every page', async ({
+  allowConsole,
+  browserName,
+  newPerson,
+  signedIn,
+  visit,
+}) => {
+  // The app leaves the page on purpose as soon as the deletion is done. The rest of the Server Action's
+  // answer, the refreshed page, is cut off then. Only Firefox writes a red line about it.
+  if (browserName === 'firefox') allowConsole(/^TypeError: Error in input stream$/);
+
   const [leaving, staying] = await Promise.all([newPerson('Lea'), newPerson('Sam')]);
   const { id } = await apiOf(staying).createPost('A post that stays.');
   await apiOf(leaving).comment(id, 'A comment that goes.');
