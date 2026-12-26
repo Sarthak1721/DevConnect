@@ -20,6 +20,7 @@
     "typecheck": "pnpm --recursive typecheck",
     "test": "pnpm --recursive test",
     "test:integration": "pnpm --filter @devconnect/api test:integration",
+    "test:coverage": "pnpm --filter @devconnect/shared test:coverage && pnpm --filter @devconnect/api test:coverage",
     "test:e2e": "pnpm build && pnpm --filter @devconnect/e2e browser",
     "e2e:serve": "pnpm --filter @devconnect/e2e serve",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",

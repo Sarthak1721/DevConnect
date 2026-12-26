@@ -7,6 +7,7 @@ import { testDatabaseUrl, testRedisUrl } from './tests/test-database.ts';
 // Redis (database 1). Locally: `pnpm infra:up` first. In CI, both run as service containers.
 export default defineConfig({
   test: {
+    name: 'integration',
     environment: 'node',
     include: ['tests/integration/**/*.test.ts'],
     // Once per run: wipe the test database and apply all migrations.

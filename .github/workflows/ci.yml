@@ -1,11 +1,10 @@
-# Continuous Integration: every push and pull request to main/develop must pass these checks.
+# Continuous Integration: every pull request, and every push to main/develop, must pass these checks.
 name: CI
 
 on:
   push:
     branches: [main, develop]
   pull_request:
-    branches: [main, develop]
 
 # Least privilege: this workflow only needs to read the code.
 permissions:
@@ -21,6 +20,7 @@ env:
 
 jobs:
   verify:
+    # The rules of main and develop ask for both jobs by these names.
     name: Format, lint, typecheck, test, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -88,11 +88,12 @@ jobs:
           git status --porcelain apps/api/src/db/migrations
           test -z "$(git status --porcelain apps/api/src/db/migrations)"
 
-      - name: Unit tests
-        run: pnpm test
+      # Fails too when less of the code is reached than before (the thresholds in the Vitest configs).
+      - name: Unit and integration tests of the API and the shared package, with coverage
+        run: pnpm test:coverage
 
-      - name: Integration tests (PostgreSQL 18 + Redis)
-        run: pnpm test:integration
+      - name: Unit tests of the web app
+        run: pnpm --filter @devconnect/web test
 
       - name: Build
         run: pnpm build
@@ -101,3 +102,68 @@ jobs:
       # (docs/adr/0008). Last, so a new advisory doesn't hide the other results.
       - name: Audit dependencies
         run: pnpm audit
+
+  # The built app in Chrome, Firefox and WebKit (docs/testing.md), at the same time as the job above.
+  browser-tests:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # As above. The tests make a database of their own on this server.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: devconnect
+          POSTGRES_PASSWORD: devconnect
+          POSTGRES_DB: devconnect_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U devconnect -d devconnect_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pnpm (version taken from "packageManager" in package.json)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js (version taken from .nvmrc) with a pnpm download cache
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies exactly as locked
+        run: pnpm install --frozen-lockfile
+
+      # Playwright's own builds of the browsers, and the system libraries they need.
+      - name: Install the browsers
+        run: pnpm --filter @devconnect/e2e exec playwright install --with-deps chromium firefox webkit
+
+      - name: Build, then test in every browser
+        run: pnpm test:e2e
+
+      # What the page looked like, step by step. Everybody in it is made up.
+      - name: Keep the report of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-tests
+          path: |
+            apps/e2e/playwright-report
+            apps/e2e/test-results
+          retention-days: 7
