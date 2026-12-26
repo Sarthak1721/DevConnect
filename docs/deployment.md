@@ -1364,6 +1364,15 @@ Findings:
 - **`TimeoutError` with `VercelRemoteCacheHandler: Failed to set …` in Vercel's log,** for a page that was
   served. Vercel paused the function during a background refresh. Harmless: the next visit refreshes again.
   Seen once, on `/explore`, on 2026-12-25.
+- **A new colour or class is missing on the live site, but not locally.** The stylesheet was built from an old
+  `globals.css`. Since Next.js 16.3 `next build` keeps a cache in `.next/cache/turbopack`, and Vercel brings it back
+  for the next build. When packages and `globals.css` change together, `@tailwindcss/turbopack` 4.3.3 then reads the
+  old text. The reviewer reproduced it 8 of 8 times with the release before Phase 13 and this one: the text on the
+  orange buttons lost its colour (contrast 3.32 light, 1.9 dark). `turbopackFileSystemCacheForBuild: false` in
+  `apps/web/next.config.ts` turns that cache off (right 3 of 3 times), for a few seconds more per build. Known
+  upstream: [vercel/next.js#100326](https://github.com/vercel/next.js/issues/100326) and
+  [tailwindlabs/tailwindcss#20584](https://github.com/tailwindlabs/tailwindcss/issues/20584); Tailwind's half is
+  fixed in 4.3.5. If it ever happens again: Vercel → Deployments → Redeploy, without the existing build cache.
 
 ## What Phase 16 changes
 
