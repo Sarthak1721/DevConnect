@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Share picture</title>
+    <link rel="stylesheet" href="design.css" />
+    <style>
+      body {
+        font-family: 'Atkinson Hyperlegible Next';
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      style="position: relative; width: 1200px; height: 630px; overflow: hidden; background: #fff"
+    >
+      <svg width="1200" height="630" fill="none" style="position: absolute; left: 0; top: 0">
+        <path
+          d="M136 0V630M136 470v20a40 40 0 0 0 40 40h50"
+          stroke="#0fa35c"
+          stroke-width="16"
+          stroke-linecap="round"
+        />
+      </svg>
+      <div
+        style="
+          position: absolute;
+          left: 88px;
+          top: 64px;
+          width: 96px;
+          height: 96px;
+          border-radius: 50%;
+          background: #0fa35c;
+          color: #0b0b0c;
+          outline: 12px solid #fff;
+          display: grid;
+          place-items: center;
+          font-size: 38px;
+          font-weight: 800;
+        "
+      >
+        TS
+      </div>
+      <div style="position: absolute; left: 250px; top: 84px; width: 880px">
+        <div style="font-size: 40px; font-weight: 800; letter-spacing: -0.02em">Tomás Silva</div>
+        <div style="font-size: 46px; line-height: 1.28; margin-top: 26px">
+          Small win: moved a hot loop from HashMap to a sorted Vec with binary search. For 200 keys
+          the branch predictor likes it better than the hash does.
+        </div>
+      </div>
+      <div
+        style="
+          position: absolute;
+          left: 250px;
+          right: 72px;
+          bottom: 54px;
+          display: flex;
+          justify-content: space-between;
+          font-size: 30px;
+        "
+      >
+        <b style="letter-spacing: -0.03em">DevConnect</b
+        ><span style="color: #54565d">@tomas-s</span>
+      </div>
+    </div>
+  </body>
+</html>

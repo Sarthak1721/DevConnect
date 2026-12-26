@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Start page</title>
+    <link rel="stylesheet" href="design.css" />
+  </head>
+  <body>
+    <div class="dc light">
+      <header class="top">
+        <a class="logo" href="start.html">
+          <svg
+            aria-hidden="true"
+            width="26"
+            height="26"
+            viewBox="0 0 26 26"
+            fill="none"
+            stroke-width="4"
+            stroke-linecap="round"
+          >
+            <path d="M7 3v20" stroke="var(--ink)" />
+            <path d="M7 18v-1a5 5 0 0 1 5-5h2a5 5 0 0 0 5-5V6" stroke="var(--coral)" />
+            <circle cx="19" cy="5" r="3.500" fill="var(--coral)" /></svg
+          >DevConnect</a
+        >
+        <nav class="nav" aria-label="Main">
+          <a href="feed.html">Explore</a>
+          <a href="search.html">Search</a>
+        </nav>
+        <div class="right">
+          <span style="position: relative">
+            <button class="btn quiet icon" aria-label="Appearance" aria-expanded="false">
+              <svg
+                aria-hidden="true"
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.800"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                style="flex: none"
+              >
+                <circle cx="12" cy="12" r="8.500" />
+                <path d="M12 3.500v17a8.500 8.500 0 0 0 0-17z" fill="currentColor" />
+              </svg>
+            </button>
+          </span>
+          <a class="btn quiet" href="signin.html">Sign in</a>
+          <a class="btn go wide-only" href="signin.html">Create an account</a>
+        </div>
+      </header>
+      <main>
+        <section class="hero">
+          <div class="wrap" style="min-height: 790px; padding-top: 54px">
+            <svg
+              class="fan"
+              aria-hidden="true"
+              width="1"
+              height="790"
+              fill="none"
+              stroke-width="10"
+            >
+              <path
+                pathLength="1"
+                d="M3000 92H802A112 112 0 0 0 690 204V596A40 40 0 0 1 650 636H196A112 112 0 0 0 84 748V791"
+                stroke="var(--coral)"
+                style="animation-delay: 0ms"
+              />
+              <path
+                pathLength="1"
+                d="M3000 184H802A94 94 0 0 0 708 278V596A58 58 0 0 1 650 654H196A94 94 0 0 0 102 748V791"
+                stroke="var(--blue)"
+                style="animation-delay: 60ms"
+              />
+              <path
+                pathLength="1"
+                d="M3000 276H802A76 76 0 0 0 726 352V596A76 76 0 0 1 650 672H196A76 76 0 0 0 120 748V791"
+                stroke="var(--amber)"
+                style="animation-delay: 120ms"
+              />
+              <path
+                pathLength="1"
+                d="M3000 368H802A58 58 0 0 0 744 426V596A94 94 0 0 1 650 690H196A58 58 0 0 0 138 748V791"
+                stroke="var(--green)"
+                style="animation-delay: 180ms"
+              />
+              <path
+                pathLength="1"
+                d="M3000 460H802A40 40 0 0 0 762 500V596A112 112 0 0 1 650 708H196A40 40 0 0 0 156 748V791"
+                stroke="var(--violet)"
+                style="animation-delay: 240ms"
+              />
+            </svg>
+            <a class="station" href="#" style="left: 800px; top: 67px">
+              <span
+                class="face"
+                aria-hidden="true"
+                style="--hue: var(--coral); --on: var(--on-coral)"
+                >13</span
+              >
+              <span style="margin-top: -27px">
+                <b>Testing</b>
+                <br />
+                <span>1,572 automated tests</span>
+              </span>
+            </a>
+            <a class="station" href="#" style="left: 874px; top: 159px">
+              <span class="face" aria-hidden="true" style="--hue: var(--blue); --on: var(--on-blue)"
+                >12</span
+              >
+              <span style="margin-top: -27px">
+                <b>Security</b>
+                <br />
+                <span>Limits, and a strict content policy</span>
+              </span>
+            </a>
+            <a class="station" href="#" style="left: 822px; top: 251px">
+              <span
+                class="face"
+                aria-hidden="true"
+                style="--hue: var(--amber); --on: var(--on-amber)"
+                >6</span
+              >
+              <span style="margin-top: -27px">
+                <b>Posts</b>
+                <br />
+                <span>Code that stays code</span>
+              </span>
+            </a>
+            <a class="station" href="#" style="left: 896px; top: 343px">
+              <span
+                class="face"
+                aria-hidden="true"
+                style="--hue: var(--green); --on: var(--on-green)"
+                >5</span
+              >
+              <span style="margin-top: -27px">
+                <b>GitHub</b>
+                <br />
+                <span>Repositories that are really yours</span>
+              </span>
+            </a>
+            <a class="station" href="#" style="left: 840px; top: 435px">
+              <span
+                class="face"
+                aria-hidden="true"
+                style="--hue: var(--violet); --on: var(--on-violet)"
+                >4</span
+              >
+              <span style="margin-top: -27px">
+                <b>Profiles</b>
+                <br />
+                <span>One page for every developer</span>
+              </span>
+            </a>
+            <div
+              style="
+                position: relative;
+                max-width: 600px;
+                display: flex;
+                flex-direction: column;
+                gap: 26px;
+                align-items: flex-start;
+              "
+            >
+              <h1>A home for developers to show their work</h1>
+              <p class="lead">
+                A profile with your real GitHub projects, and a feed of what you are building.
+              </p>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap">
+                <a class="btn go" href="signin.html">Create an account</a>
+                <a class="btn" href="feed.html" style="background: var(--bg)"
+                  >Read the latest posts</a
+                >
+              </div>
+            </div>
+          </div>
+          <p
+            class="caption soft small"
+            style="
+              position: absolute;
+              right: max(56px, calc(50vw - 584px));
+              top: 556px;
+              width: 330px;
+            "
+          >
+            These lines are real: DevConnect's own branches, by phase. Each one leads to what it
+            built.
+          </p>
+        </section>
+        <section class="stop" style="--hue: var(--violet); --on: var(--on-violet)">
+          <div class="wrap">
+            <span class="pass" style="left: 79px; --hue: var(--coral); --on: var(--on-coral)">
+            </span>
+            <span class="pass" style="left: 97px; --hue: var(--blue); --on: var(--on-blue)"> </span>
+            <span class="pass" style="left: 115px; --hue: var(--amber); --on: var(--on-amber)">
+            </span>
+            <span class="pass" style="left: 133px; --hue: var(--green); --on: var(--on-green)">
+            </span>
+            <svg
+              aria-hidden="true"
+              width="1"
+              height="1"
+              fill="none"
+              stroke="var(--hue)"
+              stroke-width="10"
+              style="position: absolute; left: 0; top: 0; overflow: visible"
+            >
+              <path d="M156 -1V9A40 40 0 0 0 196 49H212" />
+              <circle cx="222" cy="49" r="12" fill="var(--bg)" stroke-width="9" />
+            </svg>
+            <div class="words">
+              <h2>Your career as branches</h2>
+              <p class="soft">
+                Studies, jobs and projects on one map. It is clear at a glance what happened when.
+              </p>
+            </div>
+            <div class="show">
+              <span class="example">Example</span>
+              <div aria-hidden="true" style="position: relative; height: 198px">
+                <div
+                  style="
+                    position: absolute;
+                    left: calc(85.431% - 1px);
+                    top: 18px;
+                    width: 2px;
+                    height: 138px;
+                    background: var(--rail);
+                  "
+                ></div>
+                <div
+                  class="soft"
+                  style="
+                    position: absolute;
+                    left: 85.431%;
+                    top: 0;
+                    transform: translateX(-50%);
+                    font-size: 15px;
+                    line-height: 16px;
+                  "
+                >
+                  today
+                </div>
+                <div
+                  style="
+                    position: absolute;
+                    left: calc(5.721% - 4px);
+                    top: 40px;
+                    width: calc(79.71% + 4px);
+                    height: 92px;
+                    border: 0 solid var(--blue);
+                    border-top-width: 8px;
+                    border-left-width: 8px;
+                    border-right-width: 0px;
+                    border-radius: 28px 0px 0 0;
+                  "
+                ></div>
+                <svg
+                  width="28"
+                  height="28"
+                  viewBox="0 0 28 28"
+                  fill="none"
+                  stroke="var(--blue)"
+                  stroke-width="8"
+                  style="position: absolute; top: 132px; left: calc(5.721% - 24px)"
+                >
+                  <path d="M0 24A24 24 0 0 0 24 0" />
+                </svg>
+                <div
+                  style="
+                    position: absolute;
+                    top: 41px;
+                    left: calc(85.431% + 18px);
+                    width: calc(11.823% - 18px);
+                    height: 6px;
+                    background: radial-gradient(circle, var(--blue) 2.9px, transparent 3.4px) 0
+                      0/16px 6px space no-repeat;
+                  "
+                ></div>
+                <div
+                  style="
+                    position: absolute;
+                    top: 32px;
+                    left: calc(85.431% - 12px);
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 50%;
+                    background: var(--bg);
+                    border: 6px solid var(--blue);
+                  "
+                ></div>
+                <div
+                  class="name"
+                  style="
+                    position: absolute;
+                    left: calc(5.721% + 28px);
+                    top: 10px;
+                    white-space: nowrap;
+                    font-size: 16px;
+                    line-height: 20px;
+                    background: var(--bg);
+                  "
+                >
+                  <b>BTech Electronics</b> <span class="soft">Pune University</span>
+                </div>
+                <div
+                  style="
+                    position: absolute;
+                    left: calc(53.394% - 4px);
+                    top: 96px;
+                    width: calc(17.162% + 4px);
+                    height: 36px;
+                    border: 0 solid var(--coral);
+                    border-top-width: 8px;
+                    border-left-width: 8px;
+                    border-right-width: 0px;
+                    border-radius: 28px 0px 0 0;
+                  "
+                ></div>
+                <svg
+                  width="28"
+                  height="28"
+                  viewBox="0 0 28 28"
+                  fill="none"
+                  stroke="var(--coral)"
+                  stroke-width="8"
+                  style="position: absolute; top: 132px; left: calc(53.394% - 24px)"
+                >
+                  <path d="M0 24A24 24 0 0 0 24 0" />
+                </svg>
+                <div
+                  class="name"
+                  style="
+                    position: absolute;
+                    right: calc(46.606% + 14px);
+                    top: 90px;
+                    white-space: nowrap;
+                    font-size: 16px;
+                    line-height: 20px;
+                    background: var(--bg);
+                  "
+                >
+                  <b>Teaching assistant</b>
+                </div>
+                <div
+                  style="
+                    position: absolute;
+                    left: calc(70.557% - 0px);
+                    top: 96px;
+                    width: calc(14.874% + 0px);
+                    height: 36px;
+                    border: 0 solid var(--green);
+                    border-top-width: 8px;
+                    border-left-width: 0px;
+                    border-right-width: 0px;
+                    border-radius: 0px 0px 0 0;
+                  "
+                ></div>
+                <div
+                  style="
+                    position: absolute;
+                    top: 88px;
+                    left: calc(85.431% - 12px);
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 50%;
+                    background: var(--bg);
+                    border: 6px solid var(--green);
+                  "
+                ></div>
+                <div
+                  style="
+                    position: absolute;
+                    top: 90px;
+                    left: calc(70.557% - 10px);
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 50%;
+                    background: var(--bg);
+                    border: 5px solid var(--ink);
+                  "
+                ></div>
+                <div
+                  class="name"
+                  style="
+                    position: absolute;
+                    left: calc(70.557% + 16px);
+                    top: 66px;
+                    white-space: nowrap;
+                    font-size: 16px;
+                    line-height: 20px;
+                    background: var(--bg);
+                  "
+                >
+                  <b>Backend intern</b>
+                </div>
+                <div
+                  style="
+                    position: absolute;
+                    left: 0;
+                    width: 85.431%;
+                    top: 152px;
+                    height: 8px;
+                    border-radius: 8px;
+                    background: var(--ink);
+                  "
+                ></div>
+                <div
+                  style="
+                    position: absolute;
+                    top: 146px;
+                    left: calc(67.696% - 10px);
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 50%;
+                    background: var(--bg);
+                    border: 5px solid var(--ink);
+                  "
+                ></div>
+                <div
+                  style="
+                    position: absolute;
+                    top: 146px;
+                    left: calc(75.324% - 10px);
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 50%;
+                    background: var(--bg);
+                    border: 5px solid var(--ink);
+                  "
+                ></div>
+                <div
+                  style="
+                    position: absolute;
+                    top: 146px;
+                    left: calc(80.282% - 10px);
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 50%;
+                    background: var(--bg);
+                    border: 5px solid var(--ink);
+                  "
+                ></div>
+                <div
+                  style="
+                    position: absolute;
+                    top: 146px;
+                    left: calc(85.24% - 10px);
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 50%;
+                    background: var(--bg);
+                    border: 5px solid var(--ink);
+                  "
+                ></div>
+                <div
+                  class="soft"
+                  style="
+                    position: absolute;
+                    left: 17.162%;
+                    top: 174px;
+                    transform: translateX(-50%);
+                    font-size: 15px;
+                    line-height: 20px;
+                  "
+                >
+                  2024
+                </div>
+                <div
+                  class="soft"
+                  style="
+                    position: absolute;
+                    left: 40.046%;
+                    top: 174px;
+                    transform: translateX(-50%);
+                    font-size: 15px;
+                    line-height: 20px;
+                  "
+                >
+                  2025
+                </div>
+                <div
+                  class="soft"
+                  style="
+                    position: absolute;
+                    left: 62.929%;
+                    top: 174px;
+                    transform: translateX(-50%);
+                    font-size: 15px;
+                    line-height: 20px;
+                  "
+                >
+                  2026
+                </div>
+                <div
+                  class="soft"
+                  style="
+                    position: absolute;
+                    left: 85.812%;
+                    top: 174px;
+                    transform: translateX(-50%);
+                    font-size: 15px;
+                    line-height: 20px;
+                  "
+                >
+                  2027
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="stop" style="--hue: var(--green); --on: var(--on-green)">
+          <div class="wrap">
+            <span class="pass" style="left: 79px; --hue: var(--coral); --on: var(--on-coral)">
+            </span>
+            <span class="pass" style="left: 97px; --hue: var(--blue); --on: var(--on-blue)"> </span>
+            <span class="pass" style="left: 115px; --hue: var(--amber); --on: var(--on-amber)">
+            </span>
+            <svg
+              aria-hidden="true"
+              width="1"
+              height="1"
+              fill="none"
+              stroke="var(--hue)"
+              stroke-width="10"
+              style="position: absolute; left: 0; top: 0; overflow: visible"
+            >
+              <path d="M138 -1V9A40 40 0 0 0 178 49H212" />
+              <circle cx="222" cy="49" r="12" fill="var(--bg)" stroke-width="9" />
+            </svg>
+            <div class="words">
+              <h2>Projects, checked with GitHub</h2>
+              <p class="soft">
+                Link your account. DevConnect shows your own repositories and says that they are
+                really yours.
+              </p>
+            </div>
+            <div class="show">
+              <span class="example">Example</span>
+              <div style="display: grid; gap: 10px">
+                <a class="repo" href="#">
+                  <span
+                    class="dot"
+                    style="--hue: var(--blue); --on: var(--on-blue); width: 12px; height: 12px"
+                  >
+                  </span>
+                  <b>payments-ledger</b>
+                  <span class="soft small">TypeScript, 18 stars</span>
+                  <span class="soft about"
+                    >Double-entry bookkeeping. A transfer can be repeated and is booked once.</span
+                  >
+                </a>
+                <a class="repo" href="#">
+                  <span
+                    class="dot"
+                    style="--hue: var(--amber); --on: var(--on-amber); width: 12px; height: 12px"
+                  >
+                  </span>
+                  <b>keyset-demo</b>
+                  <span class="soft small">SQL, 7 stars</span>
+                  <span class="soft about"
+                    >Page 500 as fast as page 1, with the numbers to prove it.</span
+                  >
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="stop" style="--hue: var(--amber); --on: var(--on-amber)">
+          <div class="wrap">
+            <span class="pass" style="left: 79px; --hue: var(--coral); --on: var(--on-coral)">
+            </span>
+            <span class="pass" style="left: 97px; --hue: var(--blue); --on: var(--on-blue)"> </span>
+            <svg
+              aria-hidden="true"
+              width="1"
+              height="1"
+              fill="none"
+              stroke="var(--hue)"
+              stroke-width="10"
+              style="position: absolute; left: 0; top: 0; overflow: visible"
+            >
+              <path d="M120 -1V9A40 40 0 0 0 160 49H212" />
+              <circle cx="222" cy="49" r="12" fill="var(--bg)" stroke-width="9" />
+            </svg>
+            <div class="words">
+              <h2>Posts with real code</h2>
+              <p class="soft">
+                Short notes about what you built and what went wrong, with code that stays readable.
+              </p>
+            </div>
+            <div class="show">
+              <span class="example">Example</span>
+              <p class="text" style="margin-bottom: 14px">
+                Small win: moved a hot loop from <code>HashMap</code> to a sorted
+                <code>Vec</code> with binary search. For 200 keys the branch predictor likes it
+                better than the hash does.
+              </p>
+              <figure>
+                <figcaption>
+                  rust<button
+                    class="act"
+                    style="height: 36px; font-size: 14px"
+                    aria-label="Copy the code"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.800"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      style="flex: none"
+                    >
+                      <rect x="8.500" y="8.500" width="11" height="11" rx="1.500" />
+                      <path d="M15.500 8.500v-4h-11v11h4" /></svg
+                    >Copy
+                  </button>
+                </figcaption>
+                <pre
+                  tabindex="0"
+                ><code><span class="keyword">let</span> i = keys.<span class="name-of">binary_search</span>(&amp;needle);
+<span class="keyword">match</span> i {
+    <span class="keyword">Ok</span>(at) =&gt; <span class="keyword">Some</span>(&amp;values[at]),
+    <span class="keyword">Err</span>(_) =&gt; <span class="keyword">None</span>,
+}</code></pre>
+              </figure>
+            </div>
+          </div>
+        </section>
+        <section class="band">
+          <div
+            class="wrap"
+            style="
+              position: relative;
+              padding-left: 256px;
+              padding-block: 56px;
+              display: flex;
+              flex-wrap: wrap;
+              gap: 34px 56px;
+            "
+          >
+            <svg
+              aria-hidden="true"
+              width="1"
+              height="1"
+              fill="none"
+              stroke-width="10"
+              style="position: absolute; left: 0; top: 0; overflow: visible"
+            >
+              <path d="M84 -2V44A40 40 0 0 0 124 84H222" stroke="var(--coral)" />
+              <path d="M102 -2V44A22 22 0 0 0 124 66H222" stroke="var(--blue)" />
+              <rect
+                x="210"
+                y="54"
+                width="24"
+                height="42"
+                rx="12"
+                fill="var(--ink)"
+                stroke="var(--bg)"
+                stroke-width="6"
+              />
+            </svg>
+            <div
+              class="words"
+              style="
+                flex: 1 1 280px;
+                max-width: 330px;
+                display: flex;
+                flex-direction: column;
+                gap: 18px;
+                align-items: flex-start;
+              "
+            >
+              <h2 style="font-size: 40px">Built in the open, and measured</h2>
+              <p class="soft">
+                DevConnect is a portfolio project. Its code, its decisions and its numbers are
+                public.
+              </p>
+              <a class="btn" href="#">Read the source code</a>
+            </div>
+            <div
+              style="
+                flex: 999 1 480px;
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 26px 30px;
+                align-content: start;
+              "
+            >
+              <div>
+                <strong
+                  style="
+                    font-size: 68px;
+                    line-height: 0.95;
+                    letter-spacing: -0.05em;
+                    font-weight: 800;
+                    display: block;
+                  "
+                  >875</strong
+                >
+                <span class="soft">unit tests</span>
+              </div>
+              <div>
+                <strong
+                  style="
+                    font-size: 68px;
+                    line-height: 0.95;
+                    letter-spacing: -0.05em;
+                    font-weight: 800;
+                    display: block;
+                  "
+                  >606</strong
+                >
+                <span class="soft">integration tests</span>
+              </div>
+              <div>
+                <strong
+                  style="
+                    font-size: 68px;
+                    line-height: 0.95;
+                    letter-spacing: -0.05em;
+                    font-weight: 800;
+                    display: block;
+                  "
+                  >91</strong
+                >
+                <span class="soft">browser tests</span>
+              </div>
+              <div>
+                <strong
+                  style="
+                    font-size: 68px;
+                    line-height: 0.95;
+                    letter-spacing: -0.05em;
+                    font-weight: 800;
+                    display: block;
+                  "
+                  >500</strong
+                >
+                <span class="soft">people at once on a tenth of a CPU</span>
+              </div>
+              <p class="soft small" style="grid-column: 1/-1">
+                Measured on 26 December 2026. API online, up for 2 hours.
+              </p>
+            </div>
+          </div>
+        </section>
+      </main>
+      <footer class="end" style="border: 0">
+        <div class="wrap">
+          <span>DevConnect, made by Sarthak Kankarej in Pune</span>
+          <span style="display: flex; gap: 22px">
+            <a href="#">Source code</a>
+            <a href="#">How it is built</a>
+          </span>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>
