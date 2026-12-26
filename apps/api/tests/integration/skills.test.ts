@@ -4,7 +4,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app';
 import { db } from '../../src/db/client';
-import { skills, userSkills } from '../../src/db/schema';
+import { skills, users, userSkills } from '../../src/db/schema';
 import { resetDatabase, withFailingWrites } from '../helpers/db';
 import { accessTokenFor, createUser } from '../helpers/factories';
 
@@ -39,6 +39,17 @@ describe('PUT /api/v1/users/me/skills', () => {
     const response = await request(app).put('/api/v1/users/me/skills').send({ skills: [] });
 
     expect(response.status).toBe(401);
+  });
+
+  it('answers 401 when the account behind a valid token no longer exists', async () => {
+    const user = await createUser();
+    await db.delete(users).where(eq(users.id, user.id));
+
+    const response = await putSkills(user.id, { skills: ['Rust'] });
+
+    expect(response.status).toBe(401);
+    expect(apiErrorSchema.parse(response.body).error.code).toBe('UNAUTHENTICATED');
+    expect(await vocabulary()).toEqual([]);
   });
 
   it('stores the list in the order given, at positions 0…n-1', async () => {

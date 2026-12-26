@@ -12,8 +12,13 @@ import { setTimeout as sleep } from 'node:timers/promises';
 export const FAKE_CLOUDINARY_PORT = 4012;
 
 /** Must match vitest.integration.config.ts. */
-const CLOUD_NAME = 'integration-tests';
-const AUTHORIZATION = `Basic ${Buffer.from('123456789012345:integration_tests_only_not_real').toString('base64')}`;
+export const FAKE_CLOUDINARY_ACCOUNT = {
+  cloudName: 'integration-tests',
+  apiKey: '123456789012345',
+  apiSecret: 'integration_tests_only_not_real',
+};
+const { cloudName: CLOUD_NAME, apiKey, apiSecret } = FAKE_CLOUDINARY_ACCOUNT;
+const AUTHORIZATION = `Basic ${Buffer.from(`${apiKey}:${apiSecret}`).toString('base64')}`;
 
 export type FakeMode =
   | 'ok'
@@ -36,8 +41,16 @@ export class FakeCloudinary {
   readonly destroys: { publicId: string; invalidate: string | null }[] = [];
   mode: FakeMode = 'ok';
   delayMs = 0;
+  /** Every request, also one that `mode` makes fail. */
+  calls = 0;
+  /** Public ids it won't delete: the answer is a 400, as for an id it finds invalid. */
+  readonly undeletable = new Set<string>();
 
-  constructor() {
+  /** Another port lets the browser tests run beside the integration tests. */
+  private readonly port: number;
+
+  constructor(port = FAKE_CLOUDINARY_PORT) {
+    this.port = port;
     this.server = createServer((req, res) => {
       this.handle(req, res).catch(() => res.destroy());
     });
@@ -46,7 +59,7 @@ export class FakeCloudinary {
   async start(): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       this.server.once('error', reject);
-      this.server.listen(FAKE_CLOUDINARY_PORT, '127.0.0.1', resolve);
+      this.server.listen(this.port, '127.0.0.1', resolve);
     });
   }
 
@@ -61,9 +74,12 @@ export class FakeCloudinary {
     this.destroys.length = 0;
     this.mode = 'ok';
     this.delayMs = 0;
+    this.calls = 0;
+    this.undeletable.clear();
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    this.calls += 1;
     const body = await buffer(req);
     const form = await new Response(body, {
       headers: { 'Content-Type': req.headers['content-type'] ?? '' },
@@ -85,6 +101,9 @@ export class FakeCloudinary {
     };
     const publicId = text('public_id') ?? '';
     if (req.url === `/v1_1/${CLOUD_NAME}/image/destroy`) {
+      if (this.undeletable.has(publicId)) {
+        return json(400, { error: { message: FAKE_CLOUDINARY_ERROR } });
+      }
       this.destroys.push({ publicId, invalidate: text('invalidate') });
       return json(200, { result: this.images.delete(publicId) ? 'ok' : 'not found' });
     }

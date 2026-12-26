@@ -10,7 +10,7 @@ import { githubAccounts, githubRepositories, unattachedImages, users } from '../
 import * as authService from '../../src/modules/auth/auth.service';
 import { imageCleaner } from '../../src/modules/images/image-cleaner';
 import { reserveImage, setAvatar, takeDueImages } from '../../src/modules/images/images.repository';
-import { resetDatabase, resetRedis, userCounts } from '../helpers/db';
+import { resetDatabase, resetRedis, userCounts, waitForLock } from '../helpers/db';
 import {
   accessTokenFor,
   createComment,
@@ -249,6 +249,21 @@ describe('deletions and other requests at the same moment', () => {
     }
     expect(await findCounterDrift(db)).toEqual([]);
   }, 60_000);
+
+  it('is refused when the password was changed on another device meanwhile', async () => {
+    const ada = await person();
+    const newHash = await oldHashOf(NEW_PASSWORD);
+
+    let deletion: ReturnType<typeof authService.deleteAccount> | undefined;
+    await db.transaction(async (tx) => {
+      await tx.update(users).set({ passwordHash: newHash }).where(eq(users.id, ada.id));
+      deletion = authService.deleteAccount(ada.id, PASSWORD);
+      await waitForLock(); // the old password was right when it was checked
+    });
+
+    expect((await deletion)?.outcome).toBe('wrong');
+    expect(await exists(ada.id)).toBe(true);
+  });
 
   it('runs again when Postgres ends it because of a deadlock', async () => {
     const [ada, bob] = [await person(), await person()];

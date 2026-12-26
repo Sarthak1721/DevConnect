@@ -43,6 +43,8 @@ new ADR that supersedes the old one and update the old one's status.
 | [0032](0032-prove-requests-come-through-vercel.md)       | Prove requests come through Vercel: a secret header                        | Accepted           |
 | [0033](0033-security-headers-for-pages.md)               | Security headers for pages: a static Content-Security-Policy               | Accepted           |
 | [0034](0034-password-change-and-account-deletion.md)     | Passwords and account deletion: one hash at a time, guarded writes         | Accepted           |
+| [0035](0035-browser-tests-against-the-built-app.md)      | Browser tests: the built app, behind a stand-in for Vercel                 | Accepted           |
+| [0036](0036-the-api-in-one-file.md)                      | The API in one file, for a faster cold start                               | Accepted           |
 
 ## Template
 

@@ -10,7 +10,9 @@ packages:
 catalog:
   '@types/node': ^24.19.1
   typescript: ~6.0.3 # typescript-eslint's type-aware rules support TypeScript < 6.1 (see docs/adr/0007)
-  vitest: ^5.0.3
+  # Exact, and always the same: the coverage package accepts only its own version of vitest.
+  '@vitest/coverage-v8': 5.0.3
+  vitest: 5.0.3
   zod: ^4.6.7
 
 # Supply-chain safety: a dependency may run install scripts only if it is allowed here.

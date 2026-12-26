@@ -14,6 +14,7 @@ import { TextField } from '@/components/ui/text-field';
 import { useRedirectWhenSignedIn } from '@/hooks/use-redirect-when-signed-in';
 import { register as registerAccount } from '@/lib/auth';
 import { showApiError } from '@/lib/form-errors';
+import { keepFieldFocus } from '@/lib/keep-field-focus';
 
 export function RegisterForm() {
   useRedirectWhenSignedIn();
@@ -44,7 +45,7 @@ export function RegisterForm() {
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
+    <form onSubmit={onSubmit} onMouseDown={keepFieldFocus} noValidate className="space-y-5">
       <TextField
         label="Name"
         autoComplete="name"
@@ -96,7 +97,7 @@ export function RegisterForm() {
       <button
         type="submit"
         disabled={isSubmitting}
-        className="w-full rounded-md bg-accent px-4 py-2 font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
+        className="w-full rounded-md bg-accent px-4 py-2 font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
       >
         {isSubmitting ? 'Creating your account…' : 'Create account'}
       </button>

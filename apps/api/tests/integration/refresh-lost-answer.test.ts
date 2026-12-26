@@ -78,6 +78,30 @@ describe('a lost refresh answer', () => {
     expect(await reasonFor(await refreshed(next, 'rotation'))).toBe('ok: rotation');
   });
 
+  it('forgives one in the middle of a session: only what came after counts', async () => {
+    const { token: first, familyId } = await startSession();
+    const second = await refreshed(first);
+    await pass(familyId, 60);
+    await refreshed(second, 'rotation'); // this answer never arrives
+    await pass(familyId, 60);
+
+    // The first token was used too, but that was before the second one.
+    await refreshed(second, 'lost_answer');
+  });
+
+  it("leaves the person's other device and everybody else alone", async () => {
+    const { token, familyId, userId } = await startSession();
+    await refreshed(token);
+    await pass(familyId, 60);
+    // Both signed in after the rotation, and neither has refreshed yet.
+    const [otherDevice, stranger] = [await startSession(userId), await startSession()];
+
+    await refreshed(token, 'lost_answer');
+
+    await refreshed(otherDevice.token, 'rotation');
+    await refreshed(stranger.token, 'rotation');
+  });
+
   it('forgives four lost answers in a row', async () => {
     const { token, familyId } = await startSession();
     await refreshed(token);

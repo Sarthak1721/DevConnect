@@ -441,6 +441,18 @@ describe('post lists', () => {
     expect(body.meta.nextCursor).toBeNull();
   });
 
+  it("lists an author's posts newest first, whatever order they were stored in", async () => {
+    const ada = await createUser({ username: 'ada' });
+    for (const day of [2, 3, 1]) {
+      const createdAt = new Date(Date.UTC(2026, 11, day));
+      await createPost(ada.id, { content: `day ${day}`, createdAt });
+    }
+
+    const pages = await allPages('/api/v1/users/ada/posts', 2);
+
+    expect(pages.flat().map((post) => post.content)).toEqual(['day 3', 'day 2', 'day 1']);
+  });
+
   it('pages through an author without gaps or repeats', async () => {
     const ada = await createUser({ username: 'ada' });
     const createdAt = new Date('2026-12-19T09:30:00.123Z');

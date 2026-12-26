@@ -16,7 +16,7 @@ export function HomeActions() {
     return (
       <Link
         href="/feed"
-        className="inline-flex h-10 items-center rounded-md bg-accent px-4 font-medium text-white hover:opacity-90"
+        className="inline-flex h-10 items-center rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-hover"
       >
         Continue as @{session.user.username}
       </Link>
@@ -27,7 +27,7 @@ export function HomeActions() {
     <div className="flex flex-wrap gap-3">
       <Link
         href="/register"
-        className="inline-flex h-10 items-center rounded-md bg-accent px-4 font-medium text-white hover:opacity-90"
+        className="inline-flex h-10 items-center rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-hover"
       >
         Create an account
       </Link>

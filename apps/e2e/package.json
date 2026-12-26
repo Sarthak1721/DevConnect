@@ -1,0 +1,18 @@
+{
+  "name": "@devconnect/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser tests: the built app in Chrome, Firefox and Safari's engine (docs/testing.md)",
+  "scripts": {
+    "browser": "playwright test",
+    "serve": "node servers/start.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

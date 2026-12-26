@@ -31,11 +31,15 @@ function PostPageCard({ initial }: { initial: Post }) {
   const viewerOf = usePostStates([[post.id]]);
 
   return (
-    <PostCard
-      post={post}
-      viewer={viewerOf(post.id)}
-      onSaved={setPost}
-      onDeleteFinished={() => router.replace(afterDeletePath(post.author.username))}
-    />
+    <>
+      {/* Every page has one main heading: people with a screen reader jump to it. */}
+      <h1 className="sr-only">Post by {post.author.name}</h1>
+      <PostCard
+        post={post}
+        viewer={viewerOf(post.id)}
+        onSaved={setPost}
+        onDeleteFinished={() => router.replace(afterDeletePath(post.author.username))}
+      />
+    </>
   );
 }

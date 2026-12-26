@@ -20,6 +20,9 @@
     "typecheck": "pnpm --recursive typecheck",
     "test": "pnpm --recursive test",
     "test:integration": "pnpm --filter @devconnect/api test:integration",
+    "test:coverage": "pnpm --filter @devconnect/shared test:coverage && pnpm --filter @devconnect/api test:coverage",
+    "test:e2e": "pnpm build && pnpm --filter @devconnect/e2e browser",
+    "e2e:serve": "pnpm --filter @devconnect/e2e serve",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
     "infra:up": "docker compose up --detach --wait",
     "infra:down": "docker compose down",
@@ -34,7 +37,8 @@
     "bench:likes": "pnpm --filter @devconnect/api bench:likes",
     "bench:feed": "pnpm --filter @devconnect/api bench:feed",
     "bench:search": "pnpm --filter @devconnect/api bench:search",
-    "bench:images": "pnpm --filter @devconnect/api bench:images"
+    "bench:images": "pnpm --filter @devconnect/api bench:images",
+    "load-test": "pnpm --filter @devconnect/api load-test"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

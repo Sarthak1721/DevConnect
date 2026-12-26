@@ -1,0 +1,89 @@
+# How many people can use the API at once, with the limits of Render's free plan (docs/testing.md)?
+# Evidence, not a gate: the machines GitHub lends us differ, so no number here fails a pull request.
+name: Load test
+
+on:
+  # By hand: Actions → Load test → Run workflow.
+  workflow_dispatch:
+  # And when the test itself changes.
+  pull_request:
+    paths:
+      - apps/api/scripts/load-test.ts
+      - apps/api/scripts/load-test/**
+      - .github/workflows/load-test.yml
+
+# Least privilege: this workflow only needs to read the code.
+permissions:
+  contents: read
+
+concurrency:
+  group: load-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load-test:
+    name: Load test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: devconnect
+          POSTGRES_PASSWORD: devconnect
+          POSTGRES_DB: devconnect
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U devconnect -d devconnect"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    # Public values, valid for the two services above and nowhere else. The load test makes up its own key;
+    # the seed and the migrations only need one that is there.
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://devconnect:devconnect@127.0.0.1:5432/devconnect
+      REDIS_URL: redis://127.0.0.1:6379/0
+      JWT_ACCESS_SECRET: load-test-only-not-a-real-secret-0123456789abcdef
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pnpm (version taken from "packageManager" in package.json)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js (version taken from .nvmrc) with a pnpm download cache
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies exactly as locked
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the API
+        run: pnpm --filter @devconnect/api build
+
+      - name: Create the tables
+        run: pnpm db:migrate
+
+      - name: Fill them with 10,000 people and 100,000 posts
+        run: pnpm db:seed:large
+
+      - name: Let more and more people in
+        run: pnpm load-test
+        env:
+          LOAD_TEST_LIMITS: docker

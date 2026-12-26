@@ -30,7 +30,7 @@ type LinkedAccount = NonNullable<GithubStatus['account']>;
 type Announce = (notice: OutcomeNotice | null) => void;
 
 const primaryButton =
-  'rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60';
+  'rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60';
 const dangerButton =
   'rounded-md border border-danger px-3 py-1.5 text-sm font-medium text-danger hover:bg-canvas focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50';
 const alertBox = 'rounded-md border border-danger px-3 py-2 text-sm text-danger';

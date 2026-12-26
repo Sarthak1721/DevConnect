@@ -51,6 +51,21 @@ export function serializeError(value: unknown): unknown {
   return safe;
 }
 
+/**
+ * Readable, coloured one-liners while developing. pino-pretty runs in this process, as a stream: pino's
+ * usual way, a "transport", starts a worker thread from a file next to pino's own, and the build has no
+ * such file (docs/adr/0036). Loaded only here: production doesn't even have the package.
+ */
+const prettyStream =
+  env.NODE_ENV === 'development'
+    ? (await import('pino-pretty')).default({
+        colorize: true,
+        translateTime: 'SYS:HH:MM:ss',
+        // The message already says "GET /path → 200 (3 ms)"; hide the repeated fields.
+        ignore: 'pid,hostname,service,env,req,res,responseTime',
+      })
+    : undefined;
+
 export type LoggerOptions = {
   /** Defaults to LOG_LEVEL. */
   level?: string;
@@ -97,25 +112,10 @@ export function createLogger(options: LoggerOptions = {}) {
       ],
       censor: '[REDACTED]',
     },
-
-    // Readable, coloured one-liners while developing; full JSON everywhere else (tests,
-    // production). A custom destination always gets JSON.
-    ...(env.NODE_ENV === 'development' &&
-      options.destination === undefined && {
-        transport: {
-          target: 'pino-pretty',
-          options: {
-            colorize: true,
-            translateTime: 'SYS:HH:MM:ss',
-            // The message already says "GET /path → 200 (3 ms)"; hide the repeated fields.
-            ignore: 'pid,hostname,service,env,req,res,responseTime',
-          },
-        },
-      }),
   };
-  return options.destination === undefined
-    ? pino(pinoOptions)
-    : pino(pinoOptions, options.destination);
+  // Full JSON everywhere but in development. A custom destination always gets JSON.
+  const destination = options.destination ?? prettyStream;
+  return destination === undefined ? pino(pinoOptions) : pino(pinoOptions, destination);
 }
 
 /** The API's logger. */

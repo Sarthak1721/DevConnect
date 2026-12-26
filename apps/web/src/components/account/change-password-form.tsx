@@ -13,6 +13,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { PasswordField } from '@/components/ui/password-field';
 import { changePassword } from '@/lib/auth';
 import { showApiError } from '@/lib/form-errors';
+import { keepFieldFocus } from '@/lib/keep-field-focus';
 import { AccountEmail } from './account-email';
 
 export function ChangePasswordForm({ user }: { user: AuthUser }) {
@@ -61,7 +62,12 @@ export function ChangePasswordForm({ user }: { user: AuthUser }) {
         </p>
       </div>
 
-      <form onSubmit={(event) => void handleSubmit(submit)(event)} noValidate className="space-y-5">
+      <form
+        onSubmit={(event) => void handleSubmit(submit)(event)}
+        onMouseDown={keepFieldFocus}
+        noValidate
+        className="space-y-5"
+      >
         <AccountEmail user={user} />
         <PasswordField
           label="Current password"
@@ -91,7 +97,7 @@ export function ChangePasswordForm({ user }: { user: AuthUser }) {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="rounded-md bg-accent px-4 py-2 font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
+          className="rounded-md bg-accent px-4 py-2 font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
         >
           {isSubmitting ? 'Changing…' : 'Change password'}
         </button>

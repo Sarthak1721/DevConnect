@@ -12,6 +12,10 @@
   --color-muted: #6b6760;
   --color-line: #e5e2dc;
   --color-accent: #c2410c;
+  /* Text on the accent colour, and the accent under the mouse. Not opacity: fading a button fades its text
+     too, below the contrast of 4.5 that small text needs (WCAG 1.4.3). */
+  --color-on-accent: #ffffff;
+  --color-accent-hover: #9a3412;
   --color-success: #15803d;
   --color-danger: #b91c1c;
 }
@@ -24,6 +28,8 @@
     --color-muted: #a29e96;
     --color-line: #2e2c29;
     --color-accent: #fb923c;
+    --color-on-accent: #1c1b19;
+    --color-accent-hover: #fdba74;
     --color-success: #4ade80;
     --color-danger: #f87171;
   }

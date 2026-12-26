@@ -29,7 +29,7 @@ export function FollowButton({
       className={`${CONTROL} ${
         following
           ? 'border-line hover:bg-surface'
-          : 'border-accent bg-accent text-white hover:opacity-90'
+          : 'border-accent bg-accent text-on-accent hover:bg-accent-hover'
       }`}
     >
       {action}

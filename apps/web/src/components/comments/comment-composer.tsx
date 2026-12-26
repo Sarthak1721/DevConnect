@@ -7,7 +7,7 @@ import { createComment } from '@/lib/comments-api';
 import { commentErrorMessage, commentProblem } from './use-comment-actions';
 
 const PRIMARY =
-  'rounded-md bg-accent px-3 py-1 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60';
+  'rounded-md bg-accent px-3 py-1 text-sm font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60';
 const SECONDARY =
   'rounded-md border border-line px-3 py-1 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60';
 

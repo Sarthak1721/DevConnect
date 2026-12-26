@@ -49,6 +49,16 @@ describe('authenticate middleware', () => {
     },
   );
 
+  it('refuses even a valid token when the header is not exactly "Bearer <token>"', async () => {
+    const token = await signAccessToken(claims);
+
+    for (const header of [`Basic ${token}`, `Bearer ${token} more`]) {
+      const response = await request(app).get('/protected').set('Authorization', header);
+      expect(response.status).toBe(401);
+      expect(apiErrorSchema.parse(response.body).error.code).toBe('UNAUTHENTICATED');
+    }
+  });
+
   it('answers 401 TOKEN_EXPIRED to an expired token, so the web app knows to refresh', async () => {
     const expired = await new SignJWT({ sid: claims.sessionId })
       .setProtectedHeader({ alg: 'HS256', typ: 'at+jwt' })

@@ -19,7 +19,11 @@ export class FakePwned {
   readonly asked: string[] = [];
   mode: 'ok' | 'down' | 'slow' = 'ok';
 
-  constructor() {
+  /** Another port lets the browser tests run beside the integration tests. */
+  private readonly port: number;
+
+  constructor(port = FAKE_PWNED_PORT) {
+    this.port = port;
     this.server = createServer((req, res) => {
       this.handle(req.url ?? '', res);
     });
@@ -28,7 +32,7 @@ export class FakePwned {
   async start(): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       this.server.once('error', reject);
-      this.server.listen(FAKE_PWNED_PORT, '127.0.0.1', resolve);
+      this.server.listen(this.port, '127.0.0.1', resolve);
     });
   }
 

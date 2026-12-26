@@ -1,10 +1,11 @@
 import { apiErrorSchema, apiSuccessSchema, githubStatusSchema } from '@devconnect/shared';
 import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app';
 import { db } from '../../src/db/client';
-import { githubAccounts, githubRepositories } from '../../src/db/schema';
+import { githubAccounts, githubRepositories, users } from '../../src/db/schema';
+import { redis } from '../../src/lib/redis';
 import { resetDatabase, resetRedis } from '../helpers/db';
 import { accessTokenFor, createUser } from '../helpers/factories';
 import {
@@ -230,6 +231,42 @@ describe('POST /api/v1/users/me/github/sync', () => {
     expect(listing?.headers.accept).toBe('application/vnd.github+json');
     expect(listing?.headers['x-github-api-version']).toBe('2026-03-10');
     expect(listing?.headers.authorization).toMatch(/^Basic /);
+  });
+
+  it("answers 503 when Redis can't be reached: without the lock, GitHub isn't asked", async () => {
+    const ada = await linkedUser();
+    const before = await accountOf(ada.id);
+    vi.spyOn(redis, 'set').mockRejectedValueOnce(new Error('Redis is down'));
+
+    const response = await sync(ada.id);
+
+    expect(response.status).toBe(503);
+    expect(apiErrorSchema.parse(response.body).error.code).toBe('SERVICE_UNAVAILABLE');
+    expect(github.requests).toEqual([]);
+    expect(await accountOf(ada.id)).toEqual(before);
+  });
+
+  it.each([
+    [
+      'the GitHub account is unlinked',
+      (id: string) => db.delete(githubAccounts).where(eq(githubAccounts.userId, id)),
+    ],
+    ['the person deletes their account', (id: string) => db.delete(users).where(eq(users.id, id))],
+  ])('writes nothing when %s while GitHub is answering', async (_name, remove) => {
+    const ada = await linkedUser();
+    // Another list than before: a 304 would have nothing to write anyway.
+    github.repos.set(101, [{ id: 1004, name: 'telescope' }]);
+    github.reposDelayMs = 300;
+
+    const answer = sync(ada.id);
+    await vi.waitFor(() => {
+      expect(github.requestsTo('GET', '/users/ada-gh/repos')).toHaveLength(1);
+    });
+    await remove(ada.id);
+
+    expect((await answer).status).toBe(404);
+    expect(await db.$count(githubAccounts)).toBe(0);
+    expect(await db.$count(githubRepositories)).toBe(0);
   });
 
   it('answers 404 when no account is linked', async () => {

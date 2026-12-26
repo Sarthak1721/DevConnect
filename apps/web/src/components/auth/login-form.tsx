@@ -9,6 +9,7 @@ import { TextField } from '@/components/ui/text-field';
 import { useRedirectWhenSignedIn } from '@/hooks/use-redirect-when-signed-in';
 import { login } from '@/lib/auth';
 import { showApiError } from '@/lib/form-errors';
+import { keepFieldFocus } from '@/lib/keep-field-focus';
 
 /**
  * Validated in the browser with the same Zod schema the API uses (instant feedback), then by the
@@ -38,7 +39,7 @@ export function LoginForm() {
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
+    <form onSubmit={onSubmit} onMouseDown={keepFieldFocus} noValidate className="space-y-5">
       <TextField
         label="Email"
         type="email"
@@ -64,7 +65,7 @@ export function LoginForm() {
       <button
         type="submit"
         disabled={isSubmitting}
-        className="w-full rounded-md bg-accent px-4 py-2 font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
+        className="w-full rounded-md bg-accent px-4 py-2 font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
       >
         {isSubmitting ? 'Signing in…' : 'Sign in'}
       </button>

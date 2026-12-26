@@ -17,7 +17,7 @@ import { createApp } from '../../src/app';
 import { db } from '../../src/db/client';
 import { findCounterDrift } from '../../src/db/counter-drift';
 import { follows, profiles, users } from '../../src/db/schema';
-import { resetDatabase, resetRedis, userCounts } from '../helpers/db';
+import { resetDatabase, resetRedis, userCounts, waitForLock } from '../helpers/db';
 import { accessTokenFor, createPost, createUser, follow } from '../helpers/factories';
 
 const app = createApp();
@@ -223,6 +223,32 @@ describe('concurrent follows', () => {
     expect(responses.filter((response) => response.status === 201)).toHaveLength(1);
     expect(responses.filter((response) => response.status === 200)).toHaveLength(9);
     expect(await userCounts(linus.id)).toMatchObject({ followerCount: 1 });
+  });
+});
+
+describe('a follow while one of the two accounts is being deleted', () => {
+  /** Ada follows Linus. That request has begun, and waits, when the deletion is complete. */
+  async function followDuringDeletionOf(who: 'ada' | 'linus') {
+    const people = { ada: await createUser(), linus: await createUser() };
+    let answer: ReturnType<typeof put> | undefined;
+    await db.transaction(async (tx) => {
+      await tx.delete(users).where(eq(users.id, people[who].id));
+      answer = put(people.ada.id, people.linus.username);
+      await waitForLock();
+    });
+    return answer;
+  }
+
+  it('answers 404 when it was the person to follow', async () => {
+    const response = await followDuringDeletionOf('linus');
+    expect(response?.status).toBe(404);
+    expect(errorCode(response?.body)).toBe('NOT_FOUND');
+  });
+
+  it('answers 401 when it was their own account', async () => {
+    const response = await followDuringDeletionOf('ada');
+    expect(response?.status).toBe(401);
+    expect(errorCode(response?.body)).toBe('UNAUTHENTICATED');
   });
 });
 

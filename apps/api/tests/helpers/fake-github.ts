@@ -21,8 +21,11 @@ export const FAKE_GITHUB_ORIGIN = `http://127.0.0.1:${FAKE_GITHUB_PORT}`;
 export const FAKE_GITHUB_OTHER_ORIGIN = `http://localhost:${FAKE_GITHUB_PORT}`;
 
 /** Must match vitest.integration.config.ts. */
-const CLIENT_ID = 'Ov23liIntegrationTests';
-const CLIENT_SECRET = 'integration_tests_only_not_a_real_secret';
+export const FAKE_GITHUB_APP = {
+  clientId: 'Ov23liIntegrationTests',
+  clientSecret: 'integration_tests_only_not_a_real_secret',
+};
+const { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET } = FAKE_GITHUB_APP;
 
 export type FakeUser = { id: number; login: string };
 
@@ -49,6 +52,16 @@ export type RecordedRequest = {
 
 type IssuedCode = { userId: number; challenge: string; redirectUri: string; used: boolean };
 
+export type FakeGithubOptions = {
+  /** Another port lets the browser tests run beside the integration tests. */
+  port?: number;
+  /**
+   * An account number it doesn't know becomes an account with one repository, the moment it signs in. For the
+   * browser tests: they run in parallel, and each picks a random number instead of sharing a list.
+   */
+  inventAccounts?: boolean;
+};
+
 /** What the REST endpoints do: answer normally, or fail in one of GitHub's ways. */
 export type ApiMode = 'ok' | 'rate_limited' | 'secondary_rate_limited' | 'server_error';
 
@@ -74,7 +87,12 @@ export class FakeGithub {
   /** Delay before answering /users/{login}/repos, in ms (to make two syncs overlap). */
   reposDelayMs = 0;
 
-  constructor() {
+  private readonly port: number;
+  private readonly inventAccounts: boolean;
+
+  constructor({ port = FAKE_GITHUB_PORT, inventAccounts = false }: FakeGithubOptions = {}) {
+    this.port = port;
+    this.inventAccounts = inventAccounts;
     this.server = createServer((req, res) => {
       void this.handle(req, res).catch(() => {
         res.statusCode = 500;
@@ -86,7 +104,7 @@ export class FakeGithub {
   async start(): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       this.server.once('error', reject);
-      this.server.listen(FAKE_GITHUB_PORT, '127.0.0.1', () => {
+      this.server.listen(this.port, '127.0.0.1', () => {
         resolve();
       });
     });
@@ -245,9 +263,11 @@ export class FakeGithub {
         json(res, 400, { message: 'bad authorize request' });
         return;
       }
+      const userId = Number(params.get('as'));
+      if (this.inventAccounts && !this.users.has(userId)) this.inventAccount(userId);
       const code = randomBytes(10).toString('hex');
       this.codes.set(code, {
-        userId: Number(params.get('as')),
+        userId,
         challenge: params.get('code_challenge') ?? '',
         redirectUri,
         used: false,
@@ -255,6 +275,17 @@ export class FakeGithub {
       back.searchParams.set('code', code);
     }
     res.writeHead(302, { location: back.href }).end();
+  }
+
+  private inventAccount(id: number): void {
+    const repo = {
+      id,
+      name: `project-${id}`,
+      description: 'A small tool',
+      language: 'TypeScript',
+      stargazers_count: 7,
+    };
+    this.addUser({ id, login: `octo-${id}` }, [repo]);
   }
 
   private tokenEndpoint(req: IncomingMessage, body: string, res: ServerResponse): void {

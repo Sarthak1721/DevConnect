@@ -23,7 +23,7 @@ services:
     # and the filter installs only what the API needs (no Next.js, React, ...).
     buildCommand: corepack pnpm install --frozen-lockfile --filter @devconnect/api... && corepack pnpm --filter @devconnect/api build
     # Node directly rather than `pnpm start`: one process fewer, and SIGTERM reaches the API itself.
-    startCommand: node --enable-source-maps apps/api/dist/server.js
+    startCommand: node apps/api/dist/server.js
     # Liveness, not readiness: if the database is down, restarting the API wouldn't help.
     healthCheckPath: /api/v1/health
     envVars:
