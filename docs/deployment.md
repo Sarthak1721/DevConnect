@@ -70,7 +70,7 @@ a reason:
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `runtime: node`                                                                       | Render's native Node.js runtime, so no Dockerfile yet (that's Phase 15). The Node version comes from `.nvmrc`.                                                                                                                                                                                                                                                                                               |
 | `buildCommand`                                                                        | `corepack pnpm` runs exactly the pnpm in `packageManager` (12.11.2). `--filter @devconnect/api...` installs the API and what it depends on, not Next.js.                                                                                                                                                                                                                                                     |
-| `startCommand: node … dist/server.js`                                                 | No `pnpm start` wrapper: one process fewer on a 512 MB machine, and Render's `SIGTERM` reaches the API, which then shuts down gracefully.                                                                                                                                                                                                                                                                    |
+| `startCommand: node … dist/server.js`                                                 | No `pnpm start` wrapper: one process fewer on a 512 MB machine, and Render's `SIGTERM` reaches the API, which then shuts down gracefully. No `--enable-source-maps`: `server.js` turns them on itself, which starts faster ([ADR 0036](adr/0036-the-api-in-one-file.md)).                                                                                                                                    |
 | `healthCheckPath: /api/v1/health`                                                     | Liveness, not readiness: Render restarts instances that fail it, and restarting the API doesn't fix a database outage.                                                                                                                                                                                                                                                                                       |
 | `autoDeployTrigger: 'off'`                                                            | Migrations are applied by hand until Phase 16, so deploys are too: code must never go live before the schema it expects. Exception: a push to `main` that changes this service's settings in `render.yaml` deploys at once through the Blueprint sync, whatever `autoDeployTrigger` says; one that leaves the settings as they are, a comment-only change included, doesn't (finding 4, observed both ways). |
 | `TRUST_PROXY_HOPS: '4'`                                                               | Measured in check E: Render's internal proxy, Cloudflare, Vercel's proxy, then the visitor ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).                                                                                                                                                                                                                                                           |
@@ -1026,6 +1026,34 @@ the secret with its own calls. Then Render → Rollback, and Vercel → the prev
 | Like             | 13 ms                 |
 | Comment          | 18 ms                 |
 
+## Phase 13 release
+
+Phase 13 adds tests ([testing.md](testing.md)) and changes how the API starts: everything in one file, and quiet
+connections kept for 120 seconds ([ADR 0036](adr/0036-the-api-in-one-file.md)). **No migration, no new variable.**
+
+**1. Require both CI jobs.** GitHub → Settings → Rules → the ruleset of `develop` and `main` → "Require status
+checks to pass": add "Browser tests" next to "Format, lint, typecheck, test, build".
+
+**2. Release:** pull request `develop` → `main`, **Create a merge commit**. `render.yaml` has a new start command,
+so Render deploys by itself, as well as Vercel. If Render → Events shows nothing after two minutes, **Manual Deploy →
+Deploy latest commit**. Either way, check that it names the merge commit.
+
+**3. Check, on production:**
+
+1. Render's log: "listening", then "Database reachable". How long after "Running 'node …'"?
+2. `curl.exe -s "$web/api/v1/health"` says `"via":"edge"`, and `"$web/api/v1/health/ready"` answers `"status":"ready"`.
+3. Sign in, and upload a picture with a post: `argon2` and `sharp` are the two packages outside the bundle.
+4. Change the password of a throwaway account that is signed in in a second browser too, and **reload the
+   second**: it is signed out. Phase 12's release left this one open.
+5. In a form of the profile, make a mistake in a field and click its Save button straight away: the mistake is
+   shown, and the click isn't lost.
+6. The cold start: leave the website alone for 16 minutes, then reload it with DevTools open and "Preserve log" on.
+   Before: 23.81 s until `refresh` answers (2026-12-18).
+
+Record what you saw in [Measurements](#measurements).
+
+**Rollback:** Render → Rollback, and Vercel → the previous deployment. Nothing in the database has changed.
+
 ## Smoke-test checks
 
 Run them on the production URLs. Since Phase 12 the API answers only what comes through the website, so every check
@@ -1170,6 +1198,21 @@ presenting it again more than 10 s later looks exactly like a stolen token
 after every cold start. It has happened once, on 2026-12-24, most likely through a lost answer rather
 than a cold start ([Phase 9 release](#phase-9-release), Results). Since Phase 12 a lost answer no longer ends
 the session ([ADR 0011](adr/0011-refresh-token-rotation.md#addition-lost-answers-2026-12-25)).
+
+### Starting the API (Phase 13)
+
+`node dist/server.js` until `/api/v1/health/ready` answers, on Sarthak's laptop (i7-14700HX on battery, Windows 11,
+Node.js 24.24.0, `NODE_ENV=test`, local PostgreSQL and Redis), 2026-12-26. The old and the new build took turns, 7
+counted starts each; medians.
+
+|                                    | Before (own code bundled)          | After (one file)                    |
+| ---------------------------------- | ---------------------------------- | ----------------------------------- |
+| Start                              | 2,929 ms (2,677–3,478)             | 741 ms (721–782)                    |
+| CPU time                           | 3,031 ms                           | 875 ms                              |
+| Working set                        | 254 MiB                            | 104 MiB                             |
+| `dist/`                            | `server.js` 246 kB, its map 628 kB | `app.js` 2,822 kB, its map 1,771 kB |
+| On a tenth of a CPU (the reviewer) | 15.7–18.4 s, 245 MiB               | 4.0–5.2 s, 149 MiB                  |
+| Cold start on production           | 23.81 s (2026-12-18)               | To be measured after the release    |
 
 ### Memory while uploading (Phase 10)
 
