@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Suspense } from 'react';
+import { Page } from '@/components/ui/page';
 import type { FollowListKind } from '@/lib/follows-api';
 import { getPublicProfile } from '@/lib/server/public-profile';
 import { FollowList } from './follow-list';
@@ -21,17 +22,17 @@ const TITLES: Record<FollowListKind, (name: string) => string> = {
  */
 export function FollowListPage({ kind, params }: { kind: FollowListKind; params: Params }) {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-6 py-16">
+    <Page>
       <Suspense
         fallback={
-          <p role="status" className="text-sm text-muted">
+          <p role="status" className="text-small text-muted">
             Loading…
           </p>
         }
       >
         <Content kind={kind} params={params} />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 
@@ -45,12 +46,13 @@ async function Content({ kind, params }: { kind: FollowListKind; params: Params 
   if (!profile) notFound();
   return (
     <>
-      <header className="space-y-3">
-        <h1 className="text-2xl font-semibold tracking-tight break-words">
-          {TITLES[kind](profile.name)}
-        </h1>
-        <nav aria-label="Profile" className="flex flex-wrap gap-4 text-sm">
-          <Link href={`/u/${lower}`} className="font-mono text-muted hover:underline">
+      <header className="mb-5">
+        <h1 className="mb-3 text-title">{TITLES[kind](profile.name)}</h1>
+        <nav aria-label="Profile" className="flex flex-wrap gap-x-6.5 font-medium *:py-2">
+          <Link
+            href={`/u/${lower}`}
+            className="rounded-md wrap-anywhere text-muted hover:underline"
+          >
             @{lower}
           </Link>
           <Tab href={`/u/${lower}/followers`} current={kind === 'followers'}>
@@ -72,7 +74,7 @@ function Tab({ href, current, children }: { href: string; current: boolean; chil
       href={href}
       aria-current={current ? 'page' : undefined}
       className={
-        current ? 'font-medium underline underline-offset-4' : 'text-muted hover:underline'
+        current ? 'font-extrabold shadow-[inset_0_-4px_var(--color-ink)]' : 'hover:underline'
       }
     >
       {children}

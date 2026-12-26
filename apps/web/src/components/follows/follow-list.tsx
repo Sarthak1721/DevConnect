@@ -3,12 +3,11 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { PersonRow } from '@/components/people/person-row';
 import { QueryProvider } from '@/components/providers/query-provider';
+import { Button } from '@/components/ui/button';
+import { Failure } from '@/components/ui/failure';
 import { useFollowStates } from '@/hooks/use-follow-states';
 import { fetchFollowPage, followListKeys, type FollowListKind } from '@/lib/follows-api';
 import { uniqueBy } from '@/lib/list';
-
-const BUTTON =
-  'rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60';
 
 const EMPTY: Record<FollowListKind, string> = {
   followers: 'No followers yet.',
@@ -50,18 +49,14 @@ function List({ kind, username }: Props) {
   if (query.data === undefined) {
     if (query.isError) {
       return (
-        <div className="space-y-3">
-          <p role="alert" className="text-muted">
-            This list couldn&apos;t be loaded. DevConnect may be waking up after a quiet spell.
-          </p>
-          <button type="button" onClick={() => void query.refetch()} className={BUTTON}>
-            Try again
-          </button>
-        </div>
+        <Failure
+          message="This list couldn't be loaded. DevConnect may be waking up after a quiet spell."
+          onRetry={() => void query.refetch()}
+        />
       );
     }
     return (
-      <p role="status" className="text-sm text-muted">
+      <p role="status" className="text-small text-muted">
         Loading… If DevConnect has been quiet for a while, waking it can take up to a minute.
       </p>
     );
@@ -70,7 +65,7 @@ function List({ kind, username }: Props) {
 
   return (
     <div className="space-y-4">
-      <ul className="space-y-3">
+      <ul>
         {rows.map((user) => (
           <li key={user.username}>
             <PersonRow user={user} viewer={viewerOf(user.username)} />
@@ -78,17 +73,12 @@ function List({ kind, username }: Props) {
         ))}
       </ul>
       {query.hasNextPage && (
-        <button
-          type="button"
-          onClick={() => void query.fetchNextPage()}
-          disabled={query.isFetchingNextPage}
-          className={BUTTON}
-        >
+        <Button onClick={() => void query.fetchNextPage()} disabled={query.isFetchingNextPage}>
           {query.isFetchingNextPage ? 'Loading…' : 'Load more'}
-        </button>
+        </Button>
       )}
       {query.isFetchNextPageError && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-danger">
           More developers couldn&apos;t be loaded. Please try again.
         </p>
       )}

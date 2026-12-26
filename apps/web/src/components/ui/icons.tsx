@@ -54,6 +54,7 @@ const SHAPES = {
       <circle cx="12" cy="12" r="3" />
     </>
   ),
+  print: <path d="M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z" />,
   search: (
     <>
       <circle cx="11" cy="11" r="6.5" />

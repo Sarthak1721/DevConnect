@@ -33,3 +33,21 @@
     outline-offset: 3px;
   }
 }
+
+/* Paper: a profile becomes a CV (docs/design/README.md, "Paper"). tokens.css keeps it light. */
+@page {
+  margin: 16mm 17mm;
+}
+
+@media print {
+  html {
+    /* All sizes are in rem: 17 px become 10.5 pt, and everything else shrinks with them. */
+    font-size: 82.5%;
+  }
+
+  /* The colours of the career are part of what it says. Browsers leave out backgrounds otherwise. */
+  * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

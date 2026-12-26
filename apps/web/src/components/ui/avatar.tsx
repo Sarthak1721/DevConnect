@@ -17,7 +17,16 @@ const CIRCLE = 'size-(--node) shrink-0 rounded-full print:hidden';
  * `size` is in CSS pixels. Without it the circle is as big as --node says: on the line (line-item.tsx) that
  * depends on the width of the page. Photos exist in 96 and 192 px (lib/image-loader.ts).
  */
-export function Avatar({ person, size }: { person: Author; size?: number }) {
+export function Avatar({
+  person,
+  size,
+  photo = size ?? 48,
+}: {
+  person: Author;
+  size?: number;
+  /** Without `size`: the largest --node, so that the photo is sharp enough for it. */
+  photo?: number;
+}) {
   const { username, name, avatarUrl } = person;
   // The address that failed, not just "failed": a new photo gets its own chance.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -31,8 +40,8 @@ export function Avatar({ person, size }: { person: Author; size?: number }) {
         loader={avatarLoader}
         src={avatarUrl}
         alt=""
-        width={size ?? 48}
-        height={size ?? 48}
+        width={photo}
+        height={photo}
         onError={() => setFailedUrl(avatarUrl)}
         // GitHub's photos come from GitHub's servers: don't tell them which page is being read.
         referrerPolicy="no-referrer"

@@ -74,7 +74,8 @@ function Branch({ branch, main, today }: { branch: CareerBranch; main: number; t
           left: `calc(${percent(start)} - ${leftLeg ? LINE / 2 : 0}px)`,
           width: `calc(${percent(solidEnd - start)} + ${wider}px)`,
           top: y - LINE / 2,
-          height: main - y - RADIUS + LINE / 2,
+          // One pixel into the foot: pieces that only touch show a hairline on paper and at 125 %.
+          height: main - y - RADIUS + LINE / 2 + 1,
           borderTopWidth: LINE,
           borderLeftWidth: leftLeg ? LINE : 0,
           borderRightWidth: rightLeg ? LINE : 0,

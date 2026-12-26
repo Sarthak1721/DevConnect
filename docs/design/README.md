@@ -65,7 +65,8 @@ nothing else does; no capitals for decoration.
   has a 5 px ring in `canvas`, which cuts the line. The last piece fades out over its last third.
 - Under a post, a small branch leads to the number of comments. On the post's own page the line itself turns
   into the comments, and a comment's line turns into its replies.
-- Lists that aren't a story in time have no line: people, projects.
+- Lists that aren't a story in time have no line: people, projects. A project's dot has the colour of its
+  language, the same for that language on every profile.
 - A photo stands in the circle with a 3 px ring in its owner's colour.
 - In the profile editor the same line joins the sections, each with a ring in the next colour.
 - Corners are quarter circles. Where lines run beside each other, they turn around the same centre.

@@ -48,7 +48,7 @@ export function ArrivalStatus<TValue extends string>({
       ref={ref}
       role="status"
       tabIndex={-1}
-      className="text-sm font-medium text-success focus-visible:outline-2 focus-visible:outline-accent"
+      className="rounded-md font-semibold text-success not-empty:mb-5 print:hidden"
     >
       {notice?.text}
     </p>

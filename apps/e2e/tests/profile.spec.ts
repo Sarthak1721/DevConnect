@@ -1,4 +1,5 @@
 import { expect, test } from '../support/fixtures.ts';
+import { apiOf } from '../support/people.ts';
 import { choosePhoto } from '../support/steps.ts';
 
 test('basics, links and skills are on the public page at once', async ({
@@ -74,4 +75,40 @@ test('a new photo is on the public page at once', async ({ newPerson, signedIn, 
   await visitor.page.goto(`/u/${person.username}`);
   await expect(visitor.page.getByRole('heading', { level: 1 })).toHaveText(person.name);
   await expect(photo).toHaveCount(0);
+});
+
+test('on paper a profile is a CV: always light, without buttons and posts', async ({
+  newPerson,
+  visit,
+}) => {
+  const person = await newPerson();
+  await apiOf(person).updateProfile({
+    socialLinks: { github: 'https://github.com/ada-example' },
+    experience: [{ title: 'Developer', company: 'Example', startDate: '2022-03', endDate: null }],
+  });
+  await apiOf(person).createPost('Not a part of the CV.');
+  const { page } = await visit();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(`/u/${person.username}`);
+  const post = page.getByText('Not a part of the CV.');
+  const printButton = page.getByRole('button', { name: 'Print as a CV' });
+  const career = page.getByText('today', { exact: true }); // the end of the graph's main line
+  const address = page.getByText(new RegExp(`/u/${person.username}$`));
+  await expect(post).toBeVisible();
+  await expect(printButton).toBeVisible();
+  await expect(address).toBeHidden();
+
+  await page.emulateMedia({ colorScheme: 'dark', media: 'print' });
+  await expect(career).toBeVisible(); // on a phone too, whose screen is too narrow for it
+  await expect(address).toBeVisible();
+  await expect(page.getByText('Mar 2022 to today')).toBeVisible();
+  await expect(post).toBeHidden();
+  await expect(printButton).toBeHidden();
+  await expect(page.getByRole('banner')).toBeHidden();
+  await expect(page.getByRole('contentinfo')).toBeHidden();
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  const github = page.getByRole('link', { name: 'GitHub' });
+  expect(await github.evaluate((link) => getComputedStyle(link, '::after').content)).toContain(
+    'github.com/ada-example',
+  );
 });

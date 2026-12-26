@@ -43,7 +43,7 @@ export function PeopleResults({ q }: { q: string }) {
         <SearchFailed error={query.error} onRetry={() => void query.refetch()} />
       )}
       {people.length > 0 && (
-        <ul className="space-y-3">
+        <ul>
           {people.map((person) => (
             <li key={person.username}>
               <PersonRow user={person} viewer={viewerOf(person.username)} skills={person.skills} />
