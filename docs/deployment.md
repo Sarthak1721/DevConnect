@@ -1032,7 +1032,8 @@ Phase 13 adds tests ([testing.md](testing.md)) and changes how the API starts: e
 connections kept for 120 seconds ([ADR 0036](adr/0036-the-api-in-one-file.md)). **No migration, no new variable.**
 
 **1. Require both CI jobs.** GitHub → Settings → Rules → the ruleset of `develop` and `main` → "Require status
-checks to pass": add "Browser tests" next to "Format, lint, typecheck, test, build".
+checks to pass": add "Browser tests" next to "Format, lint, typecheck, test, build". Done on 2026-12-26. Not "Load
+test": it runs only when it has changed itself, so every other pull request would wait for it forever.
 
 **2. Release:** pull request `develop` → `main`, **Create a merge commit**. `render.yaml` has a new start command,
 so Render deploys by itself, as well as Vercel. If Render → Events shows nothing after two minutes, **Manual Deploy →
@@ -1049,6 +1050,8 @@ Deploy latest commit**. Either way, check that it names the merge commit.
    shown, and the click isn't lost.
 6. The cold start: leave the website alone for 16 minutes, then reload it with DevTools open and "Preserve log" on.
    Before: 23.81 s until `refresh` answers (2026-12-18).
+7. The orange buttons have white text in light mode and dark text in dark mode. Otherwise the stylesheet is an old
+   one ([Troubleshooting](#troubleshooting)).
 
 Record what you saw in [Measurements](#measurements).
 

@@ -163,14 +163,18 @@ Run from the repository root.
 
 Every pull request has to pass two jobs. How it all works: [docs/testing.md](docs/testing.md).
 
-- **Unit and integration tests**, the latter against a real PostgreSQL and Redis. Races are tested as races: two
-  devices at once, an account deleted while GitHub answers, a session refreshed in three tabs.
-- **Browser tests** in Chrome, Firefox and WebKit, against the built app over HTTPS, behind a stand-in for the
-  production proxy. Every page is also checked for accessibility, light and dark, wide and narrow.
-- **Tests of the tests:** the API's most important rules were broken on purpose, one at a time, to see that a
-  test notices.
-- **Load test** with the limits of the free hosting, a tenth of a CPU and 512 MB: people at once with 95 % of
-  requests under 500 ms: to be measured.
+- **875 unit and 606 integration tests**, the latter against a real PostgreSQL and Redis. Together they reach 93 % of
+  the API's statements. Races are tested as races: two devices at once, an account deleted while GitHub answers,
+  twenty likes at the same moment.
+- **91 browser tests** (40 in Chrome, 26 in Firefox, 25 in WebKit) against the built app over HTTPS, behind a stand-in
+  for the production proxy. Every page is also checked for accessibility, light and dark, wide and narrow.
+- **Tests of the tests:** 241 small mistakes were made on purpose in the code behind sessions, limits, uploads, lists
+  and passwords, one at a time. 30 of them mattered and no test noticed. Now each of the 30 has a test that does.
+- **Load test** of the API with the limits of its free hosting, a tenth of a CPU and 512 MB: **500 people at once**,
+  each doing something every 5 to 15 seconds. 95 % of the requests took under 500 ms and none failed, in the lowest
+  of three runs ([numbers](docs/testing.md#load-test)).
+- **Fast start:** the API is ready after 4.0–5.2 s on a tenth of a CPU instead of 15.7–18.4 s, because everything it
+  runs is in one file ([ADR 0036](docs/adr/0036-the-api-in-one-file.md)).
 
 ## Troubleshooting
 

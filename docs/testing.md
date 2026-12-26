@@ -95,13 +95,18 @@ With `LOAD_TEST_LIMITS=docker` (Linux only) the API runs in a container with a t
 workflow "Load test" does this on GitHub: by hand, or when the test itself changes. It is evidence, not a gate,
 because GitHub's machines differ. The README quotes the lowest of three runs.
 
-| Run                                 | Result         | Memory          |
-| ----------------------------------- | -------------- | --------------- |
-| The reviewer's two, while designing | see below      | 140 and 144 MiB |
-| GitHub Actions, three runs          | To be measured | To be measured  |
+| Run on GitHub, 2026-12-26 | Result     | p95 there | p95 with 100 more | CPU per request | Memory, at most |
+| ------------------------- | ---------- | --------- | ----------------- | --------------- | --------------- |
+| 1                         | 500 people | 171 ms    | 757 ms            | 0.8 ms          | 75 MiB          |
+| 2                         | 700 people | 361 ms    | 2,398 ms          | 0.7 ms          | 78 MiB          |
+| 3                         | 500 people | 265 ms    | 2,066 ms          | 0.9 ms          | 74 MiB          |
 
-The reviewer's p95: 31 and 36 ms with 200 people, 96 and 100 ms with 300, 391 and 1,403 ms with 400, 275 and
-1,169 ms with 500; no request failed.
+No request failed. After SIGTERM the API was gone within 68 to 151 ms, with more than 200 connections open. On the
+reviewer's machine, with the same limits: 500 people, p95 401 ms (1,060 ms with 600).
+
+The CPU is what runs out. A tenth of one is 100 ms of work a second, and under load a request takes 0.7 to 1.0 ms of
+it, depending on GitHub's machine. So the API can answer 100 to 140 requests a second, which is what 500 to 700 people
+send.
 
 What it leaves out: Neon and Upstash with their distance and their limits, Vercel, signing in (slow on purpose),
 uploads, and a cold start.
@@ -110,15 +115,15 @@ uploads, and a cold start.
 
 On Sarthak's laptop (i7-14700HX, Windows 11, Node.js 24.24.0), 2026-12-26, each run alone.
 
-| What                                  | Result                                                       |
-| ------------------------------------- | ------------------------------------------------------------ |
-| Unit tests                            | 875: shared 314, web 206, API 355                            |
-| Integration tests                     | 606 in 232 s                                                 |
-| Coverage of the shared package        | 97.3 % of statements, 94.4 % of branches                     |
-| Coverage of the API                   | 92.8 % of statements, 90.8 % of branches                     |
-| Every browser test 20 times           | 1,820 passed, 0 failed (Chrome 800, Firefox 520, WebKit 500) |
-| How long that took, 4 tests at a time | Chrome 51.2 min, Firefox 8.3 min, WebKit 16.8 min            |
-| Both CI jobs                          | To be measured                                               |
+| What                                  | Result                                                                      |
+| ------------------------------------- | --------------------------------------------------------------------------- |
+| Unit tests                            | 875: shared 314, web 206, API 355                                           |
+| Integration tests                     | 606 in 232 s                                                                |
+| Coverage of the shared package        | 97.3 % of statements, 94.4 % of branches                                    |
+| Coverage of the API                   | 92.8 % of statements, 90.8 % of branches                                    |
+| Every browser test 20 times           | 1,820 passed, 0 failed (Chrome 800, Firefox 520, WebKit 500)                |
+| How long that took, 4 tests at a time | Chrome 51.2 min, Firefox 8.3 min, WebKit 16.8 min                           |
+| Jobs on GitHub                        | Tests and build 3 min 18 s, browser tests 4 min 3 s, load test 11 to 13 min |
 
 The times of the browsers can't be compared with each other: only Chrome runs the accessibility checks, and the
 laptop was plugged in for some runs and on battery for others.
@@ -126,6 +131,11 @@ laptop was plugged in for some runs and on battery for others.
 Those repetitions found two mistakes in the tests themselves. Firefox complained when a page was left in the
 middle of a Server Action's answer (see "How to write one"). And the stand-in for Vercel opened a new connection to
 Next.js for every file, until Windows had no port left; it uses its connections again now.
+
+**Do the tests notice a mistake?** On 2026-12-25 the reviewer made 241 small ones in the code behind sessions, limits,
+uploads, lists and passwords, one at a time (`>` became `>=`, a call or an SQL condition was gone), and ran the tests
+after each. They noticed 175. Of the other 66, 28 change nothing, 8 touch only a log line, and 30 were gaps. Each of
+the 30 has a test now, and all 30 are noticed.
 
 ## What no test here can see
 
