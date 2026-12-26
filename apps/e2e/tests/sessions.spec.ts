@@ -86,8 +86,9 @@ test('a deleted account is gone from every page', async ({
   visit,
 }) => {
   // The app leaves the page on purpose as soon as the deletion is done. The rest of the Server Action's
-  // answer, the refreshed page, is cut off then. Only Firefox writes a red line about it.
+  // answer, the refreshed page, is cut off then. Firefox and WebKit write a red line about it, each its own.
   if (browserName === 'firefox') allowConsole(/^TypeError: Error in input stream$/);
+  if (browserName === 'webkit') allowConsole(/^TypeError: Load failed$/);
 
   const [leaving, staying] = await Promise.all([newPerson('Lea'), newPerson('Sam')]);
   const { id } = await apiOf(staying).createPost('A post that stays.');

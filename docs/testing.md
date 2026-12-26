@@ -74,9 +74,10 @@ It reads no `.env` file. Its secrets are made up at every start.
   uncaught error, a red line in the console or a request that leaves this machine. `allowConsole` lets one kind of
   red line pass. Three tests use it, and a fourth needs a reason as good as theirs:
   - the lost answer, and "the API doesn't answer": they break the network on purpose;
-  - "a deleted account is gone from every page", only in Firefox and only for the exact line
-    `TypeError: Error in input stream`. The app leaves the page as soon as the deletion is done. The rest of the
-    Server Action's answer, the refreshed page, is cut off then, and Firefox reports it.
+  - "a deleted account is gone from every page", only for one exact line each in Firefox
+    (`TypeError: Error in input stream`) and WebKit (`TypeError: Load failed`). The app leaves the page as soon as
+    the deletion is done. The rest of the Server Action's answer, the refreshed page, is cut off then, and these two
+    report it. People see nothing of it.
 - A Server Action sends its result first and the refreshed page behind it. A test that leaves the page after one
   waits for the end of the answer (`untilCacheKnows` in `support/steps.ts`), or the same line appears.
 - Every flow people see has a test. A new page also goes into the list in `support/world.ts`, which the checks
@@ -100,6 +101,8 @@ because GitHub's machines differ. The README quotes the lowest of three runs.
 | 1                         | 500 people | 171 ms    | 757 ms            | 0.8 ms          | 75 MiB          |
 | 2                         | 700 people | 361 ms    | 2,398 ms          | 0.7 ms          | 78 MiB          |
 | 3                         | 500 people | 265 ms    | 2,066 ms          | 0.9 ms          | 74 MiB          |
+
+Two more runs the same day: 500 people each, p95 202 and 216 ms.
 
 No request failed. After SIGTERM the API was gone within 68 to 151 ms, with more than 200 connections open. On the
 reviewer's machine, with the same limits: 500 people, p95 401 ms (1,060 ms with 600).
