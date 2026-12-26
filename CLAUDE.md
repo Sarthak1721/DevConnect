@@ -28,10 +28,10 @@ Next.js 16 differs from older versions: read `apps/web/AGENTS.md` before changin
 - `apps/api/src/modules/<feature>/`: routes → controller → service → repository. The `auth` module
   is the reference: read it before writing a new module.
 - Unit tests sit next to the code (`*.test.ts`); API integration tests (real Postgres and Redis)
-  are in `apps/api/tests/integration/`.
+  are in `apps/api/tests/integration/`; browser tests of the built app are in `apps/e2e/`.
 - `docs/api.md` (envelopes, error codes, endpoints), `docs/database.md` (schema, indexes,
-  migrations), `docs/auth.md`, `docs/security.md`, `docs/deployment.md`, `docs/adr/` (decisions). Read the doc for an
-  area before changing it.
+  migrations), `docs/testing.md`, `docs/auth.md`, `docs/security.md`, `docs/deployment.md`, `docs/adr/` (decisions).
+  Read the doc for an area before changing it.
 
 ## Commands (repository root)
 
@@ -41,13 +41,17 @@ Next.js 16 differs from older versions: read `apps/web/AGENTS.md` before changin
   the root's `.prettierignore`
 - `pnpm infra:up`, then `pnpm test:integration` (Docker Desktop must be running: if it isn't, ask
   Sarthak to start it)
+- `pnpm test:e2e`: builds, then tests in Chrome, Firefox and WebKit (`pnpm infra:up` first). One file in one
+  browser: `pnpm test:e2e sign-up --project=firefox`. `pnpm e2e:serve`: the same app, to click through
+- `pnpm test:coverage`: unit and integration tests, and how much of the code they reach
 - `pnpm build` · `pnpm audit`
+- `pnpm load-test`: how many people at once (`pnpm db:seed:large` and `pnpm build` first)
 - `pnpm db:generate` after a schema change · `pnpm db:migrate` · `pnpm db:seed` (local only;
   replaces all local data)
 
 A task is done only when `pnpm check`, `pnpm test:integration`, `pnpm build` and `pnpm audit` all
-pass. A change limited to Markdown files and `.claude/` needs only `pnpm check`. Read the full
-output: warnings count too.
+pass, and `pnpm test:e2e` too when the web app or an answer of the API changed. A change
+limited to Markdown files and `.claude/` needs only `pnpm check`. Read the full output: warnings count too.
 
 ## Never
 
@@ -82,7 +86,8 @@ output: warnings count too.
 
 - One branch per phase, from an up-to-date `develop`: `feature/phase-N-<name>` (or `fix/…`,
   `chore/…`). Conventional Commits, subject at most 72 characters.
-- Tests with every change: unit tests for logic, integration tests for endpoints and SQL.
+- Tests with every change: unit tests for logic, integration tests for endpoints and SQL, a browser test for
+  every flow people see (how to write one: `docs/testing.md`).
 - Validate all input with Zod (in `packages/shared` when the web app needs the schema too). Keep
   the response envelope, error codes and layering described in `docs/api.md`.
 - Parameterized SQL only; ownership checks inside the SQL (`WHERE … AND author_id = $user`);
