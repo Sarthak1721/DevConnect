@@ -30,6 +30,12 @@ const nextConfig: NextConfig = {
     // security advisory (this is Next's default policy, written out so it's visible).
     // When the reminder appears, choose "Skip" and upgrade deliberately, then commit the change.
     agentUpgrade: 'security',
+    // `next build` would keep a cache in .next/cache/turbopack, and Vercel brings it back for the next
+    // build. When packages and globals.css change together, @tailwindcss/turbopack 4.3.3 then makes the
+    // stylesheet from the old text, and new colours are missing on the live site. Without the cache a
+    // build takes a few seconds longer. Both halves are known: vercel/next.js#100326 and
+    // tailwindlabs/tailwindcss#20584 (docs/deployment.md, Troubleshooting).
+    turbopackFileSystemCacheForBuild: false,
   },
 
   // Named cache lifetimes, used as cacheLife('<name>') (docs/deployment.md, "How the post pages

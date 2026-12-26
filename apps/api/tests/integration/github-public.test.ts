@@ -126,6 +126,26 @@ describe('the GitHub section of GET /api/v1/users/:username', () => {
     ]);
   });
 
+  it('leaves out the one with the oldest push when seven have the same stars', async () => {
+    // r1 has the oldest push and the smallest id: chosen by id alone, it would be in.
+    await adaWithRepos(
+      [1, 2, 3, 4, 5, 6, 7].map((id) => ({
+        githubRepoId: id,
+        stargazersCount: 3,
+        pushedAt: new Date(Date.UTC(2026, 10, id)),
+      })),
+    );
+    const { github } = await publicGithub();
+    expect(github?.repositories.map((repo) => repo.name)).toEqual([
+      'r7',
+      'r6',
+      'r5',
+      'r4',
+      'r3',
+      'r2',
+    ]);
+  });
+
   it('breaks complete ties by GitHub id, so the order never flickers', async () => {
     await adaWithRepos([{ githubRepoId: 30 }, { githubRepoId: 10 }, { githubRepoId: 20 }]);
     const { github } = await publicGithub();

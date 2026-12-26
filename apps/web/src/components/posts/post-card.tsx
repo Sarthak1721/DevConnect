@@ -327,7 +327,7 @@ function PostEditor({
           type="button"
           onClick={save}
           disabled={busy !== null || conflict}
-          className="rounded-md bg-accent px-3 py-1 text-sm font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
+          className="rounded-md bg-accent px-3 py-1 text-sm font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
         >
           {busy === 'uploading' ? 'Uploading image…' : busy && !conflict ? 'Saving…' : 'Save'}
         </button>

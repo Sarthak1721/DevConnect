@@ -3,18 +3,18 @@
 A developer social and portfolio platform: profiles, verified GitHub projects, posts with pictures,
 follows, a personalized feed and search. Built phase by phase as a production-style full-stack project.
 
-> **Status:** Phases 0–12 are done and live at <https://dev-connect.vercel.app>. The hosting is free, so
-> the first load after a quiet spell can take up to a minute. Next: Phase 13, testing
+> **Status:** Phases 0–13 are done and live at <https://dev-connect.vercel.app>. The hosting is free, so
+> the first load after a quiet spell can take up to a minute. Next: Phase 14, frontend polish
 > ([roadmap](#roadmap)).
 
 ## Tech stack
 
-| Layer   | Technology                                                            |
-| ------- | --------------------------------------------------------------------- |
-| Web     | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4        |
-| API     | Node.js 24, Express 5, TypeScript, Zod 4, pino                        |
-| Data    | PostgreSQL 18, Redis 8 (run locally with Docker Compose)              |
-| Tooling | pnpm 12 workspaces, ESLint 9, Prettier, Vitest 5, GitHub Actions (CI) |
+| Layer   | Technology                                                                        |
+| ------- | --------------------------------------------------------------------------------- |
+| Web     | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4                    |
+| API     | Node.js 24, Express 5, TypeScript, Zod 4, pino                                    |
+| Data    | PostgreSQL 18, Redis 8 (run locally with Docker Compose)                          |
+| Tooling | pnpm 12 workspaces, ESLint 9, Prettier, Vitest 5, Playwright, GitHub Actions (CI) |
 
 ## Repository layout
 
@@ -22,10 +22,11 @@ follows, a personalized feed and search. Built phase by phase as a production-st
 apps/
   api/          Express REST API      → http://localhost:4000/api/v1
   web/          Next.js web app       → http://localhost:3000 (forwards /api/* to the API)
+  e2e/          Browser tests of the built app (Playwright)
 packages/
   shared/       Zod schemas + TypeScript types used by both apps
 docker/         Init scripts for the local Postgres container
-docs/           auth.md, security.md, api.md, database.md, deployment.md and adr/ (Architecture Decision Records)
+docs/           auth.md, security.md, testing.md, api.md, database.md, deployment.md and adr/ (Architecture Decision Records)
 render.yaml     Render Blueprint: the API's production service, as code (docs/deployment.md)
 ```
 
@@ -138,6 +139,10 @@ Run from the repository root.
 | `pnpm typecheck`        | TypeScript type checking in every package                                                                                         |
 | `pnpm test`             | Unit tests, once (`pnpm --filter @devconnect/api test:watch` to watch)                                                            |
 | `pnpm test:integration` | Integration tests against Postgres + Redis (`pnpm infra:up` first)                                                                |
+| `pnpm test:coverage`    | Unit and integration tests, and how much of the code they reach (`pnpm infra:up` first)                                           |
+| `pnpm test:e2e`         | Build, then test in Chrome, Firefox and WebKit ([docs/testing.md](docs/testing.md); `pnpm infra:up` first)                        |
+| `pnpm e2e:serve`        | Start the built app as the browser tests see it, at <https://localhost:3443>                                                      |
+| `pnpm load-test`        | How many people can use the API at once (after `db:seed:large` and `build`)                                                       |
 | `pnpm bench:password`   | Time Argon2id hashing with the API's real parameters on this machine                                                              |
 | `pnpm bench:likes`      | Time a burst of likes on one post and on many (API running locally)                                                               |
 | `pnpm bench:feed`       | Compare two feed queries on the local database (after `db:seed:large`)                                                            |
@@ -153,6 +158,23 @@ Run from the repository root.
 | `pnpm db:seed`          | Replace local data with a small sample dataset                                                                                    |
 | `pnpm db:seed:large`    | Replace local data with 100k+ generated rows (`--posts 1000000` for more, `--realistic` for real-looking names, skills and texts) |
 | `pnpm db:psql`          | Open a SQL prompt inside the Postgres container                                                                                   |
+
+## Quality
+
+Every pull request has to pass two jobs. How it all works: [docs/testing.md](docs/testing.md).
+
+- **875 unit and 606 integration tests**, the latter against a real PostgreSQL and Redis. Together they reach 93 % of
+  the API's statements. Races are tested as races: two devices at once, an account deleted while GitHub answers,
+  twenty likes at the same moment.
+- **91 browser tests** (40 in Chrome, 26 in Firefox, 25 in WebKit) against the built app over HTTPS, behind a stand-in
+  for the production proxy. Every page is also checked for accessibility, light and dark, wide and narrow.
+- **Tests of the tests:** 241 small mistakes were made on purpose in the code behind sessions, limits, uploads, lists
+  and passwords, one at a time. 30 of them mattered and no test noticed. Now each of the 30 has a test that does.
+- **Load test** of the API with the limits of its free hosting, a tenth of a CPU and 512 MB: **500 people at once**,
+  each doing something every 5 to 15 seconds. 95 % of the requests took under 500 ms and none failed, in the lowest
+  of three runs ([numbers](docs/testing.md#load-test)).
+- **Fast start:** the API is ready after 4.0–5.2 s on a tenth of a CPU instead of 15.7–18.4 s, because everything it
+  runs is in one file ([ADR 0036](docs/adr/0036-the-api-in-one-file.md)).
 
 ## Troubleshooting
 
@@ -207,6 +229,7 @@ Run from the repository root.
 
 - [Authentication](docs/auth.md): tokens, cookies, sessions, passwords, threats and defences.
 - [Security](docs/security.md): what protects what, all limits, deleting an account, replacing a secret.
+- [Testing](docs/testing.md): the kinds of tests, how to run and write them, and what they can't see.
 - [API reference](docs/api.md): every endpoint, its request, responses and error codes.
 - [Database](docs/database.md): schema, indexes and the queries they serve, migrations, seeds.
 - [Deployment](docs/deployment.md): Vercel, Render, Neon and Upstash setup, deploys, smoke-test
@@ -229,7 +252,7 @@ Run from the repository root.
 - [x] Phase 10: Image upload
 - [x] Phase 11: Search
 - [x] Phase 12: Security and rate limiting
-- [ ] Phase 13: Testing
+- [x] Phase 13: Testing
 - [ ] Phase 14: Frontend polish
 - [ ] Phase 15: Docker
 - [ ] Phase 16: Deployment

@@ -5,6 +5,7 @@ import { defineConfig } from 'vitest/config';
 // vitest.integration.config.ts.
 export default defineConfig({
   test: {
+    name: 'unit',
     environment: 'node',
     include: ['src/**/*.test.ts'],
     // Tests get a fixed, known environment. They never read your local .env file,

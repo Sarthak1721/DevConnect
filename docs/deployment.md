@@ -70,7 +70,7 @@ a reason:
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `runtime: node`                                                                       | Render's native Node.js runtime, so no Dockerfile yet (that's Phase 15). The Node version comes from `.nvmrc`.                                                                                                                                                                                                                                                                                               |
 | `buildCommand`                                                                        | `corepack pnpm` runs exactly the pnpm in `packageManager` (12.11.2). `--filter @devconnect/api...` installs the API and what it depends on, not Next.js.                                                                                                                                                                                                                                                     |
-| `startCommand: node … dist/server.js`                                                 | No `pnpm start` wrapper: one process fewer on a 512 MB machine, and Render's `SIGTERM` reaches the API, which then shuts down gracefully.                                                                                                                                                                                                                                                                    |
+| `startCommand: node … dist/server.js`                                                 | No `pnpm start` wrapper: one process fewer on a 512 MB machine, and Render's `SIGTERM` reaches the API, which then shuts down gracefully. No `--enable-source-maps`: `server.js` turns them on itself, which starts faster ([ADR 0036](adr/0036-the-api-in-one-file.md)).                                                                                                                                    |
 | `healthCheckPath: /api/v1/health`                                                     | Liveness, not readiness: Render restarts instances that fail it, and restarting the API doesn't fix a database outage.                                                                                                                                                                                                                                                                                       |
 | `autoDeployTrigger: 'off'`                                                            | Migrations are applied by hand until Phase 16, so deploys are too: code must never go live before the schema it expects. Exception: a push to `main` that changes this service's settings in `render.yaml` deploys at once through the Blueprint sync, whatever `autoDeployTrigger` says; one that leaves the settings as they are, a comment-only change included, doesn't (finding 4, observed both ways). |
 | `TRUST_PROXY_HOPS: '4'`                                                               | Measured in check E: Render's internal proxy, Cloudflare, Vercel's proxy, then the visitor ([ADR 0013](adr/0013-client-ip-behind-proxy-chain.md)).                                                                                                                                                                                                                                                           |
@@ -199,7 +199,8 @@ up-to-date `main` or `develop`: right after a release both hold the same migrati
 connection string as it is: the input is hidden and stays out of your command history, the script
 replaces everything after `?` with `sslmode=verify-full` (no hand editing), and `Remove-Variable`
 plus `finally` remove it from the terminal even if the migration fails, so a later `pnpm dev` in
-that window can't touch production:
+that window can't touch production. If the website is running already, first open
+`https://<web>.vercel.app/api/v1/health/ready` and wait for its answer: it wakes Neon up.
 
 ```powershell
 $neon = [Net.NetworkCredential]::new('', (Read-Host 'Neon connection string' -AsSecureString)).Password
@@ -246,7 +247,8 @@ Feature and fix pull requests target `develop`; only a release targets `main`. C
 branch before creating a pull request: anything merged into `main`, a revert included, is a
 release.
 
-1. If the release contains migrations, apply them **before merging** (step 3 above). They must
+1. If the release contains migrations, open `/api/v1/health/ready` on the website first and wait for its
+   answer (it wakes Render and Neon up), then apply them **before merging** (step 3 above). They must
    work with the code that is still running anyway
    ([database.md](database.md#changing-the-schema): expand, then contract), and a release that
    changes this service's settings in `render.yaml` deploys the moment it lands on `main` (Blueprint
@@ -984,9 +986,82 @@ Record what you saw in [Measurements](#measurements).
 **Rollback:** first Render → `REQUIRE_PROXY_SECRET` = `false`, Save and deploy: the previous web app doesn't send
 the secret with its own calls. Then Render → Rollback, and Vercel → the previous deployment. The migration stays.
 
+**Results (2026-12-25).** Source: GitHub, Render's logs and the browser, read by Sarthak and his reviewer
+(measured, not invented). Times are IST.
+
+- Release: #35, CI 2 min 32 s, squash-merged into `develop` at 20:32:48 (`e75bec7`). The first try at the
+  migration, at 20:37:50, failed before its first query with "Connection terminated due to connection timeout",
+  and nothing was changed. Neon was probably asleep; the log can't prove it
+  ([Troubleshooting](#troubleshooting)). After opening `/api/v1/health/ready` through the website, at 20:50:41:
+  "Applied 1 new migration(s); 12 in total." Release #36, merged with a merge commit at 20:56:00 (`main`
+  `86f7548`).
+- Render started nothing by itself: Manual Deploy at 20:56:54, live at 20:57:35 after 41 s, "Database reachable
+  (1890 ms)".
+- Step 3: "edge" through Vercel, so a sensitive variable works; "direct" at Render; page views log "web".
+- Step 4: with `REQUIRE_PROXY_SECRET=true` (new instance at 21:06:47), `/posts`, `/users/riya06`,
+  `/health/ready` and two guessed headers answer `403` at Render, and `/health` answers `200`. The first
+  summary line: `not_via_website` 3, addresses 3.
+- Step 5: the firewall rule is published. It is the one rate-limit rule of the Hobby plan.
+- Check 1: the headers are on five pages, a 404 among them. Three harmless attack attempts were blocked.
+- Check 2: no violation on nine pages.
+- Check 3: the leaked password was refused (`400`, 471 ms).
+- Check 4: the password was changed. **Not seen:** the second device being signed out; its window probably wasn't
+  reloaded. Since Phase 13 a browser test checks it.
+- Check 5: the account was deleted, and its profile, its post and its comment were gone from every page, cached
+  ones included, about four minutes later at the latest.
+- Check 6: GitHub linked (callback 1,669 ms, first sync 388 ms) and unlinked.
+- Check 7: no rate limiter warning, no error line.
+
+| Request          | API log, one run each |
+| ---------------- | --------------------- |
+| Register         | 406 ms                |
+| Sign in          | 227 ms                |
+| Refused sign-in  | 311 ms                |
+| Refresh          | 13–20 ms              |
+| Password change  | 490 ms                |
+| Account deletion | 106 ms                |
+| `GET /feed`      | 4–11 ms               |
+| Search           | 35 ms                 |
+| New post         | 71 ms                 |
+| Like             | 13 ms                 |
+| Comment          | 18 ms                 |
+
+## Phase 13 release
+
+Phase 13 adds tests ([testing.md](testing.md)) and changes how the API starts: everything in one file, and quiet
+connections kept for 120 seconds ([ADR 0036](adr/0036-the-api-in-one-file.md)). **No migration, no new variable.**
+
+**1. Require both CI jobs.** GitHub → Settings → Rules → the ruleset of `develop` and `main` → "Require status
+checks to pass": add "Browser tests" next to "Format, lint, typecheck, test, build". Done on 2026-12-26. Not "Load
+test": it runs only when it has changed itself, so every other pull request would wait for it forever.
+
+**2. Release:** pull request `develop` → `main`, **Create a merge commit**. `render.yaml` has a new start command,
+so Render deploys by itself, as well as Vercel. If Render → Events shows nothing after two minutes, **Manual Deploy →
+Deploy latest commit**. Either way, check that it names the merge commit.
+
+**3. Check, on production:**
+
+1. Render's log: "listening", then "Database reachable". How long after "Running 'node …'"?
+2. `curl.exe -s "$web/api/v1/health"` says `"via":"edge"`, and `"$web/api/v1/health/ready"` answers `"status":"ready"`.
+3. Sign in, and upload a picture with a post: `argon2` and `sharp` are the two packages outside the bundle.
+4. Change the password of a throwaway account that is signed in in a second browser too, and **reload the
+   second**: it is signed out. Phase 12's release left this one open.
+5. In a form of the profile, make a mistake in a field and click its Save button straight away: the mistake is
+   shown, and the click isn't lost.
+6. The cold start: leave the website alone for 16 minutes, then reload it with DevTools open and "Preserve log" on.
+   Before: 23.81 s until `refresh` answers (2026-12-18).
+7. The orange buttons have white text in light mode and dark text in dark mode. Otherwise the stylesheet is an old
+   one ([Troubleshooting](#troubleshooting)).
+
+Record what you saw in [Measurements](#measurements).
+
+**Rollback:** Render → Rollback, and Vercel → the previous deployment. Nothing in the database has changed.
+
 ## Smoke-test checks
 
-Run them on the production URLs. In PowerShell, set these first:
+Run them on the production URLs. Since Phase 12 the API answers only what comes through the website, so every check
+uses `$web`. A call to `$api` gets `403` for everything except `/api/v1/health`; only check F makes one, to see
+exactly that. In PowerShell, set these first:
 
 ```powershell
 $web = 'https://<web>.vercel.app'
@@ -1001,7 +1076,7 @@ Set-Content "$env:TEMP\probe.json" '{"email":"probe@example.com","password":"wro
 | C   | `Origin` arrives unchanged           | Signing in on `$web` works; the same request without `Origin` gets `403`                         |
 | D   | Vercel doesn't cache API answers     | `cache-control: no-store`; `x-vercel-cache` is not `HIT`                                         |
 | E   | The API sees the visitor's IP        | The smallest `TRUST_PROXY_HOPS` whose rate-limit key shows your IP                               |
-| F   | What a direct call to Render can do  | Recorded either way: tells whether per-IP limits can be bypassed                                 |
+| F   | What a direct call to Render can do  | `403` (since Phase 12): nobody gets past the website and its limits                              |
 | G   | Rate limiting works on Upstash       | 10 × `401`, then `429`; the key's TTL counts down from 900                                       |
 | H   | No internals in error responses      | `400 VALIDATION_ERROR` and `404 NOT_FOUND` as JSON, no stack trace                               |
 | I   | Logs are JSON, free of personal data | One JSON object per line with `"env":"production"`; `auth.login_failed` has a `reason`, no email |
@@ -1045,7 +1120,7 @@ that shows your IP.
 1. Your public IP: `curl.exe -s https://api64.ipify.org` (IPv6 if your connection has it).
 2. One failed login through Vercel:
    `curl.exe -s -o NUL -w "%{http_code}" -X POST "$web/api/v1/auth/login" -H "Origin: $web" -H "Content-Type: application/json" --data-binary "@$env:TEMP\probe.json"`
-3. Upstash → the database → **Data Browser**: the newest key `rl:login-ip:ip:<address>:<window>`
+3. Upstash → the database → **Data Browser**: the newest key `rl:login-ip:ip:<address>`
    holds the address the API used.
 4. Not your IP? Render → **Environment** → `TRUST_PROXY_HOPS` + 1 → **Save and deploy**, then
    repeat from step 2. The first value that shows your IP is the answer; it then goes into
@@ -1053,26 +1128,22 @@ that shows your IP.
    Re-measure whenever the hosting path changes.
 
 **Check F: calling Render directly.** The API is also public at `$api`, without Vercel in front.
-Send a made-up address (203.0.113.50 is reserved for documentation) and see what the limiter keys
-on:
+Since Phase 12 ([ADR 0032](adr/0032-prove-requests-come-through-vercel.md)) this must print `403`:
 
 ```powershell
 curl.exe -s -o NUL -w "%{http_code}" -X POST "$api/api/v1/auth/login" -H "Origin: $web" -H "X-Forwarded-For: 203.0.113.50" -H "Content-Type: application/json" --data-binary "@$env:TEMP\probe.json"
 ```
 
-A key `rl:login-ip:ip:203.0.113.50:…` means anyone calling Render directly can pick the IP they're
-counted under, so per-IP limits can be bypassed. The per-account limit still holds (it is keyed on
-the email). Fixing it means proving that requests come through our proxy. On 2026-12-17 this
-happened (see the results below); [ADR 0013](adr/0013-client-ip-behind-proxy-chain.md) weighs the
-options. **Since Phase 12** ([ADR 0032](adr/0032-prove-requests-come-through-vercel.md)) the same command must
-print `403`: the API answers only what comes through the website. (The keys no longer end in a window, either:
-`rl:login-ip:ip:<address>`.)
+Anything else means that `REQUIRE_PROXY_SECRET` isn't `true`, and that a caller can pick the address they're
+counted under: `X-Forwarded-For` above is made up (203.0.113.50 is reserved for documentation). That was so
+until Phase 12: on 2026-12-17 the limiter counted such a call under that address (see the results below), and
+[ADR 0013](adr/0013-client-ip-behind-proxy-chain.md) weighed the options.
 
 ## Measurements
 
 Measured on 2026-12-17/18 (smoke test), 2026-12-18 (Phase 4 release), 2026-12-23 (Phase 6
 and Phase 7 releases), 2026-12-24 (Phase 8, Phase 9 and Phase 10 releases) and 2026-12-25 (Phase 11
-release).
+and Phase 12 releases).
 
 | Metric                                                                                                                    | Value                                                                                                                                                                                                                                                                           | How                                                                                                                                                                                                   |
 | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1111,6 +1182,7 @@ release).
 | `GET /feed` API duration, **production** (Phase 9 release, 2026-12-24)                                                    | 3–11 ms (median 4, n=5)                                                                                                                                                                                                                                                         | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
 | Phase 10 release, and uploads on **production** (2026-12-24)                                                              | Release #32 merged 20:29:14 IST; live 20:30 IST after 46.4 s; "Database reachable (2262 ms)". Six uploads: processing 34–7,592 ms, Cloudinary 1,554–3,395 ms; whole request 3,706–10,085 ms (n=4)                                                                               | [Phase 10 release](#phase-10-release), results: API log, GitHub, Render and the browser, read by Sarthak and his reviewer                                                                             |
 | Phase 11 release, and search on **production** (2026-12-25)                                                               | Release #34 merged 15:51:35 IST; live 15:54:06 IST after 46.3 s; "Database reachable (705 ms)"; `dist/server.js` 214.9 kB. `GET /search/posts` 5–72 ms (median 6.5, n=10), `GET /search/people` 10–40 ms (n=3); whole request 149–424 ms (median 161, n=9) and 163–197 ms (n=3) | [Phase 11 release](#phase-11-release), results: API log, GitHub, Render and the browser, read by Sarthak and his reviewer                                                                             |
+| Phase 12 release, and accounts on **production** (2026-12-25)                                                             | Release #36 merged 20:56:00 IST; live 20:57:35 IST after 41 s; "Database reachable (1890 ms)". Password change 490 ms, account deletion 106 ms, leaked password refused in 471 ms, register 406 ms, sign-in 227 ms, refused sign-in 311 ms, refresh 13–20 ms (one run each)     | [Phase 12 release](#phase-12-release), results: API log, GitHub, Render and the browser, read by Sarthak and his reviewer                                                                             |
 | Memory of the API while uploading                                                                                         | At most 468 MB of 512 MB: [table below](#memory-while-uploading-phase-10)                                                                                                                                                                                                       | The reviewer's test of the committed code                                                                                                                                                             |
 | Image processing and uploads, **locally** (2026-12-24)                                                                    | See [database.md](database.md#images-phase-10): 109 ms of CPU time for a shrunk photo, 344 ms for a phone photo (medians of 10); whole upload 1,740 and 2,342 ms (medians of 5)                                                                                                 | `pnpm bench:images`; requests to the local API                                                                                                                                                        |
 | Other API durations, **production** (Phase 9 release, 2026-12-24)                                                         | `POST /posts` 79 and 13 ms; `PUT` follow 12 ms; `DELETE` follow 11 ms; `GET` post-states 3–8 ms (median 4, n=8); `DELETE /posts/:id` 12 ms; login 459 ms (right after the deploy) and 160 ms; auth refresh 14 and 15 ms                                                         | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
@@ -1129,6 +1201,21 @@ presenting it again more than 10 s later looks exactly like a stolen token
 after every cold start. It has happened once, on 2026-12-24, most likely through a lost answer rather
 than a cold start ([Phase 9 release](#phase-9-release), Results). Since Phase 12 a lost answer no longer ends
 the session ([ADR 0011](adr/0011-refresh-token-rotation.md#addition-lost-answers-2026-12-25)).
+
+### Starting the API (Phase 13)
+
+`node dist/server.js` until `/api/v1/health/ready` answers, on Sarthak's laptop (i7-14700HX on battery, Windows 11,
+Node.js 24.24.0, `NODE_ENV=test`, local PostgreSQL and Redis), 2026-12-26. The old and the new build took turns, 7
+counted starts each; medians.
+
+|                                    | Before (own code bundled)          | After (one file)                    |
+| ---------------------------------- | ---------------------------------- | ----------------------------------- |
+| Start                              | 2,929 ms (2,677–3,478)             | 741 ms (721–782)                    |
+| CPU time                           | 3,031 ms                           | 875 ms                              |
+| Working set                        | 254 MiB                            | 104 MiB                             |
+| `dist/`                            | `server.js` 246 kB, its map 628 kB | `app.js` 2,822 kB, its map 1,771 kB |
+| On a tenth of a CPU (the reviewer) | 15.7–18.4 s, 245 MiB               | 4.0–5.2 s, 149 MiB                  |
+| Cold start on production           | 23.81 s (2026-12-18)               | To be measured after the release    |
 
 ### Memory while uploading (Phase 10)
 
@@ -1316,9 +1403,22 @@ Findings:
 - **`relation "users" does not exist`.** The migrations weren't applied to this database (step 3).
 - **`getaddrinfo ENOTFOUND …neon.tech` while migrating.** This computer can't look the name up. Nothing was
   changed. Try again, or use another network or DNS server (`1.1.1.1`). Seen on 2026-12-25.
+- **`Connection terminated due to connection timeout` while migrating.** The database didn't answer in time,
+  most likely because Neon was asleep. Nothing was changed: no query had been sent. Open
+  `/api/v1/health/ready` on the website, wait for its answer, and try again. Seen on 2026-12-25, when the
+  script waited 5 seconds; since Phase 13 it waits 30.
 - **`TimeoutError` with `VercelRemoteCacheHandler: Failed to set …` in Vercel's log,** for a page that was
   served. Vercel paused the function during a background refresh. Harmless: the next visit refreshes again.
   Seen once, on `/explore`, on 2026-12-25.
+- **A new colour or class is missing on the live site, but not locally.** The stylesheet was built from an old
+  `globals.css`. Since Next.js 16.3 `next build` keeps a cache in `.next/cache/turbopack`, and Vercel brings it back
+  for the next build. When packages and `globals.css` change together, `@tailwindcss/turbopack` 4.3.3 then reads the
+  old text. The reviewer reproduced it 8 of 8 times with the release before Phase 13 and this one: the text on the
+  orange buttons lost its colour (contrast 3.32 light, 1.9 dark). `turbopackFileSystemCacheForBuild: false` in
+  `apps/web/next.config.ts` turns that cache off (right 3 of 3 times), for a few seconds more per build. Known
+  upstream: [vercel/next.js#100326](https://github.com/vercel/next.js/issues/100326) and
+  [tailwindlabs/tailwindcss#20584](https://github.com/tailwindlabs/tailwindcss/issues/20584); Tailwind's half is
+  fixed in 4.3.5. If it ever happens again: Vercel → Deployments → Redeploy, without the existing build cache.
 
 ## What Phase 16 changes
 

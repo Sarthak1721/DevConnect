@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { decodeCursor, encodeCursor, isPossibleUuid, listQuerySchema } from './pagination';
+import {
+  decodeCursor,
+  decodeCursorText,
+  encodeCursor,
+  encodeCursorText,
+  isPossibleUuid,
+  listQuerySchema,
+  readCursorInt,
+} from './pagination';
 
 const ID = '01953f2a-7c1e-7b40-9a11-3c5d2e8f4a10';
 
@@ -57,6 +65,34 @@ describe('keyset cursor', () => {
     ['a number', `1734600000000|${ID}`],
   ])('refuses %s', (_label, text) => {
     expect(decodeCursor(encodeText(text))).toBeNull();
+  });
+});
+
+describe('the text under every cursor', () => {
+  const read = (text: string) => decodeCursorText(encodeCursorText([text]), 1);
+
+  it('may be 128 characters long, and no longer', () => {
+    // Three characters become four: 96 become exactly 128.
+    expect(encodeCursorText(['x'.repeat(96)])).toHaveLength(128);
+    expect(read('x'.repeat(96))).toEqual(['x'.repeat(96)]);
+    expect(read('x'.repeat(97))).toBeNull();
+  });
+
+  it('holds printable ASCII only, from the space to "~"', () => {
+    expect(read('from ~')).toEqual(['from ~']);
+    expect(read('a\u001fb')).toBeNull();
+    expect(read('a\u007fb')).toBeNull();
+  });
+});
+
+describe('readCursorInt', () => {
+  it('reads whole numbers that fit a Postgres int', () => {
+    expect(readCursorInt('0')).toBe(0);
+    expect(readCursorInt('2147483647')).toBe(2_147_483_647);
+  });
+
+  it.each(['', '007', '-1', '1e3', '2147483648'])('refuses %j', (value) => {
+    expect(readCursorInt(value)).toBeNull();
   });
 });
 

@@ -313,6 +313,38 @@ describe('a client that hangs up', () => {
     expect(cloudinary.images.size).toBe(1); // stored, and on the list (checked after each test)
   });
 
+  it("doesn't keep its place if it left while it was still being authenticated", async () => {
+    const places = new UploadPlaces(1);
+    const take = vi.spyOn(places, 'take');
+    let authenticated = (): void => undefined;
+    const reached = new Promise<void>((resolve) => (authenticated = resolve));
+    const slowApp = express();
+    slowApp.use(httpLogger);
+    slowApp.post(
+      '/api/v1/images',
+      authenticate,
+      async (_req, res, next) => {
+        const gone = once(res, 'close');
+        authenticated();
+        await gone;
+        next();
+      },
+      receiveImage(() => Promise.resolve(), { places }),
+    );
+    const slowServer = createServer(slowApp).listen(0, '127.0.0.1');
+    await once(slowServer, 'listening');
+    try {
+      const { token } = await person();
+      const { req } = open(token, { 'Content-Length': '1000' }, slowServer);
+      await reached;
+      req.destroy();
+      await vi.waitFor(() => expect(take).toHaveBeenCalled());
+      await vi.waitFor(() => expect(places.taken).toBe(0));
+    } finally {
+      slowServer.close();
+    }
+  });
+
   it('is skipped if it left before its turn', async () => {
     const { token } = await person();
     let finishFirst = (): void => undefined;

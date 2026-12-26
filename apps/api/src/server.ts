@@ -1,6 +1,7 @@
 import { createApp } from './app';
 import { env } from './config/env';
 import { closeDatabase, pingDatabase } from './db/client';
+import { keepQuietConnections } from './lib/keep-alive';
 import { logger } from './lib/logger';
 import { closeRedis, connectRedis } from './lib/redis';
 import { databaseUnreachableHint } from './lib/startup-hints';
@@ -32,6 +33,7 @@ const server = app.listen(env.PORT, (error?: Error) => {
     logger.error({ err: hashError }, 'Argon2 failed: logins will fail until this is fixed');
   });
 });
+keepQuietConnections(server);
 
 /**
  * A friendly heads-up at startup. Not fatal on purpose: in production the database may come back a

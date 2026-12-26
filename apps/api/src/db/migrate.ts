@@ -6,8 +6,13 @@ import { logger } from '../lib/logger';
 import { createDatabase } from './client';
 import { runMigrations } from './migrator';
 
-// No statement timeout: building an index on a big table may legitimately take minutes.
-const { pool, db } = createDatabase({ maxConnections: 1, statementTimeoutMs: 0 });
+// No statement timeout: building an index on a big table may legitimately take minutes. And a person is
+// waiting, not a request: give a sleeping Neon time to wake up (docs/deployment.md, Troubleshooting).
+const { pool, db } = createDatabase({
+  maxConnections: 1,
+  statementTimeoutMs: 0,
+  connectionTimeoutMs: 30_000,
+});
 
 try {
   const { applied, total } = await runMigrations(db);

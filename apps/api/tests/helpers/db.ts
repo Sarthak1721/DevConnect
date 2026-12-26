@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import { db } from '../../src/db/client';
 import { posts, users } from '../../src/db/schema';
 import { findPgError } from '../../src/lib/pg-errors';
@@ -39,6 +39,24 @@ export async function expectDbError(
   expect(thrown, 'expected the database to reject this query').toBeDefined();
   const pgError = findPgError(thrown);
   expect({ code: pgError?.code, constraint: pgError?.constraint }).toEqual(expected);
+}
+
+/**
+ * Waits until a query on this database stands still because of a lock. For tests about two requests at
+ * the same moment: hold the row in an open transaction, send the other request, wait for this, commit.
+ * Then it's certain that the second one met the first, however slow the computer is.
+ */
+export async function waitForLock(): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      const { rows } = await db.execute(sql`
+        select 1 from pg_stat_activity
+         where datname = current_database() and wait_event_type = 'Lock'
+      `);
+      expect(rows.length, 'queries that wait for a lock').toBeGreaterThan(0);
+    },
+    { timeout: 4_000, interval: 20 },
+  );
 }
 
 /** Current counters of one post. */

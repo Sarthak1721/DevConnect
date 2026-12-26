@@ -16,7 +16,7 @@ export default function PostError({ retry }: { error: unknown; retry: () => void
       <button
         type="button"
         onClick={() => retry()}
-        className="self-start rounded-md bg-accent px-4 py-2 font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="self-start rounded-md bg-accent px-4 py-2 font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         Try again
       </button>

@@ -24,6 +24,34 @@ describe('findPasswordProblem: length', () => {
     const long = `${words.repeat(4)}hammock kettle`.slice(0, 129);
     expect(countCharacters(long)).toBe(129);
     expect(findPasswordProblem(long)).toBe('Use at most 128 characters.');
+    expect(findPasswordProblem(long.slice(0, 128))).toBeUndefined();
+  });
+});
+
+// Each password is "devconnect", which counts for nothing, and just enough or too little behind it.
+describe('findPasswordProblem: exactly at the limit', () => {
+  const TOO_EASY = /^Too easy to guess/;
+
+  it('needs 8 characters that nobody tries early', () => {
+    expect(findPasswordProblem('devconnectkzpqxmvb')).toBeUndefined();
+    expect(findPasswordProblem('devconnectkzpqxmv')).toMatch(TOO_EASY);
+  });
+
+  it('counts a run from 3 characters on', () => {
+    // "abc" counts for nothing, so 7 are left; "ab" counts, which makes 8.
+    expect(findPasswordProblem('devconnectabckzpqxmv')).toMatch(TOO_EASY);
+    expect(findPasswordProblem('devconnectabkzpqxm')).toBeUndefined();
+  });
+
+  it('counts a repeated piece once: the first time', () => {
+    expect(findPasswordProblem('devconnectkzpqxmvbkzpqxmvb')).toBeUndefined(); // 8, and none
+    expect(findPasswordProblem('devconnectkzpqxmvkzpqxmv')).toMatch(TOO_EASY); // 7, and none
+  });
+
+  it('looks for names from 3 characters on', () => {
+    expect(findPasswordProblem('devconnectevakzpqxmv')).toBeUndefined();
+    expect(findPasswordProblem('devconnectevakzpqxmv', { name: 'Eva' })).toMatch(TOO_EASY);
+    expect(findPasswordProblem('devconnectjokzpqxm', { name: 'Jo' })).toBeUndefined();
   });
 });
 

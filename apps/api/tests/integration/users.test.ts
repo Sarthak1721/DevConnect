@@ -268,6 +268,26 @@ describe('PATCH /api/v1/users/me/profile', () => {
     expect(row?.socialLinks).toEqual({ linkedin: 'https://www.linkedin.com/in/ada' });
   });
 
+  it('stores entries that began at the same time with the later end first', async () => {
+    const ada = await createAda();
+
+    const response = await patch(ada.id, {
+      experience: [
+        { title: 'Short', company: 'A', startDate: '2021-01', endDate: '2021-06' },
+        { title: 'Long', company: 'B', startDate: '2021-01', endDate: '2023-05' },
+      ],
+      education: [
+        { school: 'Short', degree: 'BSc', startYear: 2010, endYear: 2012 },
+        { school: 'Long', degree: 'BSc', startYear: 2010, endYear: 2014 },
+      ],
+    });
+
+    expect(response.status).toBe(200);
+    const row = await profileRow(ada.id);
+    expect(row?.experience.map((entry) => entry.title)).toEqual(['Long', 'Short']);
+    expect(row?.education.map((entry) => entry.school)).toEqual(['Long', 'Short']);
+  });
+
   it('updates the name on users', async () => {
     const ada = await createAda();
 
