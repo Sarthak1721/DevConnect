@@ -1,5 +1,5 @@
 /**
- * The seven colours of the design (docs/design/README.md). app/globals.css has their values, one set for
+ * The seven colours of the design (docs/design/README.md). app/tokens.css has their values, one set for
  * each theme. An element with data-hue="blue" gives everything inside it --hue, and --on-hue for text on it
  * (the classes bg-hue, border-hue, text-on-hue).
  */

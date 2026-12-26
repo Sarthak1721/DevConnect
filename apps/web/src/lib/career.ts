@@ -139,7 +139,8 @@ export function layoutCareer(
     today: at(today),
     branches,
     years: yearMarks(from, to, at, narrowest),
-    pushes: pushes.filter((month) => month > from && month <= today).map(at),
+    // Projects that were pushed on the same day share one ring.
+    pushes: [...new Set(pushes)].filter((month) => month > from && month <= today).map(at),
   };
 }
 

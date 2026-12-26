@@ -43,7 +43,11 @@ look alike elsewhere (I, l, 1) don't here. Both come from our own server (`apps/
 | `text-title`   | 40 to 52 px | the `h1` of every other page                     |
 | `text-heading` | 28 to 32 px | `h2`                                             |
 | `text-sub`     | 22 px       | `h2` beside the main column, `h3`                |
-| `text-base`    | 17 px       | everything else; posts 18 px, 17 on a phone      |
+| `text-lead`    | 24 px       | the headline on a profile; 20 px on a phone      |
+| `text-brand`   | 21 px       | the site's name in the header                    |
+| `text-person`  | 19 px       | who wrote a post, the name of a project          |
+| `text-post`    | 18 px       | the text of a post; 17 px on a phone             |
+| `text-base`    | 17 px       | everything else, comments too                    |
 | `text-small`   | 15 px       | dates, hints, counts; nothing is smaller         |
 
 Headings are weight 800, set tight (`-0.03em`) and balanced. Sentences start with a capital letter and
@@ -88,6 +92,7 @@ nothing else does; no capitals for decoration.
   It doesn't stick to the top.
 - Everything that can be tapped is at least 24 px high, buttons 38 to 46 px.
 - Buttons and chips are pills, fields have 14 px corners, code and projects 16, menus 18.
+- A button says what it does: "Follow", and then "Unfollow", not "Following".
 - A page without content says what to do next. A page that failed says so in one sentence, with "Try again".
 
 ## Motion

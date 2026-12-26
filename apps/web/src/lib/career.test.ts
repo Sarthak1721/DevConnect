@@ -141,6 +141,13 @@ describe('layoutCareer', () => {
     expect(career?.pushes).toHaveLength(1);
   });
 
+  it('marks a day once, however many projects were pushed on it', () => {
+    const career = layoutCareer([entry('Developer', '2024-01', null)], TODAY, {
+      pushes: [monthsOf('2026-11-01T09:30:00.000Z'), monthsOf('2026-11-01T18:00:00.000Z')],
+    });
+    expect(career?.pushes).toHaveLength(1);
+  });
+
   it('keeps lines and names apart in every career', () => {
     // Not random: a test must fail for everyone or for nobody (a small linear congruential generator).
     let seed = 7;

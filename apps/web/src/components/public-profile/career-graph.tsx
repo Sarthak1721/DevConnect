@@ -16,6 +16,9 @@ const heightOf = (lane: number) => FIRST_LANE + lane * STEP;
  * Boxes with borders instead of one SVG: CSS stretches them to any width, while lines and corners keep
  * their size. Screen readers skip the picture: the lists of experience and education below it say the
  * same in words.
+ *
+ * Its texts are 15 and 16 px instead of a size from app/tokens.css: lib/career.ts has worked out in pixels
+ * which name fits where.
  */
 export function CareerGraph({ career }: { career: Career }) {
   const main = heightOf(career.lanes);

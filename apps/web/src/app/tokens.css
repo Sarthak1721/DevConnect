@@ -14,6 +14,15 @@
   --text-small--line-height: 1.5;
   --text-base: 1.0625rem;
   --text-base--line-height: 1.5;
+  /* A post, its author, the site's name, a headline. The first and the last are larger from 640 px (below). */
+  --text-post: 1.0625rem;
+  --text-post--line-height: 1.5;
+  --text-person: 1.1875rem;
+  --text-person--line-height: 1.3;
+  --text-brand: 1.3125rem;
+  --text-brand--line-height: 1.4;
+  --text-lead: 1.25rem;
+  --text-lead--line-height: 1.3;
   --text-sub: 1.375rem;
   --text-sub--line-height: 1.15;
   --text-heading: clamp(1.75rem, 1.6rem + 0.6vw, 2rem);
@@ -65,6 +74,13 @@
   --on-amber: #0b0b0c;
   --on-teal: #0b0b0c;
   --on-pink: #0b0b0c;
+}
+
+@media (width >= 40rem) {
+  :root {
+    --text-post: 1.125rem;
+    --text-lead: 1.5rem;
+  }
 }
 
 /*
