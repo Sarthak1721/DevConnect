@@ -4,7 +4,7 @@ import { db } from '../../src/db/client';
 import { posts, unattachedImages, users } from '../../src/db/schema';
 import { cloudinaryClientFromEnv } from '../../src/modules/images/cloudinary.client';
 import { ImageCleaner } from '../../src/modules/images/image-cleaner';
-import { reserveImage } from '../../src/modules/images/images.repository';
+import { CLEANER_BATCH, reserveImage } from '../../src/modules/images/images.repository';
 import { resetDatabase } from '../helpers/db';
 import { createPost, createUser } from '../helpers/factories';
 import { FakeCloudinary } from '../helpers/fake-cloudinary';
@@ -84,6 +84,16 @@ describe('the image cleaner', () => {
     await clean();
     expect(cloudinary.images.size).toBe(0);
     expect(await listedImages()).toEqual([]);
+  });
+
+  it('leaves the next batch alone during an outage', async () => {
+    const owner = await createUser();
+    for (let i = 0; i < CLEANER_BATCH + 1; i += 1) await waitingImage(cloudinary, owner.id);
+    await expireImages();
+
+    cloudinary.mode = 'server_error';
+    await clean();
+    expect(cloudinary.calls).toBe(1);
   });
 
   it('goes on with the others when Cloudinary refuses one image', async () => {
