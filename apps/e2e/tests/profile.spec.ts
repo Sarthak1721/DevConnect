@@ -21,7 +21,7 @@ test('basics, links and skills are on the public page at once', async ({
   await expect(basics.getByText('Saved.')).toBeVisible();
   await visitor.page.goto(publicPage);
   await expect(visitor.page.getByText('Builds small tools')).toBeVisible();
-  await expect(visitor.page.getByText('Pune')).toBeVisible();
+  await expect(visitor.page.getByRole('main').getByText('Pune')).toBeVisible(); // the footer says it too
 
   const links = page.getByRole('region', { name: 'Links' });
   const github = links.getByLabel('GitHub');

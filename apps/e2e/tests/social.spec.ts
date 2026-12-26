@@ -12,7 +12,7 @@ test('a comment, a reply, and both deleted', async ({ newPerson, signedIn }) => 
     await page.getByRole('button', { name: 'Comment', exact: true }).click();
     await expect(page.getByText('Comment posted.')).toBeAttached();
   });
-  await expect(page.getByRole('heading', { name: 'Comments (1)' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '1 comment' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Reply' }).click();
   await page.getByLabel(`Reply to ${reader.name}`).fill('Even more today.');
@@ -21,7 +21,7 @@ test('a comment, a reply, and both deleted', async ({ newPerson, signedIn }) => 
     await expect(page.getByText('Reply posted.')).toBeAttached();
   });
   await expect(page.getByText('Even more today.')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Comments (2)' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '2 comments' })).toBeVisible();
 
   // Its own Delete comes before the reply's.
   await page.getByRole('button', { name: 'Delete' }).first().click();
@@ -64,11 +64,8 @@ test('following somebody fills the feed, unfollowing empties it', async ({
   const path = `/users/${author.username}/follow`;
 
   await page.goto('/feed');
-  await expect(
-    page.getByRole('heading', { name: 'Follow developers to fill your feed' }),
-  ).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Find developers on Explore' })).toBeVisible();
-  await page.getByRole('link', { name: 'search for people' }).click();
+  await expect(page.getByRole('heading', { name: 'Nobody here yet' })).toBeVisible();
+  await page.getByRole('link', { name: 'Find people' }).click();
   await expect(page).toHaveURL('/search?type=people');
 
   await page.goto(`/u/${author.username}`);
@@ -76,7 +73,8 @@ test('following somebody fills the feed, unfollowing empties it', async ({
   await expect(page.getByRole('link', { name: '1 follower' })).toBeVisible();
   await page.goto('/feed');
   await expect(page.getByRole('heading', { name: 'From people you follow' })).toBeVisible();
-  await expect(page.getByText(`News from ${author.name}.`)).toBeVisible();
+  // In the feed itself: beside it, "New from everyone" has the post too.
+  await expect(page.getByRole('main').getByText(`News from ${author.name}.`)).toBeVisible();
 
   await page.goto(`/u/${author.username}`);
   await clickAndWaitForApi(
@@ -85,7 +83,5 @@ test('following somebody fills the feed, unfollowing empties it', async ({
     path,
   );
   await page.goto('/feed');
-  await expect(
-    page.getByRole('heading', { name: 'Follow developers to fill your feed' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nobody here yet' })).toBeVisible();
 });

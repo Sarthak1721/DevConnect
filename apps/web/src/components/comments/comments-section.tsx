@@ -2,15 +2,19 @@
 
 import type { Comment, CommentPage } from '@devconnect/shared';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import Link from 'next/link';
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { QueryProvider } from '@/components/providers/query-provider';
+import { Avatar } from '@/components/ui/avatar';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { LineItem } from '@/components/ui/line-item';
 import { usePostStates } from '@/hooks/use-post-states';
 import { useSession } from '@/hooks/use-session';
 import { commentKeys, fetchCommentsPage, flatten } from '@/lib/comments-api';
+import { hueOf } from '@/lib/hues';
 import { CommentComposer } from './comment-composer';
 import { CommentItem } from './comment-item';
 import { CommentsContext, type CommentsContextValue } from './comments-context';
+import { COMMENTS_FRAME } from './comments-frame';
 import { useCommentActions } from './use-comment-actions';
 import { useFocusAfterDelete } from './use-focus-after-delete';
 
@@ -79,32 +83,36 @@ function CommentsThread({ postId, postAuthor, commentCount, initialPage }: Props
 
   return (
     <CommentsContext value={context}>
-      <section id="comments" aria-labelledby={headingId} className="scroll-mt-8 space-y-6">
-        <h2
-          id={headingId}
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-xl font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          Comments <span className="text-muted">({count})</span>
+      <section
+        id="comments"
+        aria-labelledby={headingId}
+        className={`scroll-mt-8 ${COMMENTS_FRAME}`}
+      >
+        <h2 id={headingId} ref={headingRef} tabIndex={-1} className="mb-5 text-heading">
+          {count === 0 ? 'Comments' : `${count} ${count === 1 ? 'comment' : 'comments'}`}
         </h2>
 
         {session.status === 'authenticated' && (
-          <CommentComposer
-            postId={postId}
-            label="Write a comment"
-            submitLabel="Comment"
-            onPosted={onPosted}
-          />
+          <LineItem
+            as="div"
+            hue={hueOf(session.user.username)}
+            size="comment"
+            last={comments.length === 0}
+            node={<Avatar person={session.user} />}
+          >
+            <CommentComposer
+              postId={postId}
+              label="Write a comment"
+              submitLabel="Comment"
+              onPosted={onPosted}
+            />
+          </LineItem>
         )}
         {session.status === 'anonymous' && (
-          <p className="text-sm">
-            <Link
-              href={`/login?next=${encodeURIComponent(`/p/${postId}`)}`}
-              className="font-medium text-accent hover:underline"
-            >
+          <p className="mb-5">
+            <ButtonLink href={`/login?next=${encodeURIComponent(`/p/${postId}`)}`} size="small">
               Sign in to comment
-            </Link>
+            </ButtonLink>
           </p>
         )}
 
@@ -115,11 +123,12 @@ function CommentsThread({ postId, postAuthor, commentCount, initialPage }: Props
         {comments.length === 0 ? (
           <p className="text-muted">No comments yet.</p>
         ) : (
-          <ul className="space-y-6">
-            {comments.map((comment) => (
+          <ul>
+            {comments.map((comment, index) => (
               <li key={comment.id}>
                 <CommentItem
                   comment={comment}
+                  last={index === comments.length - 1}
                   articleRef={focus.register(comment.id)}
                   onDeleted={(deleted) => focus.beforeRemoval(deleted.id)}
                 />
@@ -129,17 +138,12 @@ function CommentsThread({ postId, postAuthor, commentCount, initialPage }: Props
         )}
 
         {query.hasNextPage && (
-          <button
-            type="button"
-            onClick={() => void query.fetchNextPage()}
-            disabled={query.isFetchingNextPage}
-            className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
-          >
+          <Button onClick={() => void query.fetchNextPage()} disabled={query.isFetchingNextPage}>
             {query.isFetchingNextPage ? 'Loading…' : 'Load more comments'}
-          </button>
+          </Button>
         )}
         {query.isFetchNextPageError && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="mt-3 text-danger">
             More comments couldn&apos;t be loaded. Please try again.
           </p>
         )}

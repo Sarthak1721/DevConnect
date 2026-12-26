@@ -36,7 +36,7 @@ test('an edited post says so, and an older edit in a second tab is refused', asy
 
   await page.getByLabel('Edit post').fill('Second version.');
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('· edited')).toBeVisible();
+  await expect(page.getByText('edited', { exact: true })).toBeVisible();
   await expect(page.getByText('Second version.')).toBeVisible();
 
   await second.getByLabel('Edit post').fill('An older idea.');

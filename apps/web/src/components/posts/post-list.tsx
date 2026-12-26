@@ -3,6 +3,7 @@
 import type { PostPage } from '@devconnect/shared';
 import { useInfiniteQuery, type UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useEffect, useId, useRef } from 'react';
+import { Button } from '@/components/ui/button';
 import { usePostStates } from '@/hooks/use-post-states';
 import { fetchLatestPage, fetchUserPage, postKeys } from '@/lib/posts-api';
 import { PostCard } from './post-card';
@@ -18,11 +19,13 @@ export function PostList({
   source,
   initialPage,
   title,
+  titleHidden,
   emptyText,
 }: {
   source: PostListSource;
   initialPage: PostPage;
   title: string;
+  titleHidden?: boolean;
   emptyText: string;
 }) {
   const query = useInfiniteQuery({
@@ -37,7 +40,15 @@ export function PostList({
     initialData: { pages: [initialPage], pageParams: [null] },
   });
 
-  return <PostListView pages={query.data.pages} more={query} title={title} emptyText={emptyText} />;
+  return (
+    <PostListView
+      pages={query.data.pages}
+      more={query}
+      title={title}
+      titleHidden={titleHidden}
+      emptyText={emptyText}
+    />
+  );
 }
 
 /** The part of useInfiniteQuery's result that "Load more" needs. */
@@ -46,17 +57,23 @@ type LoadMore = Pick<
   'hasNextPage' | 'isFetchingNextPage' | 'isFetchNextPageError' | 'fetchNextPage'
 >;
 
-/** The loaded pages of any post list (public, or the personalized feed), and "Load more". */
+/**
+ * The loaded pages of any post list (public, or the personalized feed), and "Load more". The posts are
+ * stations of one line (docs/design/README.md).
+ */
 export function PostListView({
   pages,
   more,
   title,
+  titleHidden = false,
   emptyText,
   moreErrorText = "More posts couldn't be loaded. Please try again.",
 }: {
   pages: PostPage[];
   more: LoadMore;
   title: string;
+  /** Only for screen readers, where the page's own heading says it already. */
+  titleHidden?: boolean;
   /** Not needed by a caller that only shows the list when there are posts. */
   emptyText?: string;
   /** What to say when "Load more" failed. */
@@ -90,46 +107,42 @@ export function PostListView({
   }
 
   return (
-    <section aria-labelledby={headingId} className="space-y-4">
+    <section aria-labelledby={headingId}>
       <h2
         id={headingId}
         ref={headingRef}
         tabIndex={-1}
-        className="font-mono text-sm tracking-wide text-muted uppercase focus-visible:outline-2 focus-visible:outline-accent"
+        className={titleHidden ? 'sr-only' : 'mb-6.5 text-heading'}
       >
         {title}
       </h2>
       {posts.length === 0 ? (
         <p className="text-muted">{emptyText}</p>
       ) : (
-        <ul className="space-y-4">
-          {posts.map((post) => (
-            <li key={post.id}>
-              <PostCard
-                post={post}
-                viewer={viewerOf(post.id)}
-                onDeleted={onDeleted}
-                articleRef={(element) => {
-                  if (element) articles.current.set(post.id, element);
-                  else articles.current.delete(post.id);
-                }}
-              />
-            </li>
+        <ul>
+          {posts.map((post, index) => (
+            <PostCard
+              key={post.id}
+              as="li"
+              post={post}
+              viewer={viewerOf(post.id)}
+              last={index === posts.length - 1}
+              onDeleted={onDeleted}
+              articleRef={(element) => {
+                if (element) articles.current.set(post.id, element);
+                else articles.current.delete(post.id);
+              }}
+            />
           ))}
         </ul>
       )}
       {more.hasNextPage && (
-        <button
-          type="button"
-          onClick={() => void more.fetchNextPage()}
-          disabled={more.isFetchingNextPage}
-          className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
-        >
+        <Button onClick={() => void more.fetchNextPage()} disabled={more.isFetchingNextPage}>
           {more.isFetchingNextPage ? 'Loading…' : 'Load more'}
-        </button>
+        </Button>
       )}
       {more.isFetchNextPageError && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="mt-3 text-danger">
           {moreErrorText}
         </p>
       )}

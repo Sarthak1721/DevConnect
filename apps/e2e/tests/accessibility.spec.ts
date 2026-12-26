@@ -45,7 +45,7 @@ for (const part of PARTS) {
 test('an empty feed', async ({ newPerson, signedIn }) => {
   const { page } = await signedIn(await newPerson());
   await page.goto('/feed');
-  await expect(page.getByRole('link', { name: 'Find developers on Explore' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Find people' })).toBeVisible();
   await expectAccessible(page, 'empty feed');
 });
 

@@ -1,41 +1,35 @@
 @import 'tailwindcss';
+@import './tokens.css';
 
-/*
-  Design tokens. Components use semantic names (bg-canvas, text-muted, border-line)
-  instead of raw colours, so a theme change only touches this file.
-  This is a placeholder palette: the real visual identity is designed in Phase 14.
-*/
-@theme {
-  --color-canvas: #faf9f7;
-  --color-surface: #ffffff;
-  --color-ink: #1c1b19;
-  --color-muted: #6b6760;
-  --color-line: #e5e2dc;
-  --color-accent: #c2410c;
-  /* Text on the accent colour, and the accent under the mouse. Not opacity: fading a button fades its text
-     too, below the contrast of 4.5 that small text needs (WCAG 1.4.3). */
-  --color-on-accent: #ffffff;
-  --color-accent-hover: #9a3412;
-  --color-success: #15803d;
-  --color-danger: #b91c1c;
+/* Somebody is probably signed in: <html data-session="in">, set before the first paint (lib/start-script.ts). */
+@custom-variant signed-in (html[data-session='in'] &);
+
+/* The old names, only until the last page has its new look (Phase 14, step H). */
+@theme inline {
+  --color-accent: var(--color-ink);
+  --color-on-accent: var(--color-canvas);
+  --color-accent-hover: var(--color-muted);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-canvas: #121110;
-    --color-surface: #1b1a18;
-    --color-ink: #edebe7;
-    --color-muted: #a29e96;
-    --color-line: #2e2c29;
-    --color-accent: #fb923c;
-    --color-on-accent: #1c1b19;
-    --color-accent-hover: #fdba74;
-    --color-success: #4ade80;
-    --color-danger: #f87171;
+@layer base {
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
   }
-}
 
-body {
-  background: var(--color-canvas);
-  color: var(--color-ink);
+  h1,
+  h2,
+  h3 {
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 3px;
+  }
 }

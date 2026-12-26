@@ -4,6 +4,8 @@ import type { Post, PostState } from '@devconnect/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { actionClass } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icons';
 import { useSession } from '@/hooks/use-session';
 import { useToggle } from '@/hooks/use-toggle';
 import { signInHref } from '@/lib/auth';
@@ -23,8 +25,7 @@ const MESSAGES: ToggleMessages = {
   failed: 'Your like could not be saved. Please try again.',
 };
 
-const CONTROL =
-  'inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60';
+const CONTROL = `${actionClass} min-h-11`;
 
 /**
  * The Like control of a post card (docs/adr/0021). Decided in the browser from the session, so
@@ -40,8 +41,11 @@ export function LikeButton({ post, viewer }: { post: Post; viewer: Viewer }) {
   if (viewer.status === 'loading') {
     return (
       <button type="button" disabled aria-pressed={false} className={CONTROL}>
-        <span aria-hidden="true">♡</span> {shown.likeCount}
-        <span className="sr-only"> {shown.likeCount === 1 ? 'like' : 'likes'}</span>
+        <Icon name="heart" size={19} />
+        <span>
+          {shown.likeCount}
+          <span className="sr-only"> {shown.likeCount === 1 ? 'like' : 'likes'}</span>
+        </span>
       </button>
     );
   }
@@ -58,11 +62,14 @@ function SignInToLike({ likeCount }: { likeCount: number }) {
   const query = useSearchParams().toString();
   return (
     <Link href={signInHref(pathname, query)} className={CONTROL}>
-      <span aria-hidden="true">♡</span> {likeCount}
-      {/* Text, not an aria-label: a label would replace the number people see, and someone who says
-          what they see ("click 4") would reach nothing (WCAG 2.5.3). */}
-      <span className="sr-only">
-        {likeCount === 1 ? ' like' : ' likes'}. Sign in to like this post
+      <Icon name="heart" size={19} />
+      <span>
+        {likeCount}
+        {/* Text, not an aria-label: a label would replace the number people see, and someone who says
+            what they see ("click 4") would reach nothing (WCAG 2.5.3). */}
+        <span className="sr-only">
+          {likeCount === 1 ? ' like' : ' likes'}. Sign in to like this post
+        </span>
       </span>
     </Link>
   );
@@ -93,24 +100,28 @@ function ActiveLikeButton({ postId, cached }: { postId: string; cached: ToggleVa
   });
 
   return (
-    <span className="inline-flex flex-wrap items-center gap-2">
+    <>
       <button
         type="button"
         aria-pressed={shown.on}
         onClick={toggle}
-        className={`${CONTROL} ${shown.on ? 'border-accent text-accent' : ''}`}
+        className={`${CONTROL} aria-pressed:font-bold aria-pressed:text-ink`}
       >
-        <span aria-hidden="true">{shown.on ? '♥' : '♡'}</span> Like
-        <span className="text-muted">
+        {/* The heart is coral for everyone: the colour of the post belongs to its author. */}
+        <span data-hue="coral" className="contents">
+          <Icon name="heart" size={19} className={shown.on ? 'fill-hue stroke-hue' : ''} />
+        </span>
+        <span>
+          <span className="sr-only">Like </span>
           {shown.count}
           <span className="sr-only"> {shown.count === 1 ? 'like' : 'likes'}</span>
         </span>
       </button>
       {error && (
-        <span role="alert" className="text-sm text-danger">
+        <span role="alert" className="text-small text-danger">
           {error}
         </span>
       )}
-    </span>
+    </>
   );
 }

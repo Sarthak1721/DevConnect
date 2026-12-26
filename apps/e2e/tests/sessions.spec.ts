@@ -1,11 +1,7 @@
-import type { Page } from '@playwright/test';
 import { LOSE_ANSWER_HEADER } from '../servers/addresses.ts';
 import { expect, test } from '../support/fixtures.ts';
-import { apiOf, type Person, unique } from '../support/people.ts';
-import { writePost } from '../support/steps.ts';
-
-const signedInAs = (page: Page, person: Person) =>
-  page.getByText(`@${person.username} · ${person.email}`);
+import { apiOf, unique } from '../support/people.ts';
+import { chooseInAccountMenu, signedInAs, writePost } from '../support/steps.ts';
 
 test('a new password signs out the other device, not this one', async ({ newPerson, signedIn }) => {
   const person = await newPerson();
@@ -34,7 +30,7 @@ test('"Sign out on all devices" reaches the other device', async ({ newPerson, s
   await expect(signedInAs(there.page, person)).toBeVisible();
 
   await here.page.goto('/feed');
-  await here.page.getByRole('button', { name: 'Sign out on all devices' }).click();
+  await chooseInAccountMenu(here.page, person, 'Sign out on all devices');
   await expect(here.page).toHaveURL('/login?next=%2Ffeed');
   await there.page.reload();
   await expect(there.page).toHaveURL('/login?next=%2Ffeed');

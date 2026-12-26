@@ -3,6 +3,8 @@
 import type { Comment } from '@devconnect/shared';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
+import { Button } from '@/components/ui/button';
+import { Failure } from '@/components/ui/failure';
 import { commentKeys, fetchRepliesPage, flatten, mergeOwnReplies } from '@/lib/comments-api';
 import { CommentItem } from './comment-item';
 import { useCommentsContext } from './comments-context';
@@ -49,27 +51,25 @@ export function ReplyList({
       tabIndex={-1}
       aria-label={`Replies to ${parent.author.name}`}
       role="region"
-      className="space-y-3 border-l-2 border-line pl-4 focus-visible:outline-2 focus-visible:outline-accent"
+      className="rounded-md"
     >
       {query.isPending && (
-        <p role="status" className="text-sm text-muted">
+        <p role="status" className="pb-4 text-small text-muted">
           Loading replies…
         </p>
       )}
       {query.isError && (
-        <p role="alert" className="text-sm text-danger">
-          Replies couldn&apos;t be loaded.{' '}
-          <button type="button" onClick={() => void query.refetch()} className="underline">
-            Try again
-          </button>
-        </p>
+        <div className="pb-4">
+          <Failure message="Replies couldn't be loaded." onRetry={() => void query.refetch()} />
+        </div>
       )}
       {loaded.length > 0 && (
-        <ul className="space-y-3">
-          {loaded.map((reply) => (
+        <ul>
+          {loaded.map((reply, index) => (
             <li key={reply.id}>
               <CommentItem
                 comment={reply}
+                last={index === loaded.length - 1 && aside.length === 0}
                 articleRef={focus.register(reply.id)}
                 onDeleted={onDeleted}
               />
@@ -78,26 +78,27 @@ export function ReplyList({
         </ul>
       )}
       {query.hasNextPage && (
-        <button
-          type="button"
+        <Button
+          size="small"
+          className="mb-4"
           onClick={() => void query.fetchNextPage()}
           disabled={query.isFetchingNextPage}
-          className="rounded-md border border-line px-3 py-1 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
         >
           {query.isFetchingNextPage ? 'Loading…' : 'More replies'}
-        </button>
+        </Button>
       )}
       {query.isFetchNextPageError && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="pb-4 text-danger">
           More replies couldn&apos;t be loaded. Please try again.
         </p>
       )}
       {aside.length > 0 && (
-        <ul className="space-y-3" aria-label="Your new replies">
-          {aside.map((reply) => (
+        <ul aria-label="Your new replies">
+          {aside.map((reply, index) => (
             <li key={reply.id}>
               <CommentItem
                 comment={reply}
+                last={index === aside.length - 1}
                 ownReply
                 articleRef={focus.register(reply.id)}
                 onDeleted={onDeleted}

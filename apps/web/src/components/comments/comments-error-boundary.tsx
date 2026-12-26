@@ -1,6 +1,8 @@
 'use client';
 
 import { catchError, type ErrorInfo } from 'next/error';
+import { Failure } from '@/components/ui/failure';
+import { COMMENTS_FRAME } from './comments-frame';
 
 /**
  * The comments section's own error boundary (Next's catchError): if the comments can't be loaded
@@ -10,20 +12,14 @@ import { catchError, type ErrorInfo } from 'next/error';
  */
 function CommentsError(_props: object, { retry }: ErrorInfo) {
   return (
-    <section id="comments" aria-labelledby="comments-error-heading" className="space-y-3">
-      <h2 id="comments-error-heading" className="text-xl font-semibold tracking-tight">
+    <section id="comments" aria-labelledby="comments-error-heading" className={COMMENTS_FRAME}>
+      <h2 id="comments-error-heading" className="mb-5 text-heading">
         Comments
       </h2>
-      <p role="alert" className="text-muted">
-        Comments couldn&apos;t be loaded. DevConnect may be waking up after a quiet spell.
-      </p>
-      <button
-        type="button"
-        onClick={() => retry()}
-        className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        Try again
-      </button>
+      <Failure
+        message="Comments couldn't be loaded. DevConnect may be waking up after a quiet spell."
+        onRetry={() => retry()}
+      />
     </section>
   );
 }

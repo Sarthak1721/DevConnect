@@ -77,8 +77,8 @@ export function PostTextField({
         aria-invalid={error ? true : undefined}
         aria-describedby={`${id}-count${error ? ` ${id}-error` : ''}`}
         placeholder={placeholder}
-        className={`block w-full rounded-md border bg-surface px-3 py-2 font-mono text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-          error ? 'border-danger' : 'border-line'
+        className={`block w-full rounded-[14px] border-2 bg-canvas px-4 py-2.5 placeholder:text-muted ${
+          error ? 'border-danger' : 'border-edge'
         }`}
       />
       {mode === 'preview' && (

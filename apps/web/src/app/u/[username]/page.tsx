@@ -9,7 +9,6 @@ import { ProfileSkeleton } from '@/components/public-profile/profile-skeleton';
 import { ProfileView } from '@/components/public-profile/profile-view';
 import { getUserPostsFirstPage } from '@/lib/server/posts';
 import { getPublicProfile } from '@/lib/server/public-profile';
-import { SiteNav } from '@/components/ui/site-nav';
 
 /**
  * /u/<username>: a developer's public profile, rendered on the server from the remote cache
@@ -24,7 +23,6 @@ import { SiteNav } from '@/components/ui/site-nav';
 export default function PublicProfilePage({ params }: PageProps<'/u/[username]'>) {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-6 py-16">
-      <SiteNav />
       {/* Empty in the shared HTML; "Post deleted." after a delete on /p/<id> (?deleted=1). */}
       <PostDeletedNotice />
       <Suspense fallback={<ProfileSkeleton />}>

@@ -32,6 +32,12 @@ const listeners = new Set<() => void>();
 
 function setState(next: SessionState): void {
   state = next;
+  // What the script in <head> could only guess from the hint cookie (lib/start-script.ts). Some unit tests have
+  // no document.
+  if (typeof document !== 'undefined') {
+    if (next.status === 'authenticated') document.documentElement.dataset.session = 'in';
+    else delete document.documentElement.dataset.session;
+  }
   for (const listener of listeners) listener();
 }
 

@@ -78,6 +78,9 @@ It reads no `.env` file. Its secrets are made up at every start.
     (`TypeError: Error in input stream`) and WebKit (`TypeError: Load failed`). The app leaves the page as soon as
     the deletion is done. The rest of the Server Action's answer, the refreshed page, is cut off then, and these two
     report it. People see nothing of it.
+- One line passes everywhere: Firefox reports a font that was still on its way when the test left the page
+  (`downloadable font: download failed`, only with the status for "cut off"). A font that is missing or refused
+  has another status, and still fails the test.
 - A Server Action sends its result first and the refreshed page behind it. A test that leaves the page after one
   waits for the end of the answer (`untilCacheKnows` in `support/steps.ts`), or the same line appears.
 - Every flow people see has a test. A new page also goes into the list in `support/world.ts`, which the checks

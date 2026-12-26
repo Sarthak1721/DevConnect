@@ -6,7 +6,6 @@ import { Suspense } from 'react';
 import type { FollowListKind } from '@/lib/follows-api';
 import { getPublicProfile } from '@/lib/server/public-profile';
 import { FollowList } from './follow-list';
-import { SiteNav } from '@/components/ui/site-nav';
 
 type Params = Promise<{ username: string }>;
 
@@ -23,7 +22,6 @@ const TITLES: Record<FollowListKind, (name: string) => string> = {
 export function FollowListPage({ kind, params }: { kind: FollowListKind; params: Params }) {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-6 py-16">
-      <SiteNav />
       <Suspense
         fallback={
           <p role="status" className="text-sm text-muted">

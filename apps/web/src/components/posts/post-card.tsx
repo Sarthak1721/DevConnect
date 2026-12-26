@@ -4,13 +4,19 @@ import type { Post } from '@devconnect/shared';
 import Link from 'next/link';
 import { type Ref, useState } from 'react';
 import { Avatar } from '@/components/ui/avatar';
+import { actionClass, Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icons';
+import { Fork, LineItem } from '@/components/ui/line-item';
+import { Time } from '@/components/ui/time';
 import { useImageDraft } from '@/hooks/use-image-draft';
 import { useSession } from '@/hooks/use-session';
 import { ApiRequestError } from '@/lib/api-client';
 import { imageChange } from '@/lib/image-draft';
 import { overlayPostState, type Viewer } from '@/lib/post-states-api';
+import { hueOf } from '@/lib/hues';
 import { deletePost, fetchPost, updatePost } from '@/lib/posts-api';
 import { formatUtcDateTime } from '@/lib/profile-format';
+import { Byline } from './byline';
 import { ImageField } from './image-field';
 import { LikeButton } from './like-button';
 import { PostContent } from './post-content';
@@ -23,28 +29,30 @@ import {
   usePostCache,
 } from './use-post-mutations';
 
-const BUTTON =
-  'rounded-md border border-line px-3 py-1 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60';
-
 /**
- * One post. The page around it is the same cached HTML for everyone: Like, Edit and Delete are
- * decided here, in the browser, from the session. On the server (and while the session loads) useSession
- * reports "loading", so the cached HTML never contains them.
- *
- * Times are shown in UTC (formatUtcDateTime): the same text on the server and in every browser,
- * and nothing relative ("2 hours ago") that a cached page would get wrong.
+ * One post: a station on the line. The page around it is the same cached HTML for everyone: Like, Edit and
+ * Delete are decided here, in the browser, from the session. On the server (and while the session loads)
+ * useSession reports "loading", so the cached HTML never contains them.
  */
 export function PostCard({
+  as,
   post,
   viewer,
+  last,
+  onItsPage = false,
   onSaved,
   onDeleted,
   onDeleteFinished,
   articleRef,
 }: {
+  as: 'li' | 'div';
   post: Post;
   /** The viewer's likes and live counts, laid over the cached ones (hooks/use-post-states.ts). */
   viewer: Viewer;
+  /** The last station: its line fades out. */
+  last?: boolean;
+  /** On /p/<id> the line turns into the comments below, instead of a small branch to their number. */
+  onItsPage?: boolean;
   /** Called with the saved post after an edit (or a reload after a conflict). */
   onSaved?: (post: Post) => void;
   /** Called as soon as the API has deleted the post: a list chooses where focus goes next. */
@@ -63,75 +71,111 @@ export function PostCard({
   const [editing, setEditing] = useState(false);
 
   return (
-    <article
-      ref={articleRef}
-      tabIndex={-1}
-      aria-labelledby={`post-${post.id}-author`}
-      className="space-y-3 rounded-lg border border-line bg-surface p-4 focus-visible:outline-2 focus-visible:outline-accent"
+    <LineItem
+      as={as}
+      hue={hueOf(post.author.username)}
+      size="post"
+      last={last}
+      node={<Avatar person={post.author} />}
+      after={onItsPage && <TurnToComments />}
     >
-      <header className="flex items-center gap-3 text-sm">
-        <Avatar person={post.author} size={40} />
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+      <article
+        ref={articleRef}
+        tabIndex={-1}
+        aria-labelledby={`post-${post.id}-author`}
+        className="flex min-w-0 flex-col gap-3 rounded-md"
+      >
+        <Byline author={post.author} authorId={`post-${post.id}-author`}>
           <Link
-            id={`post-${post.id}-author`}
-            href={`/u/${post.author.username}`}
-            className="min-w-0 font-medium break-words hover:underline"
+            href={`/p/${post.id}`}
+            className="rounded-md py-[3px] text-small text-muted hover:underline"
           >
-            {post.author.name} <span className="font-mono text-muted">@{post.author.username}</span>
-          </Link>
-          <Link href={`/p/${post.id}`} className="text-muted hover:underline">
-            <time dateTime={post.createdAt}>{formatUtcDateTime(post.createdAt)}</time>
+            <Time iso={post.createdAt} />
           </Link>
           {post.editedAt && (
-            <span className="text-muted">
-              · edited <time dateTime={post.editedAt}>{formatUtcDateTime(post.editedAt)}</time>
-            </span>
+            <time
+              dateTime={post.editedAt}
+              title={formatUtcDateTime(post.editedAt)}
+              className="text-small text-muted"
+            >
+              edited
+            </time>
           )}
-        </div>
-      </header>
+          {/* Like a commit's number. The same link as the time, so the keyboard and screen readers skip it. */}
+          <Link
+            href={`/p/${post.id}`}
+            tabIndex={-1}
+            aria-hidden="true"
+            className="ml-auto hidden font-mono text-small text-muted hover:underline sm:inline"
+          >
+            {post.id.slice(-7)}
+          </Link>
+        </Byline>
 
-      {editing ? (
-        <PostEditor
-          post={post}
-          onDone={(saved) => {
-            setEditing(false);
-            if (saved) onSaved?.(saved);
-          }}
-          onReloaded={(latest) => onSaved?.(latest)}
-        />
-      ) : (
-        <>
-          <PostContent content={post.content} />
-          {post.image && <PostImage image={post.image} />}
-        </>
-      )}
+        {editing ? (
+          <PostEditor
+            post={post}
+            onDone={(saved) => {
+              setEditing(false);
+              if (saved) onSaved?.(saved);
+            }}
+            onReloaded={(latest) => onSaved?.(latest)}
+          />
+        ) : (
+          <>
+            <PostContent content={post.content} />
+            {post.image && <PostImage image={post.image} />}
+          </>
+        )}
 
-      <footer className="flex flex-wrap items-center gap-3">
-        <LikeButton post={post} viewer={viewer} />
-        <CommentsLink postId={post.id} count={overlayPostState(post, viewer).commentCount} />
-      </footer>
-
-      {isOwner && !editing && (
-        <OwnerActions
-          post={post}
-          onEdit={() => setEditing(true)}
-          onDeleted={onDeleted}
-          onDeleteFinished={onDeleteFinished}
-        />
-      )}
-    </article>
+        <footer className="relative flex min-h-11.5 flex-wrap items-center gap-x-1">
+          {!onItsPage && (
+            <>
+              <Fork />
+              <CommentsLink postId={post.id} count={overlayPostState(post, viewer).commentCount} />
+            </>
+          )}
+          <LikeButton post={post} viewer={viewer} />
+          {isOwner && !editing && (
+            <OwnerActions
+              post={post}
+              onEdit={() => setEditing(true)}
+              onDeleted={onDeleted}
+              onDeleteFinished={onDeleteFinished}
+            />
+          )}
+        </footer>
+      </article>
+    </LineItem>
   );
 }
 
 /** The comment count (replies included), linking to the post's comments. */
 function CommentsLink({ postId, count }: { postId: string; count: number }) {
   return (
-    <Link
-      href={`/p/${postId}#comments`}
-      className="text-sm text-muted hover:text-ink hover:underline"
-    >
+    <Link href={`/p/${postId}#comments`} className={`${actionClass} min-h-11`}>
+      <Icon name="comment" size={19} />
       {count} {count === 1 ? 'comment' : 'comments'}
     </Link>
+  );
+}
+
+/**
+ * The post's line bends and leads to the heading of the comments, which stands right below. On a phone there is
+ * no room for the bend: the line ends there.
+ */
+function TurnToComments() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="1"
+      height="1"
+      fill="none"
+      strokeLinecap="round"
+      className="absolute bottom-0 left-6 hidden overflow-visible stroke-hue [stroke-width:var(--line)] sm:block"
+    >
+      <path d="M0 -40v30a28 28 0 0 0 28 28h12" />
+    </svg>
   );
 }
 
@@ -170,44 +214,47 @@ function OwnerActions({
   }
 
   return (
-    <div className="space-y-2">
+    <>
       {confirming ? (
-        <div role="group" aria-label="Confirm delete" className="flex flex-wrap items-center gap-2">
-          <span className="text-sm">Delete permanently? Its likes and comments go too.</span>
-          <button
-            type="button"
-            onClick={confirmDelete}
+        <div
+          role="group"
+          aria-label="Confirm delete"
+          className="flex basis-full flex-wrap items-center gap-2 pt-2"
+        >
+          <span>Delete permanently? Its likes and comments go too.</span>
+          <Button
+            variant="danger"
+            size="small"
+            onClick={() => void confirmDelete()}
             disabled={busy}
             autoFocus
-            className={`${BUTTON} border-danger text-danger`}
           >
             {busy ? 'Deleting…' : 'Delete permanently'}
+          </Button>
+          <Button size="small" onClick={() => setConfirming(false)} disabled={busy}>
+            Cancel
+          </Button>
+        </div>
+      ) : (
+        <div className="ml-auto flex gap-1">
+          <button type="button" onClick={onEdit} className={`${actionClass} min-h-11`}>
+            Edit
           </button>
           <button
             type="button"
-            onClick={() => setConfirming(false)}
-            disabled={busy}
-            className={BUTTON}
+            onClick={() => setConfirming(true)}
+            className={`${actionClass} min-h-11`}
           >
-            Cancel
-          </button>
-        </div>
-      ) : (
-        <div className="flex gap-2">
-          <button type="button" onClick={onEdit} className={BUTTON}>
-            Edit
-          </button>
-          <button type="button" onClick={() => setConfirming(true)} className={BUTTON}>
             Delete
           </button>
         </div>
       )}
       {error && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="basis-full text-danger">
           {error}
         </p>
       )}
-    </div>
+    </>
   );
 }
 
@@ -296,7 +343,7 @@ function PostEditor({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3">
       <PostTextField
         label="Edit post"
         value={draft}
@@ -307,33 +354,36 @@ function PostEditor({
       />
       <ImageField controls={image} disabled={busy !== null || conflict} />
       {imageProblem && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-danger">
           {imageProblem}
         </p>
       )}
       {conflict && (
-        <div role="alert" className="space-y-2 rounded-md border border-danger p-3 text-sm">
+        <div
+          role="alert"
+          className="flex flex-col items-start gap-3 rounded-2xl border-2 border-danger p-4"
+        >
           <p>
             This post was changed in another tab. Reload it to see that version; your text and image
             here will be replaced.
           </p>
-          <button type="button" onClick={reload} disabled={busy !== null} className={BUTTON}>
+          <Button size="small" onClick={() => void reload()} disabled={busy !== null}>
             Reload post
-          </button>
+          </Button>
         </div>
       )}
       <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={save}
+        <Button
+          variant="primary"
+          size="small"
+          onClick={() => void save()}
           disabled={busy !== null || conflict}
-          className="rounded-md bg-accent px-3 py-1 text-sm font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
         >
           {busy === 'uploading' ? 'Uploading image…' : busy && !conflict ? 'Saving…' : 'Save'}
-        </button>
-        <button type="button" onClick={cancel} disabled={busy !== null} className={BUTTON}>
+        </Button>
+        <Button size="small" onClick={cancel} disabled={busy !== null}>
           Cancel
-        </button>
+        </Button>
       </div>
     </div>
   );

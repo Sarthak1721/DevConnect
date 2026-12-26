@@ -28,9 +28,13 @@ function answers(...responses: Response[]) {
   return fetchMock;
 }
 
+/** Stands for <html>. */
+let html: { dataset: Record<string, string> };
+
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal('document', { cookie: 'dc_has_session=1' });
+  html = { dataset: {} };
+  vi.stubGlobal('document', { cookie: 'dc_has_session=1', documentElement: html });
 });
 
 afterEach(() => {
@@ -73,5 +77,22 @@ describe('a refresh that is answered with 429', () => {
     await restored;
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(getSnapshot().status).toBe('anonymous');
+  });
+});
+
+describe('<html data-session>', () => {
+  it('says whether somebody is signed in', async () => {
+    answers(ok());
+    await refreshSession();
+    expect(html.dataset).toEqual({ session: 'in' });
+    endSession();
+    expect(html.dataset).toEqual({});
+  });
+
+  it('takes the guess back when the hint cookie was wrong', async () => {
+    html.dataset.session = 'in'; // the script in <head>
+    answers(new Response('', { status: 401 }));
+    await restoreSession();
+    expect(html.dataset).toEqual({});
   });
 });

@@ -2,14 +2,11 @@ import Link from 'next/link';
 import { AccountDeletedNotice } from '@/components/account/account-deleted-notice';
 import { ApiStatus } from '@/components/api-status';
 import { HomeActions } from '@/components/home-actions';
-import { SiteNav } from '@/components/ui/site-nav';
 
 // Placeholder home page. The real landing page is built in Phase 14.
 export default function HomePage() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-8 px-6 py-16">
-      <SiteNav current="home" note="· in active development" />
-
       <AccountDeletedNotice />
 
       <div className="space-y-4">

@@ -1,17 +1,29 @@
+import { LineItem } from '@/components/ui/line-item';
+
 /**
  * Shown while posts load. Generic on purpose: it is part of the page's static shell, the same for
  * every visitor.
  */
 export function PostSkeleton({ label = 'Loading posts…' }: { label?: string }) {
   return (
-    <div aria-busy="true" className="space-y-4">
-      <p role="status" className="text-sm text-muted">
-        {label} If DevConnect has been quiet for a while, waking it can take up to a minute.
-      </p>
-      <div aria-hidden="true" className="animate-pulse space-y-3">
-        <div className="h-4 w-1/3 rounded bg-line" />
-        <div className="h-20 rounded bg-line" />
-      </div>
+    <div aria-busy="true">
+      <LineItem
+        as="div"
+        hue={null}
+        size="post"
+        last
+        node={<span className="block size-(--node) rounded-full bg-line" />}
+      >
+        <p role="status" className="text-small text-muted">
+          {label} If DevConnect has been quiet for a while, waking it can take up to a minute.
+        </p>
+        <div aria-hidden="true" className="flex flex-col gap-3 *:rounded-[9px] *:bg-surface">
+          <div className="h-4.5 w-45" />
+          <div className="h-4.5" />
+          <div className="h-4.5 w-[70%]" />
+          <div className="h-24 rounded-2xl!" />
+        </div>
+      </LineItem>
     </div>
   );
 }
