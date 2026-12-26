@@ -29,8 +29,10 @@ files next to its own and can't work from inside a bundle.
 
 ## Consequences
 
-- A cold start on production should lose most of the time that is ours. Render's own part stays. To be measured
-  after the release.
+- A cold start on production loses most of the time that is ours. Measured on production on 2026-12-26: from
+  "Running 'node …'" to "listening" 3.6 s and 3.4 s, instead of a median of 12.1 s (16 starts from 22 to 25
+  December, 10.9 to 15.3 s). The visitor waits 16.47 s until the refresh answers, instead of 23.81 s: Render's own
+  part stays.
 - **The first logged error is slow.** Node.js reads the source map only when a stack trace needs it. That blocks the
   API once, for 1.1 to 1.5 s on a tenth of a CPU, and takes about 40 MiB from then on (the reviewer's test).
 - A new package with compiled parts, or one that looks for files next to its own, has to be added to the list in
