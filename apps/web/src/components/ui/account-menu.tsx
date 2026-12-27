@@ -44,7 +44,7 @@ function Visitor({ className }: { className: string }) {
       <ButtonLink href="/login" variant="quiet" className="px-3.5!">
         Sign in
       </ButtonLink>
-      <ButtonLink href="/register" variant="primary" className="hidden! sm:inline-flex!">
+      <ButtonLink href="/register" variant="primary" className="hidden! md:inline-flex!">
         Create an account
       </ButtonLink>
     </span>

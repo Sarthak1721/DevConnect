@@ -7,7 +7,7 @@ import { CurrentSiteLinks, SiteLinks } from './site-links';
 /** On top of every page, once, in the layout. On a phone the links have a row of their own. */
 export function SiteHeader() {
   return (
-    <header className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-7 px-4 pt-2 sm:min-h-21 sm:px-8 sm:pt-0 min-[56.25rem]:px-14 print:hidden">
+    <header className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-1 px-4 pt-2 sm:gap-x-7 sm:min-h-21 sm:px-8 sm:pt-0 min-[56.25rem]:px-14 print:hidden">
       <Link
         href="/"
         className="flex min-h-11 items-center gap-2.25 rounded-md text-brand font-extrabold tracking-[-0.03em]"
@@ -22,7 +22,7 @@ export function SiteHeader() {
           <CurrentSiteLinks />
         </Suspense>
       </nav>
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex items-center sm:gap-1.5">
         <Appearance />
         <AccountMenu />
       </div>

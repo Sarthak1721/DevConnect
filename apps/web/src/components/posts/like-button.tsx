@@ -9,6 +9,7 @@ import { Icon } from '@/components/ui/icons';
 import { useSession } from '@/hooks/use-session';
 import { useToggle } from '@/hooks/use-toggle';
 import { signInHref } from '@/lib/auth';
+import { formatNumber } from '@/lib/format-number';
 import {
   applyLikeResult,
   idsOfKey,
@@ -43,7 +44,7 @@ export function LikeButton({ post, viewer }: { post: Post; viewer: Viewer }) {
       <button type="button" disabled aria-pressed={false} className={CONTROL}>
         <Icon name="heart" size={19} />
         <span>
-          {shown.likeCount}
+          {formatNumber(shown.likeCount)}
           <span className="sr-only"> {shown.likeCount === 1 ? 'like' : 'likes'}</span>
         </span>
       </button>
@@ -64,7 +65,7 @@ function SignInToLike({ likeCount }: { likeCount: number }) {
     <Link href={signInHref(pathname, query)} className={CONTROL}>
       <Icon name="heart" size={19} />
       <span>
-        {likeCount}
+        {formatNumber(likeCount)}
         {/* Text, not an aria-label: a label would replace the number people see, and someone who says
             what they see ("click 4") would reach nothing (WCAG 2.5.3). */}
         <span className="sr-only">
@@ -113,7 +114,7 @@ function ActiveLikeButton({ postId, cached }: { postId: string; cached: ToggleVa
         </span>
         <span>
           <span className="sr-only">Like </span>
-          {shown.count}
+          {formatNumber(shown.count)}
           <span className="sr-only"> {shown.count === 1 ? 'like' : 'likes'}</span>
         </span>
       </button>

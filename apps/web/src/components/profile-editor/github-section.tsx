@@ -10,6 +10,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { refreshPublicProfile } from '@/lib/actions/refresh-public-profile';
 import { ApiRequestError } from '@/lib/api-client';
 import { matchApiDetails } from '@/lib/form-errors';
+import { formatNumber } from '@/lib/format-number';
 import {
   fetchGithubStatus,
   refreshGithub,
@@ -430,7 +431,7 @@ function FeaturedForm({
             const inputId = `${ids}-${repo.id}`;
             const facts = [
               repo.language,
-              `${repo.stars} ${repo.stars === 1 ? 'star' : 'stars'}`,
+              `${formatNumber(repo.stars)} ${repo.stars === 1 ? 'star' : 'stars'}`,
               repo.pushedOn && `last push ${formatUtcDay(repo.pushedOn)}`,
             ].filter(Boolean);
             return (

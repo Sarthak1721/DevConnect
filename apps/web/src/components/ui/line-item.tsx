@@ -4,7 +4,7 @@ import type { Hue } from '@/lib/hues';
 /** Circle, thickness and where the text starts (docs/design/README.md, "The line"). */
 const SIZES = {
   post: '[--gut:50px] [--line:6px] [--node:36px] sm:[--gut:80px] sm:[--line:8px] sm:[--node:48px] pb-7.5',
-  comment: '[--gut:54px] [--line:5px] [--node:36px] pb-4.5',
+  comment: '[--gut:54px] [--line:6px] [--node:36px] pb-4.5',
   reply: '[--gut:46px] [--line:4px] [--node:30px] pb-4',
   section:
     '[--gut:44px] [--line:6px] [--node:28px] sm:[--gut:64px] sm:[--line:8px] sm:[--node:28px] pb-13.5',
@@ -46,8 +46,10 @@ export function LineItem({
     >
       <span
         aria-hidden="true"
-        className={`absolute inset-y-0 left-[calc((var(--node)-var(--line))/2)] w-(--line) ${
-          last ? fading : color
+        // --bend: how far above the station's end a curve takes over; the straight piece stops there. On a phone a
+        // post's line has no room for the curve and fades out.
+        className={`absolute top-0 bottom-[var(--bend,0px)] left-[calc((var(--node)-var(--line))/2)] w-(--line) ${
+          last ? fading : after ? `${fading} sm:bg-hue sm:bg-none` : color
         }`}
       />
       {/* The ring in the page's colour cuts the line. */}

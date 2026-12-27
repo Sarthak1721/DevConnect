@@ -18,6 +18,15 @@ describe('parsePostContent', () => {
     ]);
   });
 
+  it('drops the empty lines around a block, and keeps those inside text and code', () => {
+    expect(parsePostContent(`a\n\nb\n\n${FENCE}\n\nx\n${FENCE}\n \n\n  c`)).toEqual([
+      { kind: 'text', parts: [{ kind: 'text', value: 'a\n\nb' }] },
+      { kind: 'code', language: null, code: '\nx' },
+      { kind: 'text', parts: [{ kind: 'text', value: '  c' }] },
+    ]);
+    expect(parsePostContent(`${FENCE}\nx\n${FENCE}\n\n${FENCE}\ny\n${FENCE}`)).toHaveLength(2);
+  });
+
   it('accepts the tag characters _ + # . - and at most 20 of them', () => {
     expect(parsePostContent(`${FENCE}c++\nx\n${FENCE}`)[0]).toMatchObject({ language: 'c++' });
     expect(parsePostContent(`${FENCE}objective-c.h#_\nx\n${FENCE}`)[0]).toMatchObject({
@@ -104,6 +113,16 @@ describe('postExcerpt', () => {
     const excerpt = postExcerpt(`${'😀'.repeat(200)}`, 160);
     expect(Array.from(excerpt)).toHaveLength(160);
     expect(excerpt.endsWith('😀…')).toBe(true);
+  });
+
+  it('cuts before a word, not inside it', () => {
+    expect(postExcerpt('showed 10,020 rows and more', 22)).toBe('showed 10,020 rows…');
+    expect(postExcerpt('showed 10,020 rows and more', 19)).toBe('showed 10,020…');
+    expect(postExcerpt(`see ${'x'.repeat(60)}`, 40)).toBe(`see ${'x'.repeat(35)}…`);
+  });
+
+  it("leaves a short text that ends with its author's own … alone", () => {
+    expect(postExcerpt('To be continued…', 80)).toBe('To be continued…');
   });
 
   it('is empty for a post that is only code', () => {

@@ -11,6 +11,7 @@ import { Time } from '@/components/ui/time';
 import { useSession } from '@/hooks/use-session';
 import { ApiRequestError } from '@/lib/api-client';
 import { deleteComment } from '@/lib/comments-api';
+import { formatNumber } from '@/lib/format-number';
 import { hueOf } from '@/lib/hues';
 import { CommentComposer } from './comment-composer';
 import { useCommentsContext } from './comments-context';
@@ -20,7 +21,7 @@ import { commentErrorMessage, useCommentActions } from './use-comment-actions';
 const ACTION = `${actionClass} min-h-9.5`;
 
 function repliesLabel(count: number): string {
-  return `${count} ${count === 1 ? 'reply' : 'replies'}`;
+  return `${formatNumber(count)} ${count === 1 ? 'reply' : 'replies'}`;
 }
 
 /**
@@ -110,6 +111,7 @@ export function CommentItem({
         hue={hueOf(comment.author.username)}
         size={isTopLevel ? 'comment' : 'reply'}
         last={last && !repliesOpen}
+        className={repliesOpen ? '[--bend:5px]' : ''}
         node={<Avatar person={comment.author} />}
       >
         <div className="flex flex-col gap-1">
@@ -207,7 +209,7 @@ export function CommentItem({
             width="1"
             height="1"
             fill="none"
-            strokeWidth="5"
+            strokeWidth="6"
             strokeLinecap="round"
             className="absolute -top-5 left-4.5 overflow-visible stroke-hue"
           >

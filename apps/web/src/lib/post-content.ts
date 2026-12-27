@@ -28,6 +28,10 @@ export function parsePostContent(content: string): Block[] {
   let code: { language: string | null; lines: string[] } | null = null;
 
   const flushText = () => {
+    // People put an empty line before and after a code block. The block has its own distance, so these would only
+    // show as a hole.
+    while (textLines[0]?.trim() === '') textLines.shift();
+    while (textLines.at(-1)?.trim() === '') textLines.pop();
     if (textLines.length > 0) {
       blocks.push({ kind: 'text', parts: parseInline(textLines.join('\n')) });
       textLines = [];
@@ -96,8 +100,8 @@ export function parseInline(text: string): Inline[] {
 
 /**
  * A short plain-text summary for <meta name="description">: code blocks left out, the text of
- * inline code kept, whitespace collapsed, cut by code points (never inside an emoji) with "…".
- * Empty when the post is only code.
+ * inline code kept, whitespace collapsed, cut by code points (never inside an emoji) with "…", and
+ * before a word rather than inside it (unless the word has more than 24 characters). Empty when the post is only code.
  */
 export function postExcerpt(content: string, max = 160): string {
   const text = parsePostContent(content)
@@ -105,5 +109,7 @@ export function postExcerpt(content: string, max = 160): string {
     .join('')
     .replace(/\s+/gu, ' ')
     .trim();
-  return truncateCodePoints(text, max, true);
+  const short = truncateCodePoints(text, max, true);
+  // Unchanged: a "…" at the end is the author's own.
+  return short === text ? text : short.replace(/ [^ ]{0,24}…$/u, '…');
 }

@@ -2,9 +2,8 @@
 
 import { countCharacters, POST_MAX_LENGTH } from '@devconnect/shared';
 import { type Ref, useId, useState } from 'react';
+import { formatNumber } from '@/lib/format-number';
 import { PostContent } from './post-content';
-
-const FORMAT = new Intl.NumberFormat('en-US');
 
 /**
  * The post text field, shared by the composer, the inline editor and the comment composers: a
@@ -96,7 +95,7 @@ export function PostTextField({
           {error}
         </p>
         <p id={`${id}-count`} className={over ? 'font-medium text-danger' : 'text-muted'}>
-          {FORMAT.format(count)} / {FORMAT.format(maxLength)}
+          {formatNumber(count)} / {formatNumber(maxLength)}
         </p>
       </div>
     </div>

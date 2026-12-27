@@ -13,6 +13,7 @@ import { useSession } from '@/hooks/use-session';
 import { ApiRequestError } from '@/lib/api-client';
 import { imageChange } from '@/lib/image-draft';
 import { overlayPostState, type Viewer } from '@/lib/post-states-api';
+import { formatNumber } from '@/lib/format-number';
 import { hueOf } from '@/lib/hues';
 import { deletePost, fetchPost, updatePost } from '@/lib/posts-api';
 import { formatUtcDateTime } from '@/lib/profile-format';
@@ -77,6 +78,7 @@ export function PostCard({
       size="post"
       last={last}
       node={<Avatar person={post.author} />}
+      className={onItsPage ? 'sm:[--bend:9px]' : ''}
       after={onItsPage && <TurnToComments />}
     >
       <article
@@ -128,7 +130,10 @@ export function PostCard({
           </>
         )}
 
-        <footer className="relative flex min-h-11.5 flex-wrap items-center gap-x-1">
+        {/* Without the branch to the comments the heart comes first: its picture in line with the text. */}
+        <footer
+          className={`relative flex min-h-11.5 flex-wrap items-center gap-x-1 ${onItsPage ? '-ml-3' : ''}`}
+        >
           {!onItsPage && (
             <>
               <Fork />
@@ -155,7 +160,7 @@ function CommentsLink({ postId, count }: { postId: string; count: number }) {
   return (
     <Link href={`/p/${postId}#comments`} className={`${actionClass} min-h-11`}>
       <Icon name="comment" size={19} />
-      {count} {count === 1 ? 'comment' : 'comments'}
+      {formatNumber(count)} {count === 1 ? 'comment' : 'comments'}
     </Link>
   );
 }
