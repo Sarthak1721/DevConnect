@@ -1,5 +1,7 @@
 import Form from 'next/form';
 import { Suspense, useId } from 'react';
+import { buttonClass } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icons';
 import { SearchBoxSync } from './search-box-sync';
 
 /**
@@ -11,28 +13,24 @@ import { SearchBoxSync } from './search-box-sync';
 export function SearchForm() {
   const id = useId();
   return (
-    <Form action="/search" role="search" className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium">
+    <Form action="/search" role="search" className="flex gap-2.5">
+      <label htmlFor={id} className="sr-only">
         Search posts and people
       </label>
-      <div className="flex flex-wrap gap-2">
-        <input
-          id={id}
-          type="search"
-          name="q"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          enterKeyHint="search"
-          className="min-w-0 flex-1 basis-48 rounded-md border border-line bg-surface px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        />
-        <button
-          type="submit"
-          className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          Search
-        </button>
-      </div>
+      <input
+        id={id}
+        type="search"
+        name="q"
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        enterKeyHint="search"
+        className="min-h-12.5 min-w-0 flex-1 rounded-full border-2 border-edge bg-canvas px-5.5"
+      />
+      <button type="submit" className={`${buttonClass({ variant: 'primary' })} min-h-12.5!`}>
+        <Icon name="search" size={20} />
+        Search
+      </button>
       <Suspense fallback={null}>
         <SearchBoxSync />
       </Suspense>

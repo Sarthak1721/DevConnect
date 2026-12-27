@@ -1,30 +1,30 @@
 'use client';
 
+import { useLayoutEffect } from 'react';
+import { PageFailure } from '@/components/ui/page-failure';
+import { applyTheme } from '@/lib/theme';
+import { latin, latinExt, mono } from './fonts';
 import './globals.css';
 
 /**
  * When even the root layout fails, or a page without an error.tsx of its own. It replaces the whole
- * document, so it brings <html>, <body> and the styles. Our own instead of Next.js' for the same reason
- * as not-found.tsx.
+ * document, so it brings <html>, <body>, the fonts and the styles. Our own instead of Next.js' for the same
+ * reason as not-found.tsx.
  */
 export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
+  // The layout's start script is gone with the layout, and a <script> that React adds later doesn't run.
+  useLayoutEffect(applyTheme, []);
   return (
-    <html lang="en" className="h-full antialiased">
+    <html
+      lang="en"
+      className={`${latin.variable} ${latinExt.variable} ${mono.variable} h-full antialiased`}
+      suppressHydrationWarning
+    >
       <body className="flex min-h-full flex-col">
         <title>Something went wrong · DevConnect</title>
-        <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-6 py-16">
-          <h1 className="text-3xl font-semibold tracking-tight">Something went wrong</h1>
-          <p className="text-muted">
-            This page couldn’t be shown. It’s our mistake, not yours. Trying again often helps.
-          </p>
-          <button
-            type="button"
-            onClick={() => retry()}
-            className="self-start rounded-md bg-accent px-4 py-2 font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            Try again
-          </button>
-        </main>
+        <PageFailure title="Something went wrong" retry={() => retry()}>
+          This page couldn’t be shown. It’s our mistake, not yours. Trying again often helps.
+        </PageFailure>
       </body>
     </html>
   );

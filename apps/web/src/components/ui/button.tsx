@@ -50,6 +50,10 @@ export function ButtonLink({
 export const actionClass =
   'inline-flex cursor-pointer items-center gap-1.75 rounded-full px-3 text-small leading-none font-medium text-muted enabled:hover:bg-surface enabled:hover:text-ink disabled:cursor-default [a]:hover:bg-surface [a]:hover:text-ink';
 
+/** Choices of which one is the current page: thick, with a line below. */
+export const choiceClass =
+  'block rounded-md font-medium underline-offset-4 hover:underline aria-[current=page]:rounded-none aria-[current=page]:font-extrabold aria-[current=page]:shadow-[inset_0_-4px_var(--color-ink)] aria-[current=page]:hover:no-underline';
+
 /** A link in a text, or standing alone. */
 export const linkClass =
   'font-semibold underline decoration-2 underline-offset-3 hover:decoration-3 rounded-md';

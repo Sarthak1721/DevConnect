@@ -2,6 +2,7 @@
 
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { PersonRow } from '@/components/people/person-row';
+import { Button } from '@/components/ui/button';
 import { useFollowStates } from '@/hooks/use-follow-states';
 import { uniqueBy } from '@/lib/list';
 import {
@@ -11,7 +12,7 @@ import {
   searchKeys,
   searchProblem,
 } from '@/lib/search-api';
-import { OtherSearch, SEARCH_BUTTON, SearchFailed } from './search-messages';
+import { OtherSearch, resultsClass, SearchFailed } from './search-messages';
 
 export function PeopleResults({ q }: { q: string }) {
   const query = useInfiniteQuery({
@@ -32,8 +33,8 @@ export function PeopleResults({ q }: { q: string }) {
   const nobody = query.data !== undefined && people.length === 0;
 
   return (
-    <div className="space-y-4">
-      <p role="status" className="text-sm text-muted">
+    <div>
+      <p role="status" className={resultsClass}>
         {people.length > 0 && resultsSummary(people.length, query.hasNextPage, 'person', 'people')}
         {nobody && 'No people found.'}
         {query.isPending &&
@@ -43,7 +44,7 @@ export function PeopleResults({ q }: { q: string }) {
         <SearchFailed error={query.error} onRetry={() => void query.refetch()} />
       )}
       {people.length > 0 && (
-        <ul>
+        <ul className="-mt-3">
           {people.map((person) => (
             <li key={person.username}>
               <PersonRow user={person} viewer={viewerOf(person.username)} skills={person.skills} />
@@ -58,17 +59,16 @@ export function PeopleResults({ q }: { q: string }) {
         </>
       )}
       {query.hasNextPage && (
-        <button
-          type="button"
+        <Button
           onClick={() => void query.fetchNextPage()}
           disabled={query.isFetchingNextPage}
-          className={SEARCH_BUTTON}
+          className="mt-4"
         >
           {query.isFetchingNextPage ? 'Loading…' : 'Load more'}
-        </button>
+        </Button>
       )}
       {query.isFetchNextPageError && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="mt-3 text-danger">
           {searchProblem(query.error).message}
         </p>
       )}

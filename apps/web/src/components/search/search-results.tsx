@@ -4,6 +4,8 @@ import type { PostSearchSort } from '@devconnect/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { QueryProvider } from '@/components/providers/query-provider';
+import { choiceClass } from '@/components/ui/button';
+import { Chip } from '@/components/ui/chip';
 import { readSearchAddress, type SearchAddress, searchHref } from '@/lib/search-address';
 import { PeopleResults } from './people-results';
 import { PostResults } from './post-results';
@@ -14,7 +16,7 @@ export function SearchResults() {
   const { q, type, sort } = address;
   return (
     <QueryProvider>
-      <div className="space-y-6">
+      <div className="pt-5.5">
         <Choices address={address} />
         {q === '' ? (
           <Help type={type} sort={sort} />
@@ -30,8 +32,8 @@ export function SearchResults() {
 
 function Choices({ address: { q, type, sort } }: { address: SearchAddress }) {
   return (
-    <div className="flex flex-wrap justify-between gap-x-8 gap-y-2 text-sm">
-      <nav aria-label="What to search" className="flex gap-4">
+    <div className="mb-6.5 flex flex-wrap items-center justify-between gap-x-6.5 gap-y-2">
+      <nav aria-label="What to search" className="flex gap-6.5">
         <Choice href={searchHref({ q, sort })} current={type === 'posts'}>
           Posts
         </Choice>
@@ -40,7 +42,7 @@ function Choices({ address: { q, type, sort } }: { address: SearchAddress }) {
         </Choice>
       </nav>
       {type === 'posts' && (
-        <nav aria-label="Order" className="flex gap-4">
+        <nav aria-label="Order" className="flex gap-6.5 text-small">
           <Choice href={searchHref({ q })} current={sort === 'best'}>
             Best match
           </Choice>
@@ -58,9 +60,7 @@ function Choice({ href, current, children }: { href: string; current: boolean; c
     <Link
       href={href}
       aria-current={current ? 'page' : undefined}
-      className={
-        current ? 'font-medium underline underline-offset-4' : 'text-muted hover:underline'
-      }
+      className={`${choiceClass} py-2.5`}
     >
       {children}
     </Link>
@@ -75,7 +75,7 @@ const EXAMPLES = {
 /** Shown before anything is searched for. */
 function Help({ type, sort }: { type: SearchAddress['type']; sort: PostSearchSort }) {
   return (
-    <div className="space-y-3 text-muted">
+    <div className="flex flex-col gap-4 text-muted">
       {type === 'people' ? (
         <p>
           Find developers by name, username or skill. With several words, only people who match all
@@ -88,15 +88,10 @@ function Help({ type, sort }: { type: SearchAddress['type']; sort: PostSearchSor
         </p>
       )}
       <p>For example:</p>
-      <ul className="flex flex-wrap gap-2">
+      <ul className="flex flex-wrap gap-2 text-ink">
         {EXAMPLES[type].map((q) => (
           <li key={q}>
-            <Link
-              href={searchHref({ q, type, sort })}
-              className="inline-block rounded-md border border-line px-2.5 py-1 font-mono text-sm text-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              {q}
-            </Link>
+            <Chip href={searchHref({ q, type, sort })}>{q}</Chip>
           </li>
         ))}
       </ul>

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from '@/hooks/use-session';
+import { choiceClass } from './button';
 
 export function CurrentSiteLinks() {
   return <SiteLinks path={usePathname()} />;
@@ -15,7 +16,7 @@ export function SiteLinks({ path }: { path?: string }) {
     <Link
       href={href}
       aria-current={path === href ? 'page' : undefined}
-      className="block rounded-md pt-2 pb-2.5 font-medium underline-offset-4 hover:underline aria-[current=page]:rounded-none aria-[current=page]:font-extrabold aria-[current=page]:shadow-[inset_0_-4px_var(--color-ink)] aria-[current=page]:hover:no-underline sm:py-2.5"
+      className={`${choiceClass} pt-2 pb-2.5 sm:py-2.5`}
     >
       {label}
     </Link>
