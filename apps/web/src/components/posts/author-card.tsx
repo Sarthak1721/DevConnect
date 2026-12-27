@@ -7,7 +7,8 @@ import { getPublicProfile } from '@/lib/server/public-profile';
 
 /**
  * Beside a post: who wrote it. Both calls are cached (the post is the same call as the page's). When one fails
- * there is no card: the post is what people came for.
+ * there is no card: the post is what people came for. On a phone it stands below the comments and waits for them,
+ * or they would push it away.
  */
 export async function AuthorCard({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -16,7 +17,7 @@ export async function AuthorCard({ params }: { params: Promise<{ id: string }> }
   const profile = post && (await getPublicProfile(post.author.username).catch(() => null));
   if (!profile) return null;
   return (
-    <Aside>
+    <Aside className="max-[62.75rem]:group-has-[[aria-busy=true]]/page:hidden">
       <section
         aria-labelledby="author-card"
         className="flex flex-col items-start gap-3 rounded-[18px] bg-surface p-5.5"

@@ -91,6 +91,7 @@ It reads no `.env` file. Its secrets are made up at every start.
 - `layout-shift.spec.ts` loads pages slowly, in Chrome only, and fails when something jumps. Its message names what did.
   Our fonts come at full speed there: after the first text, chance would decide, because any name can take one line
   more in one font than in the other. A test of its own compares how wide text is before and after our font arrives.
+  It doesn't trust Playwright's `networkidle`, which can come before a slow page has started to ask for anything.
 - Every flow people see has a test. A new page also goes into the list in `support/world.ts`, which the checks
   for titles, headings and accessibility go through.
 - Never bend a test around a mistake in the app, and never leave out a browser to make it pass.
@@ -151,12 +152,19 @@ the 48 in Linux's WebKit pass too. The files with new tests, 10 times each: 1,03
 in the app: a tab that was just starting could miss a theme chosen in another tab. After the fix that test passed 40 of 40
 times in WebKit, and its file 10 times in all three browsers (150 passed).
 
-**One mistake showed only on GitHub.** There `layout-shift.spec.ts` was red: 0.24 on a post and 0.23 on a profile, where
-0.05 is allowed. Until our font arrives the text stands in Arial, and Linux has no Arial. The text stood in a font 15 %
-wider, and whole pages moved. The laptop has Arial, and the reviewer's machine happened to have a font about as wide.
-Now Arial's twins on Linux are named too. Headings have a stand-in of their own: of 2,100 names on a wide screen, 46 take
-one line more or less when our font arrives; it was 234. With the new test there are 165 browser tests, 68 of them in
-Chrome.
+**GitHub's machine showed what the laptop couldn't.** On the pull request `layout-shift.spec.ts` was red: 0.24 on a post
+and 0.23 on a profile, where 0.05 is allowed. Following that up brought three mistakes in the app:
+
+- Until our font arrives the text stands in Arial, and Linux has none. There it stood in a font 15 % wider, and whole
+  pages moved. Now Arial's twins on Linux are named too, and headings have a stand-in of their own: of 2,100 names on a
+  wide screen, 46 take one line more or less when our font arrives; it was 234.
+- When a post arrived before its comments, their placeholder jumped into sight: 0.15 on a phone. Now it waits.
+- On one's own profile "Follow" became the wider "Edit profile", and a name that just fitted needed a second line: 0.30
+  on a wide screen. Now the buttons are equally wide.
+
+To find the last two, the reviewer held back every request of ten pages, one at a time, on the server and in the browser:
+127 visits, on a phone and a wide screen, now 0.015 at most. With the new tests there are 169 browser tests (Chrome 70,
+Firefox 50, WebKit 49).
 
 **Do the tests notice a mistake?** On 2026-12-25 the reviewer made 241 small ones in the code behind sessions, limits,
 uploads, lists and passwords, one at a time (`>` became `>=`, a call or an SQL condition was gone), and ran the tests

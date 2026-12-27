@@ -1,10 +1,18 @@
 import { LineItem } from '@/components/ui/line-item';
 import { COMMENTS_FRAME } from './comments-frame';
 
-/** Shown while the comments stream in: the heading's place and two grey stations. */
+/**
+ * Shown while the comments stream in: the heading's place and two grey stations. Not before the post is there:
+ * its own skeleton is one window high, and this one would jump up from below when only the post arrives.
+ */
 export function CommentsSkeleton() {
   return (
-    <div role="status" aria-label="Loading comments" className={COMMENTS_FRAME}>
+    <div
+      role="status"
+      aria-label="Loading comments"
+      aria-busy="true"
+      className={`[[aria-busy=true]~&]:hidden ${COMMENTS_FRAME}`}
+    >
       <div className="mb-5 h-8 w-45 rounded-[9px] bg-surface" />
       {[0, 1].map((n) => (
         <LineItem

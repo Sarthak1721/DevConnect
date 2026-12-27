@@ -103,7 +103,8 @@ nothing else does; no capitals for decoration.
 - Everything that can be tapped is at least 24 px high, buttons 38 to 46 px.
 - Buttons and chips are pills, fields have 14 px corners, code and projects 16, menus 18.
 - A button says what it does: "Follow", and then "Unfollow", not "Following".
-- Nothing jumps. A loading state is as high as what replaces it, or one window high.
+- Nothing jumps. A loading state is as high as what replaces it, or one window high, and what stands below it comes
+  after it. Buttons that take each other's place are equally wide.
 - Numbers from 1,000 on have a comma.
 - A page without content says what to do next. A page that failed says so in one sentence, with "Try again".
 

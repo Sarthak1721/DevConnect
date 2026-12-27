@@ -166,7 +166,7 @@ Every pull request has to pass two jobs. How it all works: [docs/testing.md](doc
 - **984 unit and 606 integration tests**, the latter against a real PostgreSQL and Redis. Together they reach 93 % of
   the API's statements. Races are tested as races: two devices at once, an account deleted while GitHub answers,
   twenty likes at the same moment.
-- **165 browser tests** (68 in Chrome, 49 in Firefox, 48 in WebKit) against the built app over HTTPS, behind a stand-in
+- **169 browser tests** (70 in Chrome, 50 in Firefox, 49 in WebKit) against the built app over HTTPS, behind a stand-in
   for the production proxy. Every page is also checked for accessibility, light and dark, wide and narrow.
 - **Tests of the tests:** 241 small mistakes were made on purpose in the code behind sessions, limits, uploads, lists
   and passwords, one at a time. 30 of them mattered and no test noticed. Now each of the 30 has a test that does.

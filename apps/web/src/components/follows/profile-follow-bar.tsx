@@ -53,6 +53,9 @@ function FollowState({ username, name, counts, children }: Parameters<typeof Pro
   return <FollowContext value={{ ...follow, username, name, viewer }}>{children}</FollowContext>;
 }
 
+/** Equally wide, or the name beside them loses room when one takes another's place, and maybe needs a second line. */
+const MEMBER_BUTTON = 'min-w-34';
+
 /**
  * Follow, Unfollow, "Sign in to follow", or "Edit profile" for the owner. `children` stands beside it.
  *
@@ -84,10 +87,10 @@ export function FollowControls({ children }: { children: ReactNode }) {
             following={shown.following}
             disabled={viewer.status !== 'ready'}
             onClick={toggle}
-            className={loading ? 'hidden! signed-in:inline-flex!' : ''}
+            className={`${MEMBER_BUTTON} ${loading ? 'hidden! signed-in:inline-flex!' : ''}`}
           />
         )}
-        {isOwner && <OwnerEditLink />}
+        {isOwner && <OwnerEditLink className={MEMBER_BUTTON} />}
         {children}
       </div>
       {shown.followsMe && (

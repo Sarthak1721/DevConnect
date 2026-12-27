@@ -19,8 +19,9 @@ page has long been painted: a white flash for people who chose dark, and a heade
 the start page's, the place of a form. CSS shows one of them (`signed-in:`). Once the answer is there, React
 renders only the right one, and `lib/session.ts` keeps `data-session` true.
 
-**What isn't known yet keeps its place.** A skeleton is as high as what replaces it, or one window high. A time is
-as wide as its date until the browser turns it into "5 min ago".
+**What isn't known yet keeps its place.** A skeleton is as high as what replaces it, or one window high. Of two, only
+the first shows: the second would jump up when that one goes. A time is as wide as its date until the browser turns it
+into "5 min ago", and "Follow" as wide as the "Edit profile" that may replace it.
 
 ## Consequences
 

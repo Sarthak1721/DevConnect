@@ -94,6 +94,26 @@ test('a long name gets smaller instead of breaking inside a word', async ({ newP
   expect(linesOfFirstWord).toBe(1);
 });
 
+test('the name keeps its room when the session is known', async ({ newPerson, signedIn }) => {
+  const person = await newPerson();
+  const { page } = await signedIn(person);
+  let answer = () => {};
+  const asked = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/api/v1/auth/refresh', async (route) => {
+    await asked;
+    await route.continue();
+  });
+  await page.goto(`/u/${person.username}`);
+  // Until then the page can't know that this is their own profile.
+  await expect(page.getByRole('button', { name: /^Follow/ })).toBeDisabled();
+  await page.evaluate(() => document.fonts.ready);
+  const name = page.getByRole('heading', { level: 1 });
+  const before = await name.boundingBox();
+  answer();
+  await expect(page.getByRole('link', { name: 'Edit profile' })).toBeVisible();
+  expect(await name.boundingBox()).toEqual(before);
+});
+
 test('on paper a profile is a CV: always light, without buttons and posts', async ({
   newPerson,
   visit,
