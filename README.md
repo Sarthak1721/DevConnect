@@ -117,8 +117,8 @@ Seeded accounts all use the password `seed-password-for-local-dev` (local develo
 pnpm dev            # API on :4000 and web app on :3000, with hot reload
 ```
 
-Open <http://localhost:3000>. A green **API online** badge means the browser reached the API
-through the Next.js proxy. <http://localhost:4000/api/v1/health/ready> shows whether the API can
+Open <http://localhost:3000>. "API online" at the end of the page means the browser reached the
+API through the Next.js proxy. <http://localhost:4000/api/v1/health/ready> shows whether the API can
 reach the database and Redis.
 
 Create an account at <http://localhost:3000/register>, or sign in with a seeded one

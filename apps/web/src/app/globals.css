@@ -34,6 +34,27 @@
   }
 }
 
+/* A line of the start page draws itself once (its path has pathLength 1). The dash is only there while it does:
+   a finished line has no ends that rounding could shorten. */
+@utility draw-line {
+  animation: draw-line 1.1s cubic-bezier(0.3, 0.7, 0.2, 1) backwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes draw-line {
+  from {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
 /* Paper: a profile becomes a CV (docs/design/README.md, "Paper"). tokens.css keeps it light. */
 @page {
   margin: 16mm 17mm;

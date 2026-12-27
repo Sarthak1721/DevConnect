@@ -33,3 +33,13 @@ export function timeWords(iso: string, now: number, timeZone: string): string | 
   }
   return null;
 }
+
+/** "less than a minute", "1 minute", "2 hours", "3 days": the largest whole unit. */
+export function durationWords(seconds: number): string {
+  const passed = seconds * 1000;
+  const words = (count: number, unit: string) => `${count} ${unit}${count === 1 ? '' : 's'}`;
+  if (passed < MINUTE) return 'less than a minute';
+  if (passed < HOUR) return words(Math.floor(passed / MINUTE), 'minute');
+  if (passed < DAY) return words(Math.floor(passed / HOUR), 'hour');
+  return words(Math.floor(passed / DAY), 'day');
+}

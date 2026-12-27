@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { timeWords } from './time-words';
+import { durationWords, timeWords } from './time-words';
 
 const words = (iso: string, now: string, timeZone = 'UTC') =>
   timeWords(iso, Date.parse(now), timeZone);
@@ -53,5 +53,19 @@ describe('timeWords', () => {
     expect(
       words('2026-03-28T22:30:00.000Z', '2026-03-29T22:30:00.000Z', 'Europe/Berlin'),
     ).toBeNull();
+  });
+});
+
+describe('durationWords', () => {
+  it.each([
+    [0, 'less than a minute'],
+    [59, 'less than a minute'],
+    [60, '1 minute'],
+    [3_599, '59 minutes'],
+    [7_300, '2 hours'],
+    [86_400, '1 day'],
+    [250_000, '2 days'],
+  ])('%i seconds: %s', (seconds, words) => {
+    expect(durationWords(seconds)).toBe(words);
   });
 });

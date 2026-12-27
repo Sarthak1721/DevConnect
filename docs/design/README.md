@@ -43,6 +43,8 @@ look alike elsewhere (I, l, 1) don't here. Both come from our own server (`apps/
 | `text-name`    | 46 to 84 px | the name on a profile, the start page's headline |
 | `text-title`   | 40 to 52 px | the `h1` of every other page                     |
 | `text-heading` | 28 to 32 px | `h2`                                             |
+| `text-stop`    | 32 or 40 px | `h2` on the start page, from 900 px the larger   |
+| `text-number`  | 46 or 68 px | the numbers on the start page, likewise          |
 | `text-sub`     | 22 px       | `h2` beside the main column, `h3`                |
 | `text-lead`    | 24 px       | the headline on a profile; 20 px on a phone      |
 | `text-brand`   | 21 px       | the site's name in the header                    |

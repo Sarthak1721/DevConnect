@@ -51,8 +51,8 @@ export function publicPages({ ada, postId, word }: World): SitePage[] {
   return [
     {
       path: '/',
-      title: 'DevConnect',
-      heading: 'DevConnect',
+      title: 'DevConnect: a home for developers to show their work',
+      heading: 'A home for developers to show their work',
       ready: byRole('link', { name: 'Read the latest posts' }),
     },
     {

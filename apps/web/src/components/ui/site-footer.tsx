@@ -1,4 +1,4 @@
-const REPOSITORY = 'https://github.com/Sarthak1721/DevConnect';
+import { REPOSITORY } from '@/lib/project-facts';
 
 export function SiteFooter() {
   return (

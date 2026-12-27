@@ -27,6 +27,11 @@
   --text-sub--line-height: 1.15;
   --text-heading: clamp(1.75rem, 1.6rem + 0.6vw, 2rem);
   --text-heading--line-height: 1.05;
+  /* The start page: its sections, and its numbers. Both larger from 900 px (below). */
+  --text-stop: 2rem;
+  --text-stop--line-height: 1.05;
+  --text-number: 2.875rem;
+  --text-number--line-height: 0.95;
   --text-title: clamp(2.5rem, 2.1rem + 1.6vw, 3.25rem);
   --text-title--line-height: 1;
   --text-name: clamp(2.875rem, 6.6vw, 5.25rem);
@@ -80,6 +85,13 @@
   :root {
     --text-post: 1.125rem;
     --text-lead: 1.5rem;
+  }
+}
+
+@media (width >= 56.25rem) {
+  :root {
+    --text-stop: 2.5rem;
+    --text-number: 4.25rem;
   }
 }
 
