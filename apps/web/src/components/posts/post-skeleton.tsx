@@ -6,7 +6,8 @@ import { LineItem } from '@/components/ui/line-item';
  */
 export function PostSkeleton({ label = 'Loading posts…' }: { label?: string }) {
   return (
-    <div aria-busy="true">
+    // One window high: what stands below (an aside on a phone, the footer) waits out of sight.
+    <div aria-busy="true" className="min-h-svh">
       <LineItem
         as="div"
         hue={null}

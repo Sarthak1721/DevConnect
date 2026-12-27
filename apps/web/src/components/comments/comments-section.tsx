@@ -7,9 +7,11 @@ import { QueryProvider } from '@/components/providers/query-provider';
 import { Avatar } from '@/components/ui/avatar';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { LineItem } from '@/components/ui/line-item';
+import { VisitorOnly } from '@/components/ui/visitor-only';
 import { usePostStates } from '@/hooks/use-post-states';
 import { useSession } from '@/hooks/use-session';
 import { commentKeys, fetchCommentsPage, flatten } from '@/lib/comments-api';
+import { formatNumber } from '@/lib/format-number';
 import { hueOf } from '@/lib/hues';
 import { CommentComposer } from './comment-composer';
 import { CommentItem } from './comment-item';
@@ -89,7 +91,9 @@ function CommentsThread({ postId, postAuthor, commentCount, initialPage }: Props
         className={`scroll-mt-8 ${COMMENTS_FRAME}`}
       >
         <h2 id={headingId} ref={headingRef} tabIndex={-1} className="mb-5 text-heading">
-          {count === 0 ? 'Comments' : `${count} ${count === 1 ? 'comment' : 'comments'}`}
+          {count === 0
+            ? 'Comments'
+            : `${formatNumber(count)} ${count === 1 ? 'comment' : 'comments'}`}
         </h2>
 
         {session.status === 'authenticated' && (
@@ -108,20 +112,35 @@ function CommentsThread({ postId, postAuthor, commentCount, initialPage }: Props
             />
           </LineItem>
         )}
-        {session.status === 'anonymous' && (
+        {session.status === 'loading' && (
+          // The form's place, for members only (the hint cookie, lib/start-script.ts): without it the form pushes
+          // the comments down when it arrives. h-59 is the form's height (comment-composer.tsx).
+          <LineItem
+            as="div"
+            hue={null}
+            size="comment"
+            last={comments.length === 0}
+            className="hidden signed-in:grid"
+            node={<span className="block size-(--node) rounded-full bg-line" />}
+          >
+            <div className="h-59" />
+          </LineItem>
+        )}
+        <VisitorOnly>
           <p className="mb-5">
             <ButtonLink href={`/login?next=${encodeURIComponent(`/p/${postId}`)}`} size="small">
               Sign in to comment
             </ButtonLink>
           </p>
-        )}
+        </VisitorOnly>
 
         <p aria-live="polite" className="sr-only">
           {announcement}
         </p>
 
         {comments.length === 0 ? (
-          <p className="text-muted">No comments yet.</p>
+          // For members in line with the form's text.
+          <p className="text-muted signed-in:pl-[54px]">No comments yet.</p>
         ) : (
           <ul>
             {comments.map((comment, index) => (

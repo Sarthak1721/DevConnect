@@ -25,7 +25,8 @@ import { getPublicProfile } from '@/lib/server/public-profile';
  */
 export default function PublicProfilePage({ params }: PageProps<'/u/[username]'>) {
   return (
-    <main className={`${pageClass} flex-1 pt-6.5 pb-18 print:py-0`}>
+    // At least one window high, as every page (components/ui/page.tsx).
+    <main className={`${pageClass} min-h-svh flex-1 pt-6.5 pb-18 print:min-h-0 print:py-0`}>
       {/* Empty in the shared HTML; "Post deleted." after a delete on /p/<id> (?deleted=1). */}
       <PostDeletedNotice />
       <Suspense fallback={<ProfileSkeleton />}>
