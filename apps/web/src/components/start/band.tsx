@@ -1,6 +1,6 @@
 import { ApiStatus } from '@/components/api-status';
 import { buttonClass } from '@/components/ui/button';
-import { COUNTED_ON, PEOPLE_AT_ONCE, REPOSITORY, TESTS } from '@/lib/project-facts';
+import { COUNTED_ON, LOAD_TESTED_ON, PEOPLE_AT_ONCE, REPOSITORY, TESTS } from '@/lib/project-facts';
 import { LastLines } from './lines';
 import { stopBoxClass } from './stop';
 
@@ -42,7 +42,7 @@ export function Band() {
             ))}
           </ul>
           <p className="text-small text-canvas/80">
-            Measured on {COUNTED_ON}. <ApiStatus />
+            Tests counted on {COUNTED_ON}, load measured on {LOAD_TESTED_ON}. <ApiStatus />
           </p>
         </div>
       </div>

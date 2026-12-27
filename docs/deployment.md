@@ -1088,6 +1088,47 @@ Record what you saw in [Measurements](#measurements).
 | List of posts | 49 ms, then 3 and 4 ms                        |
 | Profile       | 22 ms                                         |
 
+## Phase 14 release
+
+Phase 14 is the new design ([design/README.md](design/README.md), ADRs [0037](adr/0037-design-system-of-our-own.md)
+to [0040](adr/0040-colouring-code-ourselves.md)). Only the web app changes. **No migration, no new variable, nothing
+to do on Render.**
+
+**1. Release:** pull request `develop` → `main`, **Create a merge commit**. Vercel deploys by itself. Render does
+nothing, and shouldn't: the API is the same.
+
+**2. Check, on production:**
+
+1. The start page, `/explore` and a profile on [PageSpeed Insights](https://pagespeed.web.dev), for a phone. Goal: not
+   worse than the numbers below.
+2. Send a link to a profile in a chat app: a picture with the name appears. An old message keeps what it had.
+3. The switch in the header: choose Dark, reload (no white flash), then Automatic.
+4. Print preview of a profile with a career: light, no header, no posts, the career graph on it.
+5. Both posts with `'''` show their code as code.
+6. Two tabs, signed in: sign out in one, and the other goes to the sign-in page.
+
+**Rollback:** Vercel → the previous deployment. Nothing in the database or the API has changed.
+
+**What a first visit loads,** in kB as sent (`encodedBodySize`). The built app on Sarthak's laptop, Chrome, 412 px,
+empty cache, a visitor; before is `97b7537`. 2026-12-27.
+
+| Page       | Page itself | Scripts       | Styles     | Fonts    |
+| ---------- | ----------- | ------------- | ---------- | -------- |
+| `/`        | 2.8 → 14.9  | 249.0 → 254.1 | 4.5 → 10.1 | 0 → 50.4 |
+| `/explore` | 7.9 → 14.8  | 258.8 → 269.9 | 4.5 → 10.1 | 0 → 50.4 |
+| a profile  | 8.7 → 14.9  | 263.0 → 262.1 | 4.5 → 10.1 | 0 → 33.3 |
+
+The fonts weigh most. Over slow 4G (1.6 Mbit/s, 150 ms) the feed's first post is there after 2.98 s instead of 2.65 s
+(medians of 7 first visits with an empty cache, signed in). How much of that is the fonts wasn't measured.
+
+**PageSpeed,** phone: performance, accessibility, best practices, SEO.
+
+| Page       | Before (2026-12-26)  | After          |
+| ---------- | -------------------- | -------------- |
+| `/`        | 100 / 100 / 96 / 100 | To be measured |
+| `/explore` | 99 / 100 / 100 / 92  | To be measured |
+| a profile  | 100 / 100 / 100 / 92 | To be measured |
+
 ## Smoke-test checks
 
 Run them on the production URLs. Since Phase 12 the API answers only what comes through the website, so every check
@@ -1357,10 +1398,6 @@ Findings:
 - **GitHub snapshots go stale.** There is no background refresh (Render's free plan has no worker):
   a snapshot is as fresh as its last link or Refresh. At most 100 repositories, the most recently
   pushed ([ADR 0018](adr/0018-github-repo-snapshot-refresh.md)).
-- **Relative canonical link.** `alternates.canonical` is `/u/<username>`, relative, because no site
-  URL is configured (`metadataBase`). Phase 14 sets `metadataBase` from Vercel's system variable
-  `VERCEL_PROJECT_PRODUCTION_URL`, with no new variable.
-
 - **Any signed-in user can expire `latest-posts`** (through `refreshPostPages`), at most once per
   call; that only makes the next `/explore` visit fetch from the API. Each call counts against the person's
   200 identity lookups per 15 minutes.
@@ -1395,7 +1432,8 @@ Findings:
   start, 10 minutes later at the earliest ([ADR 0026](adr/0026-unattached-images-and-their-cleaner.md)).
 - **At most 5 uploads at a time,** for everyone together; a sixth is asked to try again.
 - **Nobody has tested a real iPhone or Safari** (Phase 10).
-- **A tall picture loads the 1280 px file** although it is shown about 21rem wide (Phase 14).
+- **The start page's test numbers are written by hand** (`lib/project-facts.ts`), with the day they were counted.
+- **Pictures of shared links stay in chat apps** as they were when the link was first sent (Phase 14).
 - **Search finds whole words only,** and corrects typos in names but not in posts. Two swapped letters, or a
   typo in a short name, are still missed ([ADR 0029](adr/0029-people-search.md)).
 - **The limit on searches is per address:** people behind one address share it.

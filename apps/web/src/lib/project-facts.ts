@@ -2,16 +2,18 @@ import type { Hue } from './hues';
 
 /**
  * What the start page says about this project. Every number was counted or measured, on the day named here, and
- * stands in docs/deployment.md too. Count again before changing one.
+ * stands in docs/testing.md too. Count again before changing one.
  */
 export const REPOSITORY = 'https://github.com/Sarthak1721/DevConnect';
 
-export const COUNTED_ON = '26 December 2026';
+export const COUNTED_ON = '27 December 2026';
 
-export const TESTS = { unit: 875, integration: 606, browser: 91 };
+export const TESTS = { unit: 983, integration: 606, browser: 164 };
 
 /** The load test: with 500 people at once on a tenth of a CPU, the site still answered in time. */
 export const PEOPLE_AT_ONCE = 500;
+
+export const LOAD_TESTED_ON = '26 December 2026';
 
 const allTests = TESTS.unit + TESTS.integration + TESTS.browser;
 

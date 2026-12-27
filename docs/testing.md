@@ -72,8 +72,9 @@ It reads no `.env` file. Its secrets are made up at every start.
 - A GitHub account is a random number below 100,000,000. The fake makes one up for any number.
 - The safety net (`support/safety-net.ts`) watches every page and fails the test for a violated security policy, an
   uncaught error, a red line in the console or a request that leaves this machine. `allowConsole` lets one kind of
-  red line pass. Three tests use it, and a fourth needs a reason as good as theirs:
-  - the lost answer, and "the API doesn't answer": they break the network on purpose;
+  red line pass. Four tests use it, and a fifth needs a reason as good as theirs:
+  - the lost answer, "the API doesn't answer" and the start page's sentence about the API: they break the network on
+    purpose;
   - "a deleted account is gone from every page", only for one exact line each in Firefox
     (`TypeError: Error in input stream`) and WebKit (`TypeError: Load failed`). The app leaves the page as soon as
     the deletion is done. The rest of the Server Action's answer, the refreshed page, is cut off then, and these two
@@ -83,6 +84,11 @@ It reads no `.env` file. Its secrets are made up at every start.
   has another status, and still fails the test.
 - A Server Action sends its result first and the refreshed page behind it. A test that leaves the page after one
   waits for the end of the answer (`untilCacheKnows` in `support/steps.ts`), or the same line appears.
+- **Never touch the clipboard of the computer.** A test of copy or paste gives the page a `navigator.clipboard` of its
+  own, or a paste event made in the page (`editor.spec.ts`). Real Ctrl+V pastes whatever you copied last.
+- **Take only the path of a share picture** (`share.spec.ts`). The built app writes the address of the real site into
+  `og:image`, and a test must not go there.
+- `layout-shift.spec.ts` loads pages slowly, in Chrome only, and fails when something jumps. Its message names what did.
 - Every flow people see has a test. A new page also goes into the list in `support/world.ts`, which the checks
   for titles, headings and accessibility go through.
 - Never bend a test around a mistake in the app, and never leave out a browser to make it pass.
@@ -123,7 +129,7 @@ On Sarthak's laptop (i7-14700HX, Windows 11, Node.js 24.24.0), 2026-12-26, each 
 
 | What                                  | Result                                                                      |
 | ------------------------------------- | --------------------------------------------------------------------------- |
-| Unit tests                            | 875: shared 314, web 206, API 355                                           |
+| Unit tests                            | 983: shared 314, web 314, API 355 (2026-12-27)                              |
 | Integration tests                     | 606 in 232 s                                                                |
 | Coverage of the shared package        | 97.3 % of statements, 94.4 % of branches                                    |
 | Coverage of the API                   | 92.8 % of statements, 90.8 % of branches                                    |
@@ -137,6 +143,11 @@ laptop was plugged in for some runs and on battery for others.
 Those repetitions found two mistakes in the tests themselves. Firefox complained when a page was left in the
 middle of a Server Action's answer (see "How to write one"). And the stand-in for Vercel opened a new connection to
 Next.js for every file, until Windows had no port left; it uses its connections again now.
+
+**Phase 14, 2026-12-27.** 164 browser tests (Chrome 67, Firefox 49, WebKit 48) take 3.0 to 3.2 minutes, 4 at a time, and
+the 48 in Linux's WebKit pass too. The files with new tests, 10 times each: 1,039 passed, 1 failed. The one was a mistake
+in the app: a tab that was just starting could miss a theme chosen in another tab. After the fix that test passed 40 of 40
+times in WebKit, and its file 10 times in all three browsers (150 passed).
 
 **Do the tests notice a mistake?** On 2026-12-25 the reviewer made 241 small ones in the code behind sessions, limits,
 uploads, lists and passwords, one at a time (`>` became `>=`, a call or an SQL condition was gone), and ran the tests
@@ -154,5 +165,6 @@ the 30 has a test now, and all 30 are noticed.
 - **A lost answer after more than 10 seconds.** The browser test reloads at once, within the grace period, where the
   old cookie still works anyway. The later path is covered by
   `apps/api/tests/integration/refresh-lost-answer.test.ts`.
-- **How it looks.** Nothing compares screenshots. axe finds missing labels and weak contrast, not an ugly page.
+- **How it looks.** Nothing compares screenshots. axe finds missing labels and weak contrast, not an ugly page. After a
+  change, look at the page beside its drawing ([design/README.md](design/README.md)), light and dark, from 320 to 1280 px.
 - **Stopping gracefully, on Windows.** Windows has no SIGTERM. The load test in a container checks it.
