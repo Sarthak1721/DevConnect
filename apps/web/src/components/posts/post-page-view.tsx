@@ -35,6 +35,8 @@ function PostPageCard({ initial }: { initial: Post }) {
       {/* Every page has one main heading: people with a screen reader jump to it. */}
       <h1 className="sr-only">Post by {post.author.name}</h1>
       <PostCard
+        as="div"
+        onItsPage
         post={post}
         viewer={viewerOf(post.id)}
         onSaved={setPost}

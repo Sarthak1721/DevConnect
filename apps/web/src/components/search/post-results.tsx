@@ -12,7 +12,7 @@ import {
   searchProblem,
   withoutRepeatedPosts,
 } from '@/lib/search-api';
-import { OtherSearch, SearchFailed } from './search-messages';
+import { OtherSearch, resultsClass, SearchFailed } from './search-messages';
 
 export function PostResults({ q, sort }: { q: string; sort: PostSearchSort }) {
   const query = useInfiniteQuery({
@@ -26,9 +26,8 @@ export function PostResults({ q, sort }: { q: string; sort: PostSearchSort }) {
   const count = pages?.reduce((sum, page) => sum + page.posts.length, 0) ?? 0;
 
   return (
-    <div className="space-y-4">
-      {/* Always there: a screen reader only reads out a change inside an element it already knows. */}
-      <p role="status" className="text-sm text-muted">
+    <div>
+      <p role="status" className={resultsClass}>
         {count > 0 && resultsSummary(count, query.hasNextPage, 'post', 'posts')}
         {pages && count === 0 && 'No posts found.'}
       </p>
@@ -38,6 +37,7 @@ export function PostResults({ q, sort }: { q: string; sort: PostSearchSort }) {
           pages={pages}
           more={query}
           title={sort === 'newest' ? 'Newest matches' : 'Best matches'}
+          titleHidden
           moreErrorText={searchProblem(query.error).message}
           emptyText="Try fewer or other words. Only whole words are found, not parts of them."
         />

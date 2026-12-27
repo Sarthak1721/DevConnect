@@ -2,45 +2,70 @@
 
 import { countCharacters, IMAGE_ALT_MAX_LENGTH } from '@devconnect/shared';
 import Image from 'next/image';
-import { type ChangeEvent, useId, useRef } from 'react';
+import { type Ref, useId, useRef } from 'react';
+import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icons';
 import type { ImageDraftControls } from '@/hooks/use-image-draft';
 import { postImageLoader } from '@/lib/image-loader';
 import { IMAGE_ACCEPT } from '@/lib/shrink-image';
+import { toolClass, toolNameClass } from './tool';
 
-const BUTTON =
-  'rounded-md border border-line px-3 py-1 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60';
+/** "Picture", in the row under the text: asks for a file. Another file takes the place of the first one. */
+export function PictureButton({
+  ref,
+  disabled,
+  onChoose,
+}: {
+  ref: Ref<HTMLButtonElement>;
+  disabled: boolean;
+  onChoose: (file: Blob) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        accept={IMAGE_ACCEPT}
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = ''; // so that choosing the same file again counts as a change
+          if (file) onChoose(file);
+        }}
+      />
+      <button
+        ref={ref}
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        disabled={disabled}
+        className={toolClass}
+      >
+        <Icon name="picture" size={18} />
+        <span className={toolNameClass}>Picture</span>
+      </button>
+    </>
+  );
+}
 
 /**
- * A post's image while it's written or edited: choose, preview, describe, remove. Choosing a file
- * starts the upload at once, so writing goes on meanwhile. A missing description gets a reminder
- * and never blocks the post.
+ * A post's picture while it's written or edited: seen, described, removed. Choosing a file starts the upload at
+ * once, so writing goes on meanwhile. A missing description gets a reminder and never blocks the post.
  */
 export function ImageField({
   controls,
   disabled,
+  altRef,
+  onRemoved,
 }: {
   controls: ImageDraftControls;
   disabled: boolean;
+  altRef: Ref<HTMLTextAreaElement>;
+  /** The button that was used is gone: the focus needs another place. */
+  onRemoved: () => void;
 }) {
-  const { draft, choose, retry, describe, remove } = controls;
-  const inputRef = useRef<HTMLInputElement>(null);
-  const addRef = useRef<HTMLButtonElement>(null);
-  const altRef = useRef<HTMLTextAreaElement>(null);
+  const { draft, retry, describe, remove } = controls;
   const altId = useId();
-
-  function onChoose(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = ''; // so that choosing the same file again counts as a change
-    if (!file) return;
-    choose(file);
-    // The button that was used is gone: go on with the description.
-    requestAnimationFrame(() => altRef.current?.focus());
-  }
-
-  function onRemove() {
-    remove();
-    requestAnimationFrame(() => addRef.current?.focus());
-  }
 
   // A file that can't be read or was refused has nothing to show or describe.
   const refused = draft.status === 'failed' && !draft.canRetry;
@@ -48,12 +73,15 @@ export function ImageField({
   const altLength = countCharacters(alt.trim());
 
   return (
-    <div role="group" aria-label="Image" className="space-y-3">
-      <input ref={inputRef} type="file" accept={IMAGE_ACCEPT} onChange={onChoose} hidden />
-
+    // Without a picture only the status is here, out of the layout: a screen reader has to know it before it speaks.
+    <div
+      role="group"
+      aria-label="Image"
+      className={draft.status === 'none' ? 'sr-only' : 'flex flex-col gap-3'}
+    >
       {draft.status !== 'none' && !refused && (
         <>
-          <div className="relative h-48 overflow-hidden rounded-md border border-line bg-canvas">
+          <div className="relative h-48 overflow-hidden rounded-2xl bg-surface">
             <Image
               loader={postImageLoader}
               src={draft.status === 'existing' ? draft.image.url : draft.previewUrl}
@@ -63,8 +91,8 @@ export function ImageField({
               className="object-contain"
             />
           </div>
-          <div className="space-y-1">
-            <label htmlFor={altId} className="text-sm font-medium">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={altId} className="font-semibold">
               Image description
             </label>
             <textarea
@@ -76,9 +104,9 @@ export function ImageField({
               disabled={disabled}
               placeholder="Describe the image for people who can't see it"
               aria-describedby={`${altId}-hint`}
-              className="block w-full rounded-md border border-line bg-surface px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="block w-full rounded-[14px] border-2 border-edge bg-canvas px-4 py-2.5 placeholder:text-muted"
             />
-            <p id={`${altId}-hint`} className="text-sm text-muted">
+            <p id={`${altId}-hint`} className="text-small text-muted">
               {altLength === 0 ? (
                 'No description yet. People who use a screen reader will only hear that there is an image.'
               ) : (
@@ -92,34 +120,30 @@ export function ImageField({
       )}
 
       {draft.status === 'failed' && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="font-medium text-danger">
           {draft.problem}
         </p>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        {(draft.status === 'none' || refused) && (
-          <button
-            ref={addRef}
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            disabled={disabled}
-            className={BUTTON}
-          >
-            {refused ? 'Choose another image' : 'Add image'}
-          </button>
-        )}
         {draft.status === 'failed' && draft.canRetry && (
-          <button type="button" onClick={retry} disabled={disabled} className={BUTTON}>
+          <Button size="small" onClick={retry} disabled={disabled}>
             Try again
-          </button>
+          </Button>
         )}
         {draft.status !== 'none' && (
-          <button type="button" onClick={onRemove} disabled={disabled} className={BUTTON}>
+          <Button
+            size="small"
+            disabled={disabled}
+            onClick={() => {
+              remove();
+              requestAnimationFrame(onRemoved);
+            }}
+          >
             Remove image
-          </button>
+          </Button>
         )}
-        <p role="status" className="text-sm text-muted">
+        <p role="status" className="text-small text-muted">
           {draft.status === 'uploading' && 'Uploading image…'}
           {draft.status === 'ready' && 'Image uploaded.'}
         </p>

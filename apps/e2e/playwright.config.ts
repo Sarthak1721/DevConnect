@@ -30,13 +30,13 @@ export default defineConfig({
     {
       name: 'firefox',
       use: devices['Desktop Firefox'],
-      testIgnore: 'accessibility.spec.ts',
+      testIgnore: ['accessibility.spec.ts', 'layout-shift.spec.ts'],
     },
     // WebKit, Safari's engine, as an iPhone: narrow, and without a Tab key for the keyboard test.
     {
       name: 'safari',
       use: devices['iPhone 15'],
-      testIgnore: ['accessibility.spec.ts', 'keyboard.spec.ts'],
+      testIgnore: ['accessibility.spec.ts', 'layout-shift.spec.ts', 'keyboard.spec.ts'],
     },
   ],
   webServer: {

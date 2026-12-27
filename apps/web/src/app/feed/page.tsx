@@ -2,22 +2,29 @@ import type { Metadata } from 'next';
 import { io } from 'next/cache';
 import { Suspense } from 'react';
 import { FeedView, PostListSection } from '@/components/posts/feed-view';
+import { LatestAside } from '@/components/posts/latest-aside';
 import { PostSkeleton } from '@/components/posts/post-skeleton';
+import { Page } from '@/components/ui/page';
 import { getLatestPostsFirstPage } from '@/lib/server/posts';
-import { SiteNav } from '@/components/ui/site-nav';
 
 export const metadata: Metadata = { title: 'Your feed' };
 
 /**
  * /feed: the posts of the people the signed-in user follows. They are private, so the browser
  * fetches them and this page's HTML is the same for everyone. The only posts rendered here are
- * the public latest ones, from the same cached first page as /explore, for a feed that is empty.
+ * the public latest ones, from the same cached first page as /explore: three beside the feed, or all of
+ * them below a feed that is empty.
  */
 export default function FeedPage() {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-6 py-16">
-      <SiteNav />
-      <h1 className="text-3xl font-semibold tracking-tight">Your feed</h1>
+    <Page
+      aside={
+        <Suspense fallback={null}>
+          <LatestAside />
+        </Suspense>
+      }
+    >
+      <h1 className="mb-6.5 text-title">Your feed</h1>
       <FeedView
         latestPosts={
           <Suspense fallback={<PostSkeleton />}>
@@ -25,7 +32,7 @@ export default function FeedPage() {
           </Suspense>
         }
       />
-    </main>
+    </Page>
   );
 }
 

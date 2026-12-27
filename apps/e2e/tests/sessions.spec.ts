@@ -1,11 +1,7 @@
-import type { Page } from '@playwright/test';
 import { LOSE_ANSWER_HEADER } from '../servers/addresses.ts';
 import { expect, test } from '../support/fixtures.ts';
-import { apiOf, type Person, unique } from '../support/people.ts';
-import { writePost } from '../support/steps.ts';
-
-const signedInAs = (page: Page, person: Person) =>
-  page.getByText(`@${person.username} · ${person.email}`);
+import { apiOf, unique } from '../support/people.ts';
+import { chooseInAccountMenu, signedInAs, writePost } from '../support/steps.ts';
 
 test('a new password signs out the other device, not this one', async ({ newPerson, signedIn }) => {
   const person = await newPerson();
@@ -34,10 +30,23 @@ test('"Sign out on all devices" reaches the other device', async ({ newPerson, s
   await expect(signedInAs(there.page, person)).toBeVisible();
 
   await here.page.goto('/feed');
-  await here.page.getByRole('button', { name: 'Sign out on all devices' }).click();
+  await chooseInAccountMenu(here.page, person, 'Sign out on all devices');
   await expect(here.page).toHaveURL('/login?next=%2Ffeed');
   await there.page.reload();
   await expect(there.page).toHaveURL('/login?next=%2Ffeed');
+});
+
+test('signing out reaches the other tab at once', async ({ newPerson, signedIn }) => {
+  const person = await newPerson();
+  const { context, page } = await signedIn(person);
+  const second = await context.newPage();
+  await page.goto('/feed');
+  await second.goto('/settings/account');
+  await expect(signedInAs(second, person)).toBeVisible();
+
+  await chooseInAccountMenu(page, person, 'Sign out');
+  await expect(page).toHaveURL('/login?next=%2Ffeed');
+  await expect(second).toHaveURL('/login?next=%2Fsettings%2Faccount');
 });
 
 test('three tabs that refresh at the same moment stay signed in', async ({
@@ -86,8 +95,9 @@ test('a deleted account is gone from every page', async ({
   visit,
 }) => {
   // The app leaves the page on purpose as soon as the deletion is done. The rest of the Server Action's
-  // answer, the refreshed page, is cut off then. Only Firefox writes a red line about it.
+  // answer, the refreshed page, is cut off then. Firefox and WebKit write a red line about it, each its own.
   if (browserName === 'firefox') allowConsole(/^TypeError: Error in input stream$/);
+  if (browserName === 'webkit') allowConsole(/^TypeError: Load failed$/);
 
   const [leaving, staying] = await Promise.all([newPerson('Lea'), newPerson('Sam')]);
   const { id } = await apiOf(staying).createPost('A post that stays.');

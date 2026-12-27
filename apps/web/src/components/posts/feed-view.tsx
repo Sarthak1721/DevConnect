@@ -1,7 +1,6 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { AccountPanel } from '@/components/auth/account-panel';
 import { RequireAuth } from '@/components/auth/require-auth';
 import { QueryProvider } from '@/components/providers/query-provider';
 import { FeedPosts } from './feed-posts';
@@ -10,7 +9,7 @@ import { PostList } from './post-list';
 import { PostSkeleton } from './post-skeleton';
 
 /**
- * /feed, for signed-in users only: the account panel, the composer and the personalized feed.
+ * /feed, for signed-in users only: the composer and the personalized feed.
  * `latestPosts` is the server-rendered list an empty feed shows below its prompt; nothing here
  * waits for it.
  *
@@ -22,11 +21,10 @@ export function FeedView({ latestPosts }: { latestPosts: ReactNode }) {
     <QueryProvider>
       <RequireAuth loading={<PostSkeleton label="Checking your session…" />}>
         {(user) => (
-          <div className="space-y-8">
-            <AccountPanel user={user} />
-            <PostComposer />
-            <FeedPosts userId={user.id} latestPosts={latestPosts} />
-          </div>
+          <>
+            <PostComposer user={user} />
+            <FeedPosts user={user} latestPosts={latestPosts} />
+          </>
         )}
       </RequireAuth>
     </QueryProvider>

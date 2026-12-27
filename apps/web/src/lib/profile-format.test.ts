@@ -5,8 +5,17 @@ import {
   formatUtcDateTime,
   formatUtcDay,
   formatYearMonth,
+  longestWord,
   safeHttpUrl,
 } from './profile-format';
+
+describe('longestWord', () => {
+  it('counts characters, not code units, between spaces and hyphens', () => {
+    expect(longestWord('Venkatasubramanian K')).toBe(18);
+    expect(longestWord('Anne-Marie Li')).toBe(5);
+    expect(longestWord('👩 Jo')).toBe(2);
+  });
+});
 
 describe('formatYearMonth', () => {
   it('names the month without going through Date', () => {

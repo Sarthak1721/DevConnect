@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Create an account on a phone</title>
+    <link rel="stylesheet" href="design.css" />
+  </head>
+  <body>
+    <div class="dc dark">
+      <header class="top">
+        <a class="logo" href="start.html">
+          <svg
+            aria-hidden="true"
+            width="26"
+            height="26"
+            viewBox="0 0 26 26"
+            fill="none"
+            stroke-width="4"
+            stroke-linecap="round"
+          >
+            <path d="M7 3v20" stroke="var(--ink)" />
+            <path d="M7 18v-1a5 5 0 0 1 5-5h2a5 5 0 0 0 5-5V6" stroke="var(--coral)" />
+            <circle cx="19" cy="5" r="3.500" fill="var(--coral)" /></svg
+          >DevConnect</a
+        >
+        <nav class="nav" aria-label="Main">
+          <a href="feed.html">Explore</a>
+          <a href="search.html">Search</a>
+        </nav>
+        <div class="right">
+          <span style="position: relative">
+            <button class="btn quiet icon" aria-label="Appearance" aria-expanded="false">
+              <svg
+                aria-hidden="true"
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.800"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                style="flex: none"
+              >
+                <circle cx="12" cy="12" r="8.500" />
+                <path d="M12 3.500v17a8.500 8.500 0 0 0 0-17z" fill="currentColor" />
+              </svg>
+            </button>
+          </span>
+          <a class="btn quiet" href="signin.html">Sign in</a>
+          <a class="btn go wide-only" href="signin.html">Create an account</a>
+        </div>
+      </header>
+      <main style="position: relative; overflow: hidden">
+        <div
+          class="wrap"
+          style="
+            position: relative;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 60px;
+            padding-block: 22px 90px;
+          "
+        >
+          <svg class="fan" aria-hidden="true" width="1" height="600" fill="none" stroke-width="10">
+            <path pathLength="1" d="M3000 96H892A132 132 0 0 0 760 228V900" stroke="var(--coral)" />
+            <path pathLength="1" d="M3000 114H892A114 114 0 0 0 778 228V900" stroke="var(--blue)" />
+            <path pathLength="1" d="M3000 132H892A96 96 0 0 0 796 228V900" stroke="var(--amber)" />
+            <path pathLength="1" d="M3000 150H892A78 78 0 0 0 814 228V900" stroke="var(--green)" />
+            <path pathLength="1" d="M3000 168H892A60 60 0 0 0 832 228V900" stroke="var(--violet)" />
+          </svg>
+          <div
+            style="
+              flex: 0 1 460px;
+              position: relative;
+              display: flex;
+              flex-direction: column;
+              gap: 22px;
+            "
+          >
+            <h1>Create your account</h1>
+            <p class="soft">
+              Already have one? <a class="link" href="#" style="color: var(--ink)">Sign in</a>
+            </p>
+            <div class="field">
+              <label for="Name">Name</label>
+              <input class="text" id="Name" type="text" value="Meera Kulkarni" />
+            </div>
+            <div class="field wrong">
+              <label for="Username">Username</label>
+              <input class="text" id="Username" type="text" value="Meera K" aria-invalid="true" />
+              <p class="hint">Use lower-case letters, digits and single hyphens.</p>
+            </div>
+            <div class="field">
+              <label for="Email">Email</label>
+              <input class="text" id="Email" type="email" value="meera-k@example.com" />
+              <p class="hint">Only you see it.</p>
+            </div>
+            <div class="field">
+              <label for="pw">Password</label>
+              <span style="position: relative">
+                <input class="text" id="pw" type="password" value="violet harbour" />
+                <button class="act" type="button" style="position: absolute; right: 4px; top: 3px">
+                  Show
+                </button>
+              </span>
+              <p class="hint">At least 12 characters. A few words are easier to remember.</p>
+            </div>
+            <button class="btn go" style="align-self: flex-start">Create account</button>
+          </div>
+        </div>
+      </main>
+      <footer class="end">
+        <div class="wrap">
+          <span>DevConnect, made by Sarthak Kankarej in Pune</span>
+          <span style="display: flex; gap: 22px">
+            <a href="#">Source code</a>
+            <a href="#">How it is built</a>
+          </span>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

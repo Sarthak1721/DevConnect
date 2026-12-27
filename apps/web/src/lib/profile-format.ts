@@ -65,6 +65,11 @@ export function safeHttpUrl(value: string | null | undefined): string | null {
   }
 }
 
+/** How many characters the longest word has: a name on a profile is as large as this word allows. */
+export function longestWord(name: string): number {
+  return Math.max(...name.split(/[\s-]+/).map((word) => [...word].length));
+}
+
 /** What to show for a link: the address without the scheme or a trailing slash. */
 export function displayUrl(href: string): string {
   return href.replace(/^https?:\/\//, '').replace(/\/$/, '');

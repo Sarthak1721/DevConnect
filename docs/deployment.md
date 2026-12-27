@@ -1057,6 +1057,78 @@ Record what you saw in [Measurements](#measurements).
 
 **Rollback:** Render → Rollback, and Vercel → the previous deployment. Nothing in the database has changed.
 
+**Results (2026-12-26).** Source: GitHub, Render's logs and the browser, read by Sarthak and his reviewer
+(measured, not invented). Times are IST.
+
+- Release: #37 squash-merged into `develop` at 18:05:02 (`97b7537`). Release #38 merged with a merge commit at
+  18:19:28 (`main` `b48593a`). No migration, no new variable. Both jobs are required in the ruleset of `develop` and
+  `main`.
+- Render deployed by itself, because the start command in `render.yaml` had changed: started 18:19:32, live 18:20:20
+  after 48 s, "Database reachable (3599 ms)" (Neon was asleep).
+- Check 1: from "Running 'node …'" to "listening" 3.6 s and 3.4 s, up to 1 s too high, because the first line has whole
+  seconds only. The 16 starts from 22 to 25 December took 10.9 to 15.3 s, median 12.1 s.
+- Check 2: `"via":"edge"`; ready, with the database in 10 ms and Redis in 12 ms.
+- Check 3: `sharp` works: a 1280 × 800 PNG of 20 kB was uploaded in 2,266 ms, its post written in 53 ms. Both were
+  deleted again, with "Image deleted" in the log.
+- Check 4: **still open.** The password change seen from a second device on production (`argon2` on Render). Sarthak
+  does it.
+- Check 5: with "not a link" as website, one click on "Save links" is enough: the message is shown, the focus is on
+  the field, nothing is sent.
+- Check 6: the cold start after 15 quiet minutes. `refresh` answered after 16.47 s (23.81 s on 2026-12-18), signed in
+  18.5 s after opening `/feed`. About 9 s until Render starts the process, 3.4 s our start, 1.8 s Neon, the rest
+  routing.
+- Check 7: the live stylesheet is byte-identical to a clean build (18,574 bytes).
+- Load test on GitHub, five runs: 500, 700, 500, 500 and 500 people at once (p95 171, 361, 265, 202 and 216 ms), no
+  failed request.
+
+| Request       | API log                                       |
+| ------------- | --------------------------------------------- |
+| Refresh       | 151 ms (first after the start), then 17–22 ms |
+| `GET /feed`   | 11 and 12 ms                                  |
+| List of posts | 49 ms, then 3 and 4 ms                        |
+| Profile       | 22 ms                                         |
+
+## Phase 14 release
+
+Phase 14 is the new design ([design/README.md](design/README.md), ADRs [0037](adr/0037-design-system-of-our-own.md)
+to [0040](adr/0040-colouring-code-ourselves.md)). Only the web app changes. **No migration, no new variable, nothing
+to do on Render.**
+
+**1. Release:** pull request `develop` → `main`, **Create a merge commit**. Vercel deploys by itself. Render does
+nothing, and shouldn't: the API is the same.
+
+**2. Check, on production:**
+
+1. The start page, `/explore` and a profile on [PageSpeed Insights](https://pagespeed.web.dev), for a phone. Goal: not
+   worse than the numbers below.
+2. Send a link to a profile in a chat app: a picture with the name appears. An old message keeps what it had.
+3. The switch in the header: choose Dark, reload (no white flash), then Automatic.
+4. Print preview of a profile with a career: light, no header, no posts, the career graph on it.
+5. Both posts with `'''` show their code as code.
+6. Two tabs, signed in: sign out in one, and the other goes to the sign-in page.
+
+**Rollback:** Vercel → the previous deployment. Nothing in the database or the API has changed.
+
+**What a first visit loads,** in kB as sent (`encodedBodySize`). The built app on Sarthak's laptop, Chrome, 412 px,
+empty cache, a visitor; before is `97b7537`. 2026-12-27.
+
+| Page       | Page itself | Scripts       | Styles     | Fonts    |
+| ---------- | ----------- | ------------- | ---------- | -------- |
+| `/`        | 2.8 → 14.9  | 249.0 → 254.1 | 4.5 → 10.2 | 0 → 50.4 |
+| `/explore` | 7.9 → 14.8  | 258.8 → 269.9 | 4.5 → 10.2 | 0 → 50.4 |
+| a profile  | 8.7 → 14.9  | 263.0 → 262.1 | 4.5 → 10.2 | 0 → 33.3 |
+
+The fonts weigh most. Over slow 4G (1.6 Mbit/s, 150 ms) the feed's first post is there after 2.98 s instead of 2.65 s
+(medians of 7 first visits with an empty cache, signed in). How much of that is the fonts wasn't measured.
+
+**PageSpeed,** phone: performance, accessibility, best practices, SEO.
+
+| Page       | Before (2026-12-26)  | After          |
+| ---------- | -------------------- | -------------- |
+| `/`        | 100 / 100 / 96 / 100 | To be measured |
+| `/explore` | 99 / 100 / 100 / 92  | To be measured |
+| a profile  | 100 / 100 / 100 / 92 | To be measured |
+
 ## Smoke-test checks
 
 Run them on the production URLs. Since Phase 12 the API answers only what comes through the website, so every check
@@ -1143,7 +1215,7 @@ until Phase 12: on 2026-12-17 the limiter counted such a call under that address
 
 Measured on 2026-12-17/18 (smoke test), 2026-12-18 (Phase 4 release), 2026-12-23 (Phase 6
 and Phase 7 releases), 2026-12-24 (Phase 8, Phase 9 and Phase 10 releases) and 2026-12-25 (Phase 11
-and Phase 12 releases).
+and Phase 12 releases) and 2026-12-26 (Phase 13 release).
 
 | Metric                                                                                                                    | Value                                                                                                                                                                                                                                                                           | How                                                                                                                                                                                                   |
 | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1183,6 +1255,7 @@ and Phase 12 releases).
 | Phase 10 release, and uploads on **production** (2026-12-24)                                                              | Release #32 merged 20:29:14 IST; live 20:30 IST after 46.4 s; "Database reachable (2262 ms)". Six uploads: processing 34–7,592 ms, Cloudinary 1,554–3,395 ms; whole request 3,706–10,085 ms (n=4)                                                                               | [Phase 10 release](#phase-10-release), results: API log, GitHub, Render and the browser, read by Sarthak and his reviewer                                                                             |
 | Phase 11 release, and search on **production** (2026-12-25)                                                               | Release #34 merged 15:51:35 IST; live 15:54:06 IST after 46.3 s; "Database reachable (705 ms)"; `dist/server.js` 214.9 kB. `GET /search/posts` 5–72 ms (median 6.5, n=10), `GET /search/people` 10–40 ms (n=3); whole request 149–424 ms (median 161, n=9) and 163–197 ms (n=3) | [Phase 11 release](#phase-11-release), results: API log, GitHub, Render and the browser, read by Sarthak and his reviewer                                                                             |
 | Phase 12 release, and accounts on **production** (2026-12-25)                                                             | Release #36 merged 20:56:00 IST; live 20:57:35 IST after 41 s; "Database reachable (1890 ms)". Password change 490 ms, account deletion 106 ms, leaked password refused in 471 ms, register 406 ms, sign-in 227 ms, refused sign-in 311 ms, refresh 13–20 ms (one run each)     | [Phase 12 release](#phase-12-release), results: API log, GitHub, Render and the browser, read by Sarthak and his reviewer                                                                             |
+| Phase 13 release, and the start on **production** (2026-12-26)                                                            | Release #38 merged 18:19:28 IST; live 18:20:20 IST after 48 s; "Database reachable (3599 ms)". Our start 3.6 and 3.4 s (before: median 12.1 s, n=16); cold start until `refresh` answers 16.47 s                                                                                | [Phase 13 release](#phase-13-release), results: GitHub, Render and the browser, read by Sarthak and his reviewer                                                                                      |
 | Memory of the API while uploading                                                                                         | At most 468 MB of 512 MB: [table below](#memory-while-uploading-phase-10)                                                                                                                                                                                                       | The reviewer's test of the committed code                                                                                                                                                             |
 | Image processing and uploads, **locally** (2026-12-24)                                                                    | See [database.md](database.md#images-phase-10): 109 ms of CPU time for a shrunk photo, 344 ms for a phone photo (medians of 10); whole upload 1,740 and 2,342 ms (medians of 5)                                                                                                 | `pnpm bench:images`; requests to the local API                                                                                                                                                        |
 | Other API durations, **production** (Phase 9 release, 2026-12-24)                                                         | `POST /posts` 79 and 13 ms; `PUT` follow 12 ms; `DELETE` follow 11 ms; `GET` post-states 3–8 ms (median 4, n=8); `DELETE /posts/:id` 12 ms; login 459 ms (right after the deploy) and 160 ms; auth refresh 14 and 15 ms                                                         | Render access log lines, read by Sarthak and his reviewer                                                                                                                                             |
@@ -1215,7 +1288,7 @@ counted starts each; medians.
 | Working set                        | 254 MiB                            | 104 MiB                             |
 | `dist/`                            | `server.js` 246 kB, its map 628 kB | `app.js` 2,822 kB, its map 1,771 kB |
 | On a tenth of a CPU (the reviewer) | 15.7–18.4 s, 245 MiB               | 4.0–5.2 s, 149 MiB                  |
-| Cold start on production           | 23.81 s (2026-12-18)               | To be measured after the release    |
+| Cold start on production           | 23.81 s (2026-12-18)               | 16.47 s (2026-12-26)                |
 
 ### Memory while uploading (Phase 10)
 
@@ -1325,10 +1398,6 @@ Findings:
 - **GitHub snapshots go stale.** There is no background refresh (Render's free plan has no worker):
   a snapshot is as fresh as its last link or Refresh. At most 100 repositories, the most recently
   pushed ([ADR 0018](adr/0018-github-repo-snapshot-refresh.md)).
-- **Relative canonical link.** `alternates.canonical` is `/u/<username>`, relative, because no site
-  URL is configured (`metadataBase`). Phase 14 sets `metadataBase` from Vercel's system variable
-  `VERCEL_PROJECT_PRODUCTION_URL`, with no new variable.
-
 - **Any signed-in user can expire `latest-posts`** (through `refreshPostPages`), at most once per
   call; that only makes the next `/explore` visit fetch from the API. Each call counts against the person's
   200 identity lookups per 15 minutes.
@@ -1363,7 +1432,8 @@ Findings:
   start, 10 minutes later at the earliest ([ADR 0026](adr/0026-unattached-images-and-their-cleaner.md)).
 - **At most 5 uploads at a time,** for everyone together; a sixth is asked to try again.
 - **Nobody has tested a real iPhone or Safari** (Phase 10).
-- **A tall picture loads the 1280 px file** although it is shown about 21rem wide (Phase 14).
+- **The start page's test numbers are written by hand** (`lib/project-facts.ts`), with the day they were counted.
+- **Pictures of shared links stay in chat apps** as they were when the link was first sent (Phase 14).
 - **Search finds whole words only,** and corrects typos in names but not in posts. Two swapped letters, or a
   typo in a short name, are still missed ([ADR 0029](adr/0029-people-search.md)).
 - **The limit on searches is per address:** people behind one address share it.

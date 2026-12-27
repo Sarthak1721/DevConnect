@@ -1,17 +1,25 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../support/fixtures.ts';
 import { unique } from '../support/people.ts';
+import { signedInAs } from '../support/steps.ts';
 
 // Chrome and Firefox (playwright.config.ts): on an iPhone there is no Tab key.
 
 /** Presses Tab until the element has the focus: whoever can't use a mouse gets there the same way. */
 async function tabTo(page: Page, target: Locator, key = 'Tab'): Promise<void> {
   await expect(target).toBeVisible();
+  const way: string[] = [];
   for (let presses = 0; presses < 40; presses += 1) {
     if (await target.evaluate((element) => element === document.activeElement)) return;
+    way.push(
+      await page.evaluate(() => {
+        const at = document.activeElement;
+        return `${at?.tagName} ${at?.getAttribute('aria-label') ?? at?.textContent?.slice(0, 20)}`;
+      }),
+    );
     await page.keyboard.press(key);
   }
-  await expect(target, `after 40 times ${key}`).toBeFocused();
+  await expect(target, `after 40 times ${key}: ${way.join(' > ')}`).toBeFocused();
 }
 
 test('sign in, write a post and change the password without a mouse', async ({
@@ -42,7 +50,9 @@ test('sign in, write a post and change the password without a mouse', async ({
   await page.keyboard.press('Enter');
   await expect(page.getByText('Posted.')).toBeVisible();
 
-  await tabTo(page, page.getByRole('link', { name: 'Account settings' }), 'Shift+Tab');
+  await tabTo(page, signedInAs(page, person), 'Shift+Tab');
+  await page.keyboard.press('Enter');
+  await tabTo(page, page.getByRole('link', { name: 'Password and account' }));
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/settings/account');
   await tabTo(page, page.getByLabel('Current password'));

@@ -11,12 +11,14 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useState } from 'react';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { refreshPublicProfile } from '@/lib/actions/refresh-public-profile';
+import { buttonClass } from '@/components/ui/button';
+import { fieldEdge } from '@/components/ui/field';
 import { ApiRequestError } from '@/lib/api-client';
 import { matchApiDetails } from '@/lib/form-errors';
 import { moveItem } from '@/lib/list';
 import { queryKeys, replaceOwnSkills, searchSkills } from '@/lib/profile-api';
 import { getAccessToken } from '@/lib/session';
-import { SectionForm, secondaryButton } from './section-form';
+import { SectionForm } from './section-form';
 import { savedMessage } from './use-profile-save';
 
 const SKILL_PATH = /^skills\.\d+$/;
@@ -175,7 +177,6 @@ export function SkillsSection({ userId, profile }: { userId: string; profile: Pu
   return (
     <SectionForm
       id="skills"
-      title="Skills"
       description={`Up to ${MAX_SKILLS}, in the order you want them shown.`}
       onSubmit={(event) => void onSubmit(event)}
       isSubmitting={isSaving}
@@ -187,16 +188,16 @@ export function SkillsSection({ userId, profile }: { userId: string; profile: Pu
       </p>
 
       {items.length === 0 ? (
-        <p className="text-sm text-muted">No skills yet.</p>
+        <p className="text-muted">No skills yet.</p>
       ) : (
-        <ol className="space-y-2">
+        <ol className="divide-y-2 divide-line rounded-2xl border-2 border-line">
           {items.map((name, index) => {
             const itemError = itemErrors.get(index);
             return (
-              <li key={slugify(name)} className="rounded-md border border-line px-3 py-2">
+              <li key={slugify(name)} className="py-2 pr-2 pl-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="mr-auto font-medium">
-                    <span className="font-mono text-sm text-muted">{index + 1}.</span> {name}
+                  <span className="mr-auto min-w-0 font-medium wrap-anywhere">
+                    <span className="text-muted">{index + 1}.</span> {name}
                   </span>
                   <button
                     id={`${ids}-${index}-up`}
@@ -204,7 +205,7 @@ export function SkillsSection({ userId, profile }: { userId: string; profile: Pu
                     onClick={() => move(index, -1)}
                     disabled={index === 0}
                     aria-label={`Move ${name} up`}
-                    className={secondaryButton}
+                    className={buttonClass({ size: 'small' })}
                   >
                     ↑
                   </button>
@@ -214,7 +215,7 @@ export function SkillsSection({ userId, profile }: { userId: string; profile: Pu
                     onClick={() => move(index, 1)}
                     disabled={index === items.length - 1}
                     aria-label={`Move ${name} down`}
-                    className={secondaryButton}
+                    className={buttonClass({ size: 'small' })}
                   >
                     ↓
                   </button>
@@ -223,23 +224,25 @@ export function SkillsSection({ userId, profile }: { userId: string; profile: Pu
                     type="button"
                     onClick={() => remove(index)}
                     aria-label={`Remove ${name}`}
-                    className={secondaryButton}
+                    className={buttonClass({ size: 'small' })}
                   >
                     Remove
                   </button>
                 </div>
-                {itemError && <p className="mt-1 text-sm text-danger">{itemError}</p>}
+                {itemError && (
+                  <p className="mt-1 text-small font-medium text-danger">{itemError}</p>
+                )}
               </li>
             );
           })}
         </ol>
       )}
 
-      <div className="space-y-1.5">
-        <label htmlFor={inputId} className="block text-sm font-medium">
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={inputId} className="self-start text-small font-semibold">
           Add a skill
         </label>
-        <div className="relative flex gap-2">
+        <div className="relative flex items-center gap-2">
           <input
             id={inputId}
             type="text"
@@ -264,15 +267,13 @@ export function SkillsSection({ userId, profile }: { userId: string; profile: Pu
             onKeyDown={onInputKeyDown}
             onFocus={() => setListOpen(true)}
             onBlur={() => setListOpen(false)}
-            className={`w-full min-w-0 rounded-md border bg-surface px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-              draftError ? 'border-danger' : 'border-line'
-            }`}
+            className={`min-h-12.5 w-full min-w-0 px-4 disabled:opacity-50 ${fieldEdge(draftError)}`}
           />
           <button
             type="button"
             onClick={() => add(draft)}
             disabled={full || draft.trim() === ''}
-            className={secondaryButton}
+            className={buttonClass({ size: 'small' })}
           >
             Add
           </button>
@@ -281,7 +282,7 @@ export function SkillsSection({ userId, profile }: { userId: string; profile: Pu
             role="listbox"
             aria-label="Matching skills"
             hidden={!showList}
-            className="absolute top-full left-0 z-10 mt-1 w-full overflow-hidden rounded-md border border-line bg-surface shadow-md"
+            className="absolute top-full left-0 z-10 mt-2 w-full rounded-[18px] border-2 border-ink bg-canvas p-2"
           >
             {suggestions.map((skill, index) => (
               <li
@@ -292,20 +293,20 @@ export function SkillsSection({ userId, profile }: { userId: string; profile: Pu
                 // mousedown would move focus off the input (and close the list) before click.
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => add(skill.name)}
-                className={`cursor-pointer px-3 py-2 ${index === activeIndex ? 'bg-canvas' : ''}`}
+                className={`cursor-pointer rounded-xl px-3.5 py-2 hover:bg-surface ${index === activeIndex ? 'bg-surface' : ''}`}
               >
                 {skill.name}
               </li>
             ))}
           </ul>
         </div>
-        <p id={hintId} className="text-sm text-muted">
+        <p id={hintId} className="text-small text-muted">
           {full
             ? `You have ${MAX_SKILLS} skills, the most allowed. Remove one to add another.`
             : 'Type to see matching skills; press Enter to add.'}
         </p>
         {draftError && (
-          <p id={errorId} className="text-sm text-danger">
+          <p id={errorId} className="text-small font-medium text-danger">
             {draftError}
           </p>
         )}

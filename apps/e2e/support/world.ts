@@ -48,11 +48,12 @@ const byRole =
 export function publicPages({ ada, postId, word }: World): SitePage[] {
   const profile = `/u/${ada.username}`;
   const names = `${ada.name} (@${ada.username})`;
+  const nothing = unique();
   return [
     {
       path: '/',
-      title: 'DevConnect',
-      heading: 'DevConnect',
+      title: 'DevConnect: a home for developers to show their work',
+      heading: 'A home for developers to show their work',
       ready: byRole('link', { name: 'Read the latest posts' }),
     },
     {
@@ -69,19 +70,19 @@ export function publicPages({ ada, postId, word }: World): SitePage[] {
     },
     {
       path: `/search?q=${word}`,
-      title: 'Search · DevConnect',
+      title: `${word} · Search · DevConnect`,
       heading: 'Search',
       ready: byText("1 post shown. That's all."),
     },
     {
       path: `/search?q=${ada.username}&type=people`,
-      title: 'Search · DevConnect',
+      title: `${ada.username} · Search · DevConnect`,
       heading: 'Search',
       ready: byText("1 person shown. That's all."),
     },
     {
-      path: `/search?q=${unique()}`,
-      title: 'Search · DevConnect',
+      path: `/search?q=${nothing}`,
+      title: `${nothing} · Search · DevConnect`,
       heading: 'Search',
       ready: byText('No posts found.'),
     },

@@ -1,109 +1,133 @@
 'use client';
 
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode, useContext } from 'react';
 import { QueryProvider } from '@/components/providers/query-provider';
+import { OwnerEditLink } from '@/components/public-profile/owner-edit-link';
+import { ButtonLink } from '@/components/ui/button';
 import { useFollow } from '@/hooks/use-follow';
 import { useFollowStates } from '@/hooks/use-follow-states';
 import { useSession } from '@/hooks/use-session';
-import type { ProfileCounts } from '@/lib/follows-api';
+import type { FollowViewer, ProfileCounts } from '@/lib/follows-api';
+import { formatNumber } from '@/lib/format-number';
 import { FollowButton, FollowError, FollowsYouBadge } from './follow-button';
 
-type Props = { username: string; name: string; counts: ProfileCounts };
+type Follow = ReturnType<typeof useFollow> & {
+  username: string;
+  name: string;
+  viewer: FollowViewer;
+};
+
+const FollowContext = createContext<Follow | null>(null);
+
+function useProfileFollow(): Follow {
+  const follow = useContext(FollowContext);
+  if (follow === null) throw new Error('Only inside <ProfileFollow>.');
+  return follow;
+}
 
 /**
- * A profile's counts, Follow button and "Follows you" (docs/adr/0023). The cached HTML holds the
- * counts only, the same for everyone; the rest is decided here, in the browser, from the session.
+ * Around a profile's header (docs/adr/0023). The counts stand among the facts and the button at the side, but
+ * they belong together: the number of followers moves with the click. So both read one state, from here.
+ *
+ * The cached HTML holds the counts only, the same for everyone; the rest is decided in the browser, from the
+ * session.
  */
-export function ProfileFollowBar(props: Props) {
+export function ProfileFollow(props: {
+  username: string;
+  name: string;
+  counts: ProfileCounts;
+  children: ReactNode;
+}) {
   return (
     <QueryProvider>
       {/* The key: another profile gets its own button state, never this one's. */}
-      <Bar key={props.username} {...props} />
+      <FollowState key={props.username} {...props} />
     </QueryProvider>
   );
 }
 
-function Bar({ username, name, counts }: Props) {
-  const session = useSession();
+function FollowState({ username, name, counts, children }: Parameters<typeof ProfileFollow>[0]) {
   const viewer = useFollowStates([[username]])(username);
-  const { shown, error, toggle } = useFollow(username, viewer, counts);
+  const follow = useFollow(username, viewer, counts);
+  return <FollowContext value={{ ...follow, username, name, viewer }}>{children}</FollowContext>;
+}
+
+/** Equally wide, or the name beside them loses room when one takes another's place, and maybe needs a second line. */
+const MEMBER_BUTTON = 'min-w-34';
+
+/**
+ * Follow, Unfollow, "Sign in to follow", or "Edit profile" for the owner. `children` stands beside it.
+ *
+ * Until the session is known, CSS shows the version that the hint cookie promises (lib/start-script.ts), so the
+ * button beside it doesn't move.
+ */
+export function FollowControls({ children }: { children: ReactNode }) {
+  const session = useSession();
+  const { username, name, viewer, shown, error, toggle } = useProfileFollow();
+  const loading = session.status === 'loading';
   const isOwner = session.status === 'authenticated' && session.user.username === username;
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Counts username={username} counts={shown} />
-        {viewer.status === 'anonymous' && (
-          <Link
+    // From 788 to 1,219 px there is no room beside the text: below it, and not below the circle (164 px).
+    <div className="flex flex-col gap-2.5 min-[49.25rem]:max-[76.1875rem]:ml-41 print:hidden">
+      <div className="flex flex-wrap items-center gap-2">
+        {(loading || session.status === 'anonymous') && (
+          <ButtonLink
             href={`/login?next=${encodeURIComponent(`/u/${username}`)}`}
-            className="text-sm font-medium text-accent hover:underline"
+            variant="primary"
+            className={loading ? 'signed-in:hidden!' : ''}
           >
             Sign in to follow
-          </Link>
+          </ButtonLink>
         )}
-        {session.status === 'authenticated' && !isOwner && (
+        {(loading || (session.status === 'authenticated' && !isOwner)) && (
           <FollowButton
             name={name}
             following={shown.following}
             disabled={viewer.status !== 'ready'}
             onClick={toggle}
+            className={`${MEMBER_BUTTON} ${loading ? 'hidden! signed-in:inline-flex!' : ''}`}
           />
         )}
-        {shown.followsMe && <FollowsYouBadge />}
+        {isOwner && <OwnerEditLink className={MEMBER_BUTTON} />}
+        {children}
       </div>
+      {shown.followsMe && (
+        <p>
+          <FollowsYouBadge />
+        </p>
+      )}
       <FollowError message={error} />
     </div>
   );
 }
 
-/** "N followers · M following · K posts"; a count the API didn't send is left out. */
-function Counts({ username, counts }: { username: string; counts: ProfileCounts }) {
-  const { followerCount, followingCount, postCount } = counts;
-  const items: { key: string; node: ReactNode }[] = [];
-  if (followerCount !== undefined) {
-    items.push({
-      key: 'followers',
-      node: (
-        <Link href={`/u/${username}/followers`} className="hover:text-ink hover:underline">
-          <Count value={followerCount} /> {followerCount === 1 ? 'follower' : 'followers'}
-        </Link>
-      ),
-    });
-  }
-  if (followingCount !== undefined) {
-    items.push({
-      key: 'following',
-      node: (
-        <Link href={`/u/${username}/following`} className="hover:text-ink hover:underline">
-          <Count value={followingCount} /> following
-        </Link>
-      ),
-    });
-  }
-  if (postCount !== undefined) {
-    items.push({
-      key: 'posts',
-      node: (
-        <>
-          <Count value={postCount} /> {postCount === 1 ? 'post' : 'posts'}
-        </>
-      ),
-    });
-  }
-  if (items.length === 0) return null;
+/** "4 followers", "3 following", "12 posts", each an <li>; a count the API didn't send is left out. */
+export function FollowCounts() {
+  const { username, shown } = useProfileFollow();
+  const { followerCount, followingCount, postCount } = shown;
   return (
-    <p className="text-sm text-muted">
-      {items.map((item, index) => (
-        <span key={item.key}>
-          {index > 0 && ' · '}
-          {item.node}
-        </span>
-      ))}
-    </p>
+    <>
+      {followerCount !== undefined && (
+        <li className="print:hidden">
+          <Link href={`/u/${username}/followers`} className="rounded-md hover:underline">
+            {formatNumber(followerCount)} {followerCount === 1 ? 'follower' : 'followers'}
+          </Link>
+        </li>
+      )}
+      {followingCount !== undefined && (
+        <li className="print:hidden">
+          <Link href={`/u/${username}/following`} className="rounded-md hover:underline">
+            {formatNumber(followingCount)} following
+          </Link>
+        </li>
+      )}
+      {postCount !== undefined && (
+        <li className="print:hidden">
+          {formatNumber(postCount)} {postCount === 1 ? 'post' : 'posts'}
+        </li>
+      )}
+    </>
   );
-}
-
-function Count({ value }: { value: number }) {
-  return <span className="font-medium text-ink">{value}</span>;
 }

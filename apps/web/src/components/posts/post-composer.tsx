@@ -1,11 +1,15 @@
 'use client';
 
+import type { AuthUser } from '@devconnect/shared';
 import Link from 'next/link';
 import { type FormEvent, useLayoutEffect, useRef, useState } from 'react';
+import { Avatar } from '@/components/ui/avatar';
+import { Button, linkClass } from '@/components/ui/button';
+import { LineItem } from '@/components/ui/line-item';
 import { useImageDraft } from '@/hooks/use-image-draft';
+import { hueOf } from '@/lib/hues';
 import { newImage } from '@/lib/image-draft';
 import { createPost } from '@/lib/posts-api';
-import { ImageField } from './image-field';
 import { PostTextField } from './post-text-field';
 import {
   contentProblem,
@@ -15,11 +19,12 @@ import {
 } from './use-post-mutations';
 
 /**
- * Writing a post. The text and the image are cleared only after the API has stored them, so they
- * survive a failed request. Post waits for an image that is still uploading. "Posted." is announced in a live region, with a link to the post: the author's own posts
- * aren't in their feed, so without it a new post would seem lost.
+ * Writing a post: the first station of the feed's line. The text and the image are cleared only after the API
+ * has stored them, so they survive a failed request. Post waits for an image that is still uploading. "Posted."
+ * is announced in a live region, with a link to the post: the author's own posts aren't in their feed, so
+ * without it a new post would seem lost.
  */
-export function PostComposer() {
+export function PostComposer({ user }: { user: AuthUser }) {
   const { afterCreate } = usePostCache();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [content, setContent] = useState('');
@@ -72,43 +77,44 @@ export function PostComposer() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3" noValidate>
-      <PostTextField
-        label="New post"
-        value={content}
-        onChange={(value) => {
-          setContent(value);
-          if (postedId) setPostedId(undefined);
-        }}
-        error={error}
-        disabled={busy !== null}
-        textareaRef={textareaRef}
-      />
-      <ImageField controls={image} disabled={busy !== null} />
-      {imageProblem && (
-        <p role="alert" className="text-sm text-danger">
-          {imageProblem}
-        </p>
-      )}
-      <div className="flex items-center gap-3">
-        <button
-          type="submit"
+    <LineItem as="div" hue={hueOf(user.username)} size="post" node={<Avatar person={user} />}>
+      <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
+        <PostTextField
+          label="New post"
+          value={content}
+          onChange={(value) => {
+            setContent(value);
+            if (postedId) setPostedId(undefined);
+          }}
+          error={error}
           disabled={busy !== null}
-          className="rounded-md bg-accent px-4 py-2 font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
+          textareaRef={textareaRef}
+          image={image}
+          imageProblem={imageProblem}
         >
-          {busy === 'uploading' ? 'Uploading image…' : busy === 'posting' ? 'Posting…' : 'Post'}
-        </button>
-        <p role="status" className="text-sm text-success">
-          {postedId && (
-            <>
-              Posted.{' '}
-              <Link href={`/p/${postedId}`} className="font-medium underline underline-offset-4">
-                View your post
-              </Link>
-            </>
-          )}
-        </p>
-      </div>
-    </form>
+          {/* "Post" again as soon as the post is there, but disabled until the cached pages know it. */}
+          <Button type="submit" variant="primary" size="small" disabled={busy !== null}>
+            {busy === 'uploading'
+              ? 'Uploading image…'
+              : busy === 'posting' && !postedId
+                ? 'Posting…'
+                : 'Post'}
+          </Button>
+        </PostTextField>
+        {/* Always there, for screen readers; an empty one takes no gap. */}
+        <div className="has-[p:empty]:-mt-3">
+          <p role="status" className="font-semibold text-success">
+            {postedId && (
+              <>
+                Posted.{' '}
+                <Link href={`/p/${postedId}`} className={linkClass}>
+                  View your post
+                </Link>
+              </>
+            )}
+          </p>
+        </div>
+      </form>
+    </LineItem>
   );
 }

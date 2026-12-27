@@ -36,8 +36,14 @@ test('an edited post says so, and an older edit in a second tab is refused', asy
 
   await page.getByLabel('Edit post').fill('Second version.');
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('· edited')).toBeVisible();
+  await expect(page.getByText('edited', { exact: true })).toBeVisible();
   await expect(page.getByText('Second version.')).toBeVisible();
+  // The editor is gone: the focus is back where it was opened.
+  const edit = page.getByRole('button', { name: 'Edit', exact: true });
+  await expect(edit).toBeFocused();
+  await edit.click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(edit).toBeFocused();
 
   await second.getByLabel('Edit post').fill('An older idea.');
   await second.getByRole('button', { name: 'Save' }).click();
@@ -66,7 +72,7 @@ test('a picture is posted with its description', async ({ newPerson, signedIn, v
   const person = await newPerson();
   const { page } = await signedIn(person);
   await page.goto('/feed');
-  await choosePhoto(page, page.getByRole('button', { name: 'Add image' }));
+  await choosePhoto(page, page.getByRole('button', { name: 'Picture' }));
   await expect(page.getByText('Image uploaded.')).toBeVisible();
   await page.getByLabel('Image description').fill('Hills under a yellow sun');
   await writePost(page, 'Drawn this morning.');

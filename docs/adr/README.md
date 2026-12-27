@@ -45,6 +45,10 @@ new ADR that supersedes the old one and update the old one's status.
 | [0034](0034-password-change-and-account-deletion.md)     | Passwords and account deletion: one hash at a time, guarded writes         | Accepted           |
 | [0035](0035-browser-tests-against-the-built-app.md)      | Browser tests: the built app, behind a stand-in for Vercel                 | Accepted           |
 | [0036](0036-the-api-in-one-file.md)                      | The API in one file, for a faster cold start                               | Accepted           |
+| [0037](0037-design-system-of-our-own.md)                 | A design system of our own, without a component library                    | Accepted           |
+| [0038](0038-theme-and-session-before-the-first-paint.md) | Theme and session known before the first paint                             | Accepted           |
+| [0039](0039-share-pictures-from-our-server.md)           | Pictures for shared links, drawn on our server                             | Accepted           |
+| [0040](0040-colouring-code-ourselves.md)                 | Colouring code ourselves                                                   | Accepted           |
 
 ## Template
 

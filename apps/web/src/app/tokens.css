@@ -1,0 +1,192 @@
+/*
+  The values of the design (docs/design/README.md). Components use the names (bg-canvas, text-muted,
+  border-edge), never a colour itself, so this file alone decides how light and dark look.
+  tokens.test.ts checks the contrasts, and that both dark blocks below are the same.
+*/
+@theme {
+  /* next-ext has only the letters that next-latin lacks ("Łukasz"), and the browser loads it only for a page
+     with such a letter. The stand-in (globals.css) has them all, so it comes after both. */
+  --font-sans:
+    var(--font-next-ext), var(--font-next-latin), 'Atkinson Stand-in', system-ui, sans-serif;
+  --font-mono: var(--font-mono-latin), ui-monospace, monospace;
+
+  /* rem, so that they follow the text size someone has chosen in the browser. */
+  --text-small: 0.9375rem;
+  --text-small--line-height: 1.5;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.5;
+  /* A post, its author, the site's name, a headline. The first and the last are larger from 640 px (below). */
+  --text-post: 1.0625rem;
+  --text-post--line-height: 1.5;
+  --text-person: 1.1875rem;
+  --text-person--line-height: 1.3;
+  --text-brand: 1.3125rem;
+  --text-brand--line-height: 1.4;
+  --text-lead: 1.25rem;
+  --text-lead--line-height: 1.3;
+  --text-sub: 1.375rem;
+  --text-sub--line-height: 1.15;
+  --text-heading: clamp(1.75rem, 1.6rem + 0.6vw, 2rem);
+  --text-heading--line-height: 1.05;
+  /* The start page: its sections, and its numbers. Both larger from 900 px (below). */
+  --text-stop: 2rem;
+  --text-stop--line-height: 1.05;
+  --text-number: 2.875rem;
+  --text-number--line-height: 0.95;
+  --text-title: clamp(2.5rem, 2.1rem + 1.6vw, 3.25rem);
+  --text-title--line-height: 1;
+  --text-name: clamp(2.875rem, 6.6vw, 5.25rem);
+  --text-name--line-height: 0.95;
+
+  /* The page, and quiet areas on it: code, chips, cards. */
+  --color-canvas: #ffffff;
+  --color-surface: #f3f3f5;
+  --color-ink: #0b0b0c;
+  --color-muted: #54565d;
+  /* A line that only separates; and the edge of a field, which must be seen (3:1, WCAG 1.4.11). */
+  --color-line: #dcdde1;
+  --color-edge: #85878f;
+  --color-success: #0a7341;
+  --color-danger: #b92c19;
+  --color-focus: #2060ff;
+
+  --color-code-keyword: #6433e8;
+  --color-code-string: #0a7341;
+  --color-code-number: #b92c19;
+  --color-code-name: #1a4fd6;
+  --color-code-comment: #5d6068;
+}
+
+/* bg-hue, border-hue, stroke-hue, text-on-hue: the colour of the nearest data-hue. */
+@theme inline {
+  --color-hue: var(--hue);
+  --color-on-hue: var(--on-hue);
+}
+
+:root {
+  color-scheme: light;
+  --blue: #2060ff;
+  --coral: #ff4b3a;
+  --green: #0fa35c;
+  --violet: #7446ff;
+  --amber: #f5a100;
+  --teal: #0797a6;
+  --pink: #e23c96;
+  /* Text on a colour: white only where it can be read. */
+  --on-blue: #ffffff;
+  --on-coral: #0b0b0c;
+  --on-green: #0b0b0c;
+  --on-violet: #ffffff;
+  --on-amber: #0b0b0c;
+  --on-teal: #0b0b0c;
+  --on-pink: #0b0b0c;
+}
+
+@media (width >= 40rem) {
+  :root {
+    --text-post: 1.125rem;
+    --text-lead: 1.5rem;
+  }
+}
+
+@media (width >= 56.25rem) {
+  :root {
+    --text-stop: 2.5rem;
+    --text-number: 4.25rem;
+  }
+}
+
+/*
+  Dark: when the device asks for it and the person hasn't chosen "Light", or when they have chosen "Dark"
+  (lib/theme.ts). CSS can't say "or" across a media query, hence two blocks. Only on a screen: on paper
+  everything is light.
+*/
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --color-canvas: #0b0b0c;
+    --color-surface: #18191c;
+    --color-ink: #f6f6f7;
+    --color-muted: #a9abb3;
+    --color-line: #303238;
+    --color-edge: #777a84;
+    --color-success: #64d79c;
+    --color-danger: #ff9a8f;
+    --color-focus: #94b3ff;
+    --color-code-keyword: #b8a0ff;
+    --color-code-string: #64d79c;
+    --color-code-number: #ff9a8f;
+    --color-code-name: #94b3ff;
+    --color-code-comment: #9a9da6;
+    --blue: #6493ff;
+    --coral: #ff6c5d;
+    --green: #2fc67d;
+    --violet: #9d7dff;
+    --amber: #ffb52e;
+    --teal: #2cc0cf;
+    --pink: #ff6fb7;
+    --on-blue: #0b0b0c;
+    --on-violet: #0b0b0c;
+  }
+}
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --color-canvas: #0b0b0c;
+    --color-surface: #18191c;
+    --color-ink: #f6f6f7;
+    --color-muted: #a9abb3;
+    --color-line: #303238;
+    --color-edge: #777a84;
+    --color-success: #64d79c;
+    --color-danger: #ff9a8f;
+    --color-focus: #94b3ff;
+    --color-code-keyword: #b8a0ff;
+    --color-code-string: #64d79c;
+    --color-code-number: #ff9a8f;
+    --color-code-name: #94b3ff;
+    --color-code-comment: #9a9da6;
+    --blue: #6493ff;
+    --coral: #ff6c5d;
+    --green: #2fc67d;
+    --violet: #9d7dff;
+    --amber: #ffb52e;
+    --teal: #2cc0cf;
+    --pink: #ff6fb7;
+    --on-blue: #0b0b0c;
+    --on-violet: #0b0b0c;
+  }
+}
+
+[data-hue='blue'] {
+  --hue: var(--blue);
+  --on-hue: var(--on-blue);
+}
+[data-hue='coral'] {
+  --hue: var(--coral);
+  --on-hue: var(--on-coral);
+}
+[data-hue='green'] {
+  --hue: var(--green);
+  --on-hue: var(--on-green);
+}
+[data-hue='violet'] {
+  --hue: var(--violet);
+  --on-hue: var(--on-violet);
+}
+[data-hue='amber'] {
+  --hue: var(--amber);
+  --on-hue: var(--on-amber);
+}
+[data-hue='teal'] {
+  --hue: var(--teal);
+  --on-hue: var(--on-teal);
+}
+[data-hue='pink'] {
+  --hue: var(--pink);
+  --on-hue: var(--on-pink);
+}
+/* Not somebody's colour: a section in which something is deleted for good. */
+[data-hue='danger'] {
+  --hue: var(--color-danger);
+}

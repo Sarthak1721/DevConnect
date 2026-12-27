@@ -2,8 +2,9 @@
 
 import { type LoginRequest, loginRequestSchema } from '@devconnect/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import Link from 'next/link';
 import { useForm } from 'react-hook-form';
+import { Button } from '@/components/ui/button';
+import { FormError } from '@/components/ui/form-messages';
 import { PasswordField } from '@/components/ui/password-field';
 import { TextField } from '@/components/ui/text-field';
 import { useRedirectWhenSignedIn } from '@/hooks/use-redirect-when-signed-in';
@@ -39,7 +40,12 @@ export function LoginForm() {
   });
 
   return (
-    <form onSubmit={onSubmit} onMouseDown={keepFieldFocus} noValidate className="space-y-5">
+    <form
+      onSubmit={onSubmit}
+      onMouseDown={keepFieldFocus}
+      noValidate
+      className="flex flex-col items-stretch gap-5.5"
+    >
       <TextField
         label="Email"
         type="email"
@@ -56,26 +62,11 @@ export function LoginForm() {
         {...register('password')}
       />
 
-      {errors.root?.server && (
-        <p role="alert" className="rounded-md border border-danger px-3 py-2 text-sm text-danger">
-          {errors.root.server.message}
-        </p>
-      )}
+      {errors.root?.server && <FormError>{errors.root.server.message}</FormError>}
 
-      <button
-        type="submit"
-        disabled={isSubmitting}
-        className="w-full rounded-md bg-accent px-4 py-2 font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
-      >
+      <Button type="submit" variant="primary" disabled={isSubmitting} className="self-start">
         {isSubmitting ? 'Signing in…' : 'Sign in'}
-      </button>
-
-      <p className="text-center text-sm text-muted">
-        New to DevConnect?{' '}
-        <Link href="/register" className="font-medium text-ink underline underline-offset-4">
-          Create an account
-        </Link>
-      </p>
+      </Button>
     </form>
   );
 }

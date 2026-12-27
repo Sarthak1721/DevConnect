@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AccountSettings } from '@/components/account/account-settings';
-import { SiteNav } from '@/components/ui/site-nav';
+import { ACCOUNT_SECTIONS } from '@/components/account/sections';
+import { linkClass } from '@/components/ui/button';
+import { Page } from '@/components/ui/page';
+import { OnThisPage } from '@/components/ui/page-section';
 
 export const metadata: Metadata = {
   title: 'Account settings',
@@ -11,16 +14,15 @@ export const metadata: Metadata = {
 /** Private: the static shell is the same for everyone; the forms load in the browser. */
 export default function AccountSettingsPage() {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-6 py-16">
-      <SiteNav feed />
-      <h1 className="text-3xl font-semibold tracking-tight">Account settings</h1>
-      <Link
-        href="/settings/profile"
-        className="self-start font-medium underline underline-offset-4"
-      >
-        Edit profile
-      </Link>
+    <Page aside={<OnThisPage sections={Object.values(ACCOUNT_SECTIONS)} />}>
+      <h1 className="mb-3.5 text-title">Account settings</h1>
+      <p className="mb-8.5 text-muted">
+        Only you see this. What others see is on another page:{' '}
+        <Link href="/settings/profile" className={`${linkClass} text-ink`}>
+          Edit profile
+        </Link>
+      </p>
       <AccountSettings />
-    </main>
+    </Page>
   );
 }

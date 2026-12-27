@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Feed on a phone</title>
+    <link rel="stylesheet" href="design.css" />
+  </head>
+  <body>
+    <div class="dc dark">
+      <header class="top">
+        <a class="logo" href="start.html">
+          <svg
+            aria-hidden="true"
+            width="26"
+            height="26"
+            viewBox="0 0 26 26"
+            fill="none"
+            stroke-width="4"
+            stroke-linecap="round"
+          >
+            <path d="M7 3v20" stroke="var(--ink)" />
+            <path d="M7 18v-1a5 5 0 0 1 5-5h2a5 5 0 0 0 5-5V6" stroke="var(--coral)" />
+            <circle cx="19" cy="5" r="3.500" fill="var(--coral)" /></svg
+          >DevConnect</a
+        >
+        <nav class="nav" aria-label="Main">
+          <a href="feed.html" aria-current="page">Feed</a>
+          <a href="feed.html">Explore</a>
+          <a href="search.html">Search</a>
+        </nav>
+        <div class="right">
+          <span style="position: relative">
+            <button class="btn quiet icon" aria-label="Appearance" aria-expanded="false">
+              <svg
+                aria-hidden="true"
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.800"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                style="flex: none"
+              >
+                <circle cx="12" cy="12" r="8.500" />
+                <path d="M12 3.500v17a8.500 8.500 0 0 0 0-17z" fill="currentColor" />
+              </svg>
+            </button>
+          </span>
+          <span style="position: relative">
+            <button class="btn quiet" style="padding: 0 8px 0 4px" aria-expanded="false">
+              <span class="hide">Your account</span>
+              <span
+                class="face"
+                aria-hidden="true"
+                style="--hue: var(--violet); --on: var(--on-violet); --node: 38px"
+                >MK</span
+              >
+              <svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.800"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                style="flex: none"
+              >
+                <path d="m6 9.500 6 6 6-6" />
+              </svg>
+            </button>
+          </span>
+        </div>
+      </header>
+      <div class="wrap cols" style="padding-top: 22px">
+        <main class="main">
+          <h1 style="margin-bottom: 26px">Your feed</h1>
+          <div class="commit" style="--hue: var(--violet); --on: var(--on-violet)">
+            <span
+              class="face"
+              aria-hidden="true"
+              style="--hue: var(--violet); --on: var(--on-violet)"
+              >MK</span
+            >
+            <div class="body writer">
+              <div class="field">
+                <textarea aria-label="New post" placeholder="What are you building?"></textarea>
+              </div>
+              <div style="display: flex; gap: 8px; align-items: center; position: relative">
+                <button class="btn s tool" aria-expanded="false">
+                  <svg
+                    aria-hidden="true"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.800"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <path d="m8.500 7-5 5 5 5M15.500 7l5 5-5 5" />
+                  </svg>
+                  <span>Code</span>
+                </button>
+                <button class="btn s tool">
+                  <svg
+                    aria-hidden="true"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.800"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <rect x="3.500" y="5" width="17" height="14" rx="1.500" />
+                    <path d="m4 16.500 5-5 4.500 4.500 2.500-2.500 4 4" />
+                    <circle cx="15.500" cy="9.500" r="1.300" />
+                  </svg>
+                  <span>Picture</span>
+                </button>
+                <button class="btn s tool" aria-pressed="false">
+                  <svg
+                    aria-hidden="true"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.800"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <path
+                      d="M2.500 12C5 7.500 8.200 5.500 12 5.500S19 7.500 21.500 12C19 16.500 15.800 18.500 12 18.500S5 16.500 2.500 12z"
+                    />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                  <span>Preview</span>
+                </button>
+                <span class="soft small" style="margin-left: auto; white-space: nowrap"
+                  >0 / 3,000</span
+                >
+                <button class="btn go s">Post</button>
+              </div>
+            </div>
+          </div>
+          <article class="commit" style="--hue: var(--coral); --on: var(--on-coral)">
+            <span class="face" aria-hidden="true" style="--hue: var(--coral); --on: var(--on-coral)"
+              >LF</span
+            >
+            <div class="body">
+              <div class="who">
+                <a href="profile.html">
+                  <b>Lena Fischer</b> <span class="soft small">@lena-f</span>
+                </a>
+                <a class="soft small" href="post.html">2 h ago</a>
+                <a class="mono soft end wide-only" href="post.html" tabindex="-1" aria-hidden="true"
+                  >7a671b0</a
+                >
+              </div>
+              <p class="text">
+                A button that moves while you click it is a button you miss. The error line appeared
+                on <code>blur</code>, pushed the button down, and the click landed next to it.
+              </p>
+              <figure>
+                <figcaption>
+                  tsx<button
+                    class="act"
+                    style="height: 36px; font-size: 14px"
+                    aria-label="Copy the code"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.800"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      style="flex: none"
+                    >
+                      <rect x="8.500" y="8.500" width="11" height="11" rx="1.500" />
+                      <path d="M15.500 8.500v-4h-11v11h4" /></svg
+                    >Copy
+                  </button>
+                </figcaption>
+                <pre
+                  tabindex="0"
+                ><code>&lt;<span class="keyword">form</span> onMouseDown={keepFieldFocus}&gt;</code></pre>
+              </figure>
+              <div class="acts">
+                <svg
+                  class="fork"
+                  aria-hidden="true"
+                  width="60"
+                  height="46"
+                  fill="none"
+                  stroke="var(--hue)"
+                  stroke-width="var(--line)"
+                  stroke-linecap="round"
+                >
+                  <path d="M0 0v22a24 24 0 0 0 24 24h2" />
+                </svg>
+                <a class="act" href="post.html">
+                  <svg
+                    aria-hidden="true"
+                    width="19"
+                    height="19"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.800"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <path d="M4 5.500h16v11H10l-4 3.500v-3.500H4z" /></svg
+                  >3 comments</a
+                >
+                <button class="act on" aria-pressed="true" aria-label="Like, 14 likes">
+                  <svg
+                    aria-hidden="true"
+                    width="19"
+                    height="19"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.800"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <path
+                      d="M12 20s-7.500-4.600-7.500-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 7.500 2.600C19.500 15.400 12 20 12 20z"
+                    /></svg
+                  >14
+                </button>
+              </div>
+            </div>
+          </article>
+          <article class="commit" style="--hue: var(--green); --on: var(--on-green)">
+            <span class="face" aria-hidden="true" style="--hue: var(--green); --on: var(--on-green)"
+              >TS</span
+            >
+            <div class="body">
+              <div class="who">
+                <a href="profile.html">
+                  <b>Tomás Silva</b> <span class="soft small">@tomas-s</span>
+                </a>
+                <a class="soft small" href="post.html">5 h ago</a>
+                <a class="mono soft end wide-only" href="post.html" tabindex="-1" aria-hidden="true"
+                  >c41f9e2</a
+                >
+              </div>
+              <p class="text">
+                Small win: moved a hot loop from <code>HashMap</code> to a sorted
+                <code>Vec</code> with binary search. For 200 keys the branch predictor likes it
+                better than the hash does.
+              </p>
+              <figure>
+                <figcaption>
+                  rust<button
+                    class="act"
+                    style="height: 36px; font-size: 14px"
+                    aria-label="Copy the code"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.800"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      style="flex: none"
+                    >
+                      <rect x="8.500" y="8.500" width="11" height="11" rx="1.500" />
+                      <path d="M15.500 8.500v-4h-11v11h4" /></svg
+                    >Copy
+                  </button>
+                </figcaption>
+                <pre
+                  tabindex="0"
+                ><code><span class="keyword">let</span> i = keys.<span class="name-of">binary_search</span>(&amp;needle);
+<span class="keyword">match</span> i {
+    <span class="keyword">Ok</span>(at) =&gt; <span class="keyword">Some</span>(&amp;values[at]),
+    <span class="keyword">Err</span>(_) =&gt; <span class="keyword">None</span>,
+}</code></pre>
+              </figure>
+              <div class="acts">
+                <svg
+                  class="fork"
+                  aria-hidden="true"
+                  width="60"
+                  height="46"
+                  fill="none"
+                  stroke="var(--hue)"
+                  stroke-width="var(--line)"
+                  stroke-linecap="round"
+                >
+                  <path d="M0 0v22a24 24 0 0 0 24 24h2" />
+                </svg>
+                <a class="act" href="post.html">
+                  <svg
+                    aria-hidden="true"
+                    width="19"
+                    height="19"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.800"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <path d="M4 5.500h16v11H10l-4 3.500v-3.500H4z" /></svg
+                  >2 comments</a
+                >
+                <button class="act" aria-pressed="false" aria-label="Like, 9 likes">
+                  <svg
+                    aria-hidden="true"
+                    width="19"
+                    height="19"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.800"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <path
+                      d="M12 20s-7.500-4.600-7.500-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 7.500 2.600C19.500 15.400 12 20 12 20z"
+                    /></svg
+                  >9
+                </button>
+              </div>
+            </div>
+          </article>
+          <article class="commit last" style="--hue: var(--blue); --on: var(--on-blue)">
+            <span class="face" aria-hidden="true" style="--hue: var(--blue); --on: var(--on-blue)"
+              >AR</span
+            >
+            <div class="body">
+              <div class="who">
+                <a href="profile.html">
+                  <b>Arjun Rao</b> <span class="soft small">@arjun-rao</span>
+                </a>
+                <a class="soft small" href="post.html">yesterday</a>
+                <a class="mono soft end wide-only" href="post.html" tabindex="-1" aria-hidden="true"
+                  >0be83d5</a
+                >
+              </div>
+              <p class="text">
+                Logged 3 weeks of sensor data over MQTT. The surprise was not the radio, it was my
+                own clock: the drift was 40 seconds a day.
+              </p>
+              <div class="acts">
+                <svg
+                  class="fork"
+                  aria-hidden="true"
+                  width="60"
+                  height="46"
+                  fill="none"
+                  stroke="var(--hue)"
+                  stroke-width="var(--line)"
+                  stroke-linecap="round"
+                >
+                  <path d="M0 0v22a24 24 0 0 0 24 24h2" />
+                </svg>
+                <a class="act" href="post.html">
+                  <svg
+                    aria-hidden="true"
+                    width="19"
+                    height="19"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.800"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <path d="M4 5.500h16v11H10l-4 3.500v-3.500H4z" /></svg
+                  >6 comments</a
+                >
+                <button class="act" aria-pressed="false" aria-label="Like, 21 likes">
+                  <svg
+                    aria-hidden="true"
+                    width="19"
+                    height="19"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.800"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <path
+                      d="M12 20s-7.500-4.600-7.500-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 7.500 2.600C19.500 15.400 12 20 12 20z"
+                    /></svg
+                  >21
+                </button>
+              </div>
+            </div>
+          </article>
+        </main>
+      </div>
+      <footer class="end">
+        <div class="wrap">
+          <span>DevConnect, made by Sarthak Kankarej in Pune</span>
+          <span style="display: flex; gap: 22px">
+            <a href="#">Source code</a>
+            <a href="#">How it is built</a>
+          </span>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>
