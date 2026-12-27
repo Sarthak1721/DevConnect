@@ -32,6 +32,8 @@ Next.js 16 differs from older versions: read `apps/web/AGENTS.md` before changin
 - `docs/api.md` (envelopes, error codes, endpoints), `docs/database.md` (schema, indexes,
   migrations), `docs/testing.md`, `docs/auth.md`, `docs/security.md`, `docs/deployment.md`, `docs/adr/` (decisions).
   Read the doc for an area before changing it.
+- `docs/design/`: the rules and drawings for everything people see. Read its `README.md` before changing the look of
+  a page. Colours and text sizes come from `apps/web/src/app/tokens.css`: never a colour or `text-sm` in a component.
 
 ## Commands (repository root)
 

@@ -3,17 +3,13 @@
 import { type Comment, COMMENT_MAX_LENGTH } from '@devconnect/shared';
 import { type FormEvent, useRef, useState } from 'react';
 import { PostTextField } from '@/components/posts/post-text-field';
+import { Button } from '@/components/ui/button';
 import { createComment } from '@/lib/comments-api';
 import { commentErrorMessage, commentProblem } from './use-comment-actions';
 
-const PRIMARY =
-  'rounded-md bg-accent px-3 py-1 text-sm font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60';
-const SECONDARY =
-  'rounded-md border border-line px-3 py-1 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60';
-
 /**
- * Writing a comment, or a reply (with parentId). The post format with Write / Preview, limited to
- * 1,000 characters. The text is cleared only after the API stored it, so a failed request loses
+ * Writing a comment, or a reply (with parentId). The post format, limited to
+ * 1,000 characters and without a picture. The text is cleared only after the API stored it, so a failed request loses
  * nothing.
  */
 export function CommentComposer({
@@ -61,7 +57,7 @@ export function CommentComposer({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-2" noValidate>
+    <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
       <PostTextField
         label={label}
         value={content}
@@ -71,19 +67,17 @@ export function CommentComposer({
         autoFocus={autoFocus}
         textareaRef={textareaRef}
         maxLength={COMMENT_MAX_LENGTH}
-        placeholder="Add to the discussion. Wrap code in ``` lines, or `inline` backticks."
-        rows={parentId ? 3 : 4}
-      />
-      <div className="flex gap-2">
-        <button type="submit" disabled={busy} className={PRIMARY}>
-          {busy ? 'Posting…' : submitLabel}
-        </button>
+        placeholder={parentId ? 'Write a reply' : 'Add to the discussion'}
+      >
         {onCancel && (
-          <button type="button" onClick={onCancel} disabled={busy} className={SECONDARY}>
+          <Button size="small" onClick={onCancel} disabled={busy}>
             Cancel
-          </button>
+          </Button>
         )}
-      </div>
+        <Button type="submit" variant="primary" size="small" disabled={busy}>
+          {busy ? 'Posting…' : submitLabel}
+        </Button>
+      </PostTextField>
     </form>
   );
 }

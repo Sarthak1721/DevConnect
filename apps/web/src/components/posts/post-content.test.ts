@@ -14,7 +14,9 @@ describe('PostContent', () => {
     const html = render(`${attack}\n\`${attack}\`\n${FENCE}html\n${attack}\n${FENCE}`);
 
     expect(html).not.toContain('<script>');
-    expect(html.match(/&lt;script&gt;alert\(1\)&lt;\/script&gt;/g)).toHaveLength(3);
+    // Without the spans that colour the code.
+    const text = html.replace(/<\/?span[^>]*>/g, '');
+    expect(text.match(/&lt;script&gt;alert\(1\)&lt;\/script&gt;/g)).toHaveLength(3);
   });
 
   it('renders a code block as a keyboard-scrollable <pre> named by its language', () => {
@@ -22,7 +24,17 @@ describe('PostContent', () => {
 
     expect(html).toContain('<figcaption');
     expect(html).toContain('>ts</figcaption>');
-    expect(html).toMatch(/<pre tabindex="0"[^>]*><code>const x = 1;<\/code><\/pre>/);
+    const [, code = ''] = /<pre tabindex="0"[^>]*><code>(.*)<\/code><\/pre>/.exec(html) ?? [];
+    expect(code.replace(/<[^>]+>/g, '')).toBe('const x = 1;');
+  });
+
+  it('colours the pieces of a language it knows, and leaves others alone', () => {
+    expect(render(`${FENCE}ts\nconst x = 1;\n${FENCE}`)).toMatch(
+      /<span class="[^"]*text-code-keyword">const<\/span> x = <span class="text-code-number">1<\/span>;/,
+    );
+    expect(render(`${FENCE}klingon\nconst x = 1;\n${FENCE}`)).toContain(
+      '<code>const x = 1;</code>',
+    );
   });
 
   it('names a block without a language with a visually hidden "Code"', () => {

@@ -59,7 +59,6 @@ export function BasicsSection({ userId, profile }: { userId: string; profile: Pu
   return (
     <SectionForm
       id="basics"
-      title="Basics"
       onSubmit={onSubmit}
       isSubmitting={isSubmitting}
       savedMessage={saved}

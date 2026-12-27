@@ -3,6 +3,46 @@ import { parseInline, parsePostContent, postExcerpt } from './post-content';
 
 const FENCE = '```';
 
+describe("parsePostContent with '''", () => {
+  const text = (value: string) => ({ kind: 'text', parts: [{ kind: 'text', value }] });
+
+  it('makes a block when a closing line follows, with a language or without', () => {
+    expect(parsePostContent("a\n'''js\nx\n'''\nb")).toEqual([
+      text('a'),
+      { kind: 'code', language: 'js', code: 'x' },
+      text('b'),
+    ]);
+    expect(parsePostContent("  '''\nx\n '''")).toEqual([
+      { kind: 'code', language: null, code: 'x' },
+    ]);
+  });
+
+  it('is text when no closing line follows', () => {
+    for (const post of ["'''js\nx", "a\n'''", "'''js\nx\n'''ts", "'''js\nx\n```"]) {
+      expect(parsePostContent(post)[0], post).toMatchObject({ kind: 'text' });
+    }
+    expect(parsePostContent("'''\nx\n'''\ny\n'''")).toEqual([
+      { kind: 'code', language: null, code: 'x' },
+      text("y\n'''"),
+    ]);
+  });
+
+  it('is code inside ```, and the other way round', () => {
+    expect(parsePostContent(`${FENCE}py\n'''\ndoc\n'''\n${FENCE}`)).toEqual([
+      { kind: 'code', language: 'py', code: "'''\ndoc\n'''" },
+    ]);
+    expect(parsePostContent(`'''md\n${FENCE}\nx\n${FENCE}\n'''`)).toEqual([
+      { kind: 'code', language: 'md', code: `${FENCE}\nx\n${FENCE}` },
+    ]);
+  });
+
+  it('leaves an unclosed ``` running to the end, whatever is in it', () => {
+    expect(parsePostContent(`${FENCE}\n'''\nx\n'''`)).toEqual([
+      { kind: 'code', language: null, code: "'''\nx\n'''" },
+    ]);
+  });
+});
+
 describe('parsePostContent', () => {
   it('leaves plain text alone, line breaks included', () => {
     expect(parsePostContent('one\n\ntwo')).toEqual([
@@ -16,6 +56,15 @@ describe('parsePostContent', () => {
       { kind: 'code', language: 'ts', code: 'const x = 1;' },
       { kind: 'text', parts: [{ kind: 'text', value: 'Done.' }] },
     ]);
+  });
+
+  it('drops the empty lines around a block, and keeps those inside text and code', () => {
+    expect(parsePostContent(`a\n\nb\n\n${FENCE}\n\nx\n${FENCE}\n \n\n  c`)).toEqual([
+      { kind: 'text', parts: [{ kind: 'text', value: 'a\n\nb' }] },
+      { kind: 'code', language: null, code: '\nx' },
+      { kind: 'text', parts: [{ kind: 'text', value: '  c' }] },
+    ]);
+    expect(parsePostContent(`${FENCE}\nx\n${FENCE}\n\n${FENCE}\ny\n${FENCE}`)).toHaveLength(2);
   });
 
   it('accepts the tag characters _ + # . - and at most 20 of them', () => {
@@ -104,6 +153,16 @@ describe('postExcerpt', () => {
     const excerpt = postExcerpt(`${'😀'.repeat(200)}`, 160);
     expect(Array.from(excerpt)).toHaveLength(160);
     expect(excerpt.endsWith('😀…')).toBe(true);
+  });
+
+  it('cuts before a word, not inside it', () => {
+    expect(postExcerpt('showed 10,020 rows and more', 22)).toBe('showed 10,020 rows…');
+    expect(postExcerpt('showed 10,020 rows and more', 19)).toBe('showed 10,020…');
+    expect(postExcerpt(`see ${'x'.repeat(60)}`, 40)).toBe(`see ${'x'.repeat(35)}…`);
+  });
+
+  it("leaves a short text that ends with its author's own … alone", () => {
+    expect(postExcerpt('To be continued…', 80)).toBe('To be continued…');
   });
 
   it('is empty for a post that is only code', () => {

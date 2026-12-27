@@ -7,9 +7,13 @@ import {
 } from '@devconnect/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { buttonClass, linkClass } from '@/components/ui/button';
+import { Failure } from '@/components/ui/failure';
+import { FormError, SavedStatus } from '@/components/ui/form-messages';
 import { refreshPublicProfile } from '@/lib/actions/refresh-public-profile';
 import { ApiRequestError } from '@/lib/api-client';
 import { matchApiDetails } from '@/lib/form-errors';
+import { formatNumber } from '@/lib/format-number';
 import {
   fetchGithubStatus,
   refreshGithub,
@@ -22,18 +26,12 @@ import { type OutcomeNotice, readGithubOutcome, scheduleArrivalNotice } from '@/
 import { queryKeys } from '@/lib/profile-api';
 import { formatUtcDateTime, formatUtcDay, safeHttpUrl } from '@/lib/profile-format';
 import { getAccessToken } from '@/lib/session';
-import { secondaryButton } from './section-form';
+import { EditorSection } from './editor-section';
 import { usePhoto } from './use-photo';
 import { savedMessage } from './use-profile-save';
 
 type LinkedAccount = NonNullable<GithubStatus['account']>;
 type Announce = (notice: OutcomeNotice | null) => void;
-
-const primaryButton =
-  'rounded-md bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60';
-const dangerButton =
-  'rounded-md border border-danger px-3 py-1.5 text-sm font-medium text-danger hover:bg-canvas focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50';
-const alertBox = 'rounded-md border border-danger px-3 py-2 text-sm text-danger';
 
 function errorText(error: unknown): string {
   return error instanceof ApiRequestError
@@ -71,7 +69,7 @@ export function GithubSection({ userId }: { userId: string }) {
   );
   // Starts empty, even when there is an arrival message: see scheduleArrivalNotice.
   const [notice, setNotice] = useState<OutcomeNotice | null>(null);
-  const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   // Drop ?github= from the address at once, so a reload or a copied link doesn't show the message
   // again. Then, a moment later, set the message so screen readers announce it; after a link (done
@@ -92,22 +90,18 @@ export function GithubSection({ userId }: { userId: string }) {
         : 'GitHub account unlinked. Your public profile may still show it for about a minute.',
     });
     // The buttons that had focus are gone: put focus somewhere sensible, on the heading.
-    document.getElementById(headingId)?.focus();
+    headingRef.current?.focus();
   }
 
   let body;
   if (status.isPending) {
-    body = <p className="font-mono text-sm text-muted">Loading your GitHub link…</p>;
+    body = <p className="text-muted">Loading your GitHub link…</p>;
   } else if (status.isError) {
     body = (
-      <div className="space-y-3">
-        <p role="alert" className={alertBox}>
-          Your GitHub link couldn&apos;t be loaded. {status.error.message}
-        </p>
-        <button type="button" onClick={() => void status.refetch()} className={secondaryButton}>
-          Try again
-        </button>
-      </div>
+      <Failure
+        message={`Your GitHub link couldn't be loaded. ${status.error.message}`}
+        onRetry={() => void status.refetch()}
+      />
     );
   } else if (status.data.account === null) {
     body = <LinkPanel available={status.data.linkingAvailable} />;
@@ -124,31 +118,24 @@ export function GithubSection({ userId }: { userId: string }) {
   }
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="space-y-5 rounded-lg border border-line bg-surface p-6"
-    >
-      <div className="space-y-1">
-        <h2 id={headingId} tabIndex={-1} className="text-lg font-semibold focus:outline-none">
-          GitHub
-        </h2>
-        <p className="text-sm text-muted">
+    <EditorSection
+      id="github"
+      headingRef={headingRef}
+      description={
+        <>
           Prove a GitHub account is yours. Your public profile then shows it as verified, with up to{' '}
           {MAX_FEATURED_REPOS} of its public repositories.
-        </p>
+        </>
+      }
+    >
+      {/* An empty line must not take the gap of a full one. */}
+      <div className="has-[p:empty]:-mt-4.5">
+        <SavedStatus>{notice?.tone === 'status' ? notice.text : null}</SavedStatus>
       </div>
-
-      <p role="status" className="text-sm text-success">
-        {notice?.tone === 'status' ? notice.text : null}
-      </p>
-      {notice?.tone === 'alert' && (
-        <p role="alert" className={alertBox}>
-          {notice.text}
-        </p>
-      )}
+      {notice?.tone === 'alert' && <FormError>{notice.text}</FormError>}
 
       {body}
-    </section>
+    </EditorSection>
   );
 }
 
@@ -164,26 +151,22 @@ function LinkPanel({ available }: { available: boolean }) {
   });
 
   if (!available) {
-    return <p className="text-sm text-muted">GitHub linking isn&apos;t set up on this server.</p>;
+    return <p className="text-muted">GitHub linking isn&apos;t set up on this server.</p>;
   }
 
   const leaving = start.isPending || start.isSuccess;
   return (
-    <div className="space-y-3">
-      <p className="text-sm text-muted">
+    <div className="flex flex-col items-start gap-4.5">
+      <p className="text-muted">
         GitHub will ask you to approve DevConnect. It asks for no permissions: DevConnect reads only
         your public profile and public repositories, and keeps no GitHub token.
       </p>
-      {start.isError && (
-        <p role="alert" className={alertBox}>
-          {errorText(start.error)}
-        </p>
-      )}
+      {start.isError && <FormError>{errorText(start.error)}</FormError>}
       <button
         type="button"
         onClick={() => start.mutate()}
         disabled={leaving}
-        className={primaryButton}
+        className={buttonClass({ variant: 'primary', size: 'small' })}
       >
         {leaving ? 'Opening GitHub…' : 'Link GitHub account'}
       </button>
@@ -260,23 +243,19 @@ function LinkedPanel({
 
   const profileHref = safeHttpUrl(account.profileUrl);
   return (
-    <div className="space-y-5">
-      <div className="space-y-1 text-sm">
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-1">
         <p>
-          <span className="font-medium">Verified via GitHub:</span>{' '}
+          <span className="font-semibold">Verified via GitHub:</span>{' '}
           {profileHref ? (
-            <a
-              href={profileHref}
-              rel="noopener noreferrer"
-              className="font-medium underline underline-offset-4"
-            >
+            <a href={profileHref} rel="noopener noreferrer" className={linkClass}>
               @{account.login}
             </a>
           ) : (
             <span>@{account.login}</span>
           )}
         </p>
-        <p className="text-muted">
+        <p className="text-small text-muted">
           {account.lastSyncedAt
             ? `Repositories last refreshed ${formatUtcDateTime(account.lastSyncedAt)}.`
             : 'Repositories not refreshed yet.'}
@@ -291,21 +270,19 @@ function LinkedPanel({
           type="button"
           onClick={() => void onRefresh()}
           disabled={refresh.isPending || !linkingAvailable}
-          className={secondaryButton}
+          className={buttonClass({ size: 'small' })}
         >
           {refresh.isPending ? 'Refreshing…' : 'Refresh repositories'}
         </button>
         {confirming ? (
           <>
-            <span className="text-sm">
-              Unlink @{account.login}? Its repositories leave your profile.
-            </span>
+            <span>Unlink @{account.login}? Its repositories leave your profile.</span>
             <button
               ref={confirmRef}
               type="button"
               onClick={() => void onConfirmUnlink()}
               disabled={unlink.isPending}
-              className={dangerButton}
+              className={buttonClass({ variant: 'danger', size: 'small' })}
             >
               {unlink.isPending ? 'Unlinking…' : 'Yes, unlink'}
             </button>
@@ -316,7 +293,7 @@ function LinkedPanel({
                 setFocusTarget('unlink');
               }}
               disabled={unlink.isPending}
-              className={secondaryButton}
+              className={buttonClass({ size: 'small' })}
             >
               Cancel
             </button>
@@ -329,7 +306,7 @@ function LinkedPanel({
               setConfirming(true);
               setFocusTarget('confirm');
             }}
-            className={secondaryButton}
+            className={buttonClass({ size: 'small' })}
           >
             Unlink
           </button>
@@ -339,13 +316,13 @@ function LinkedPanel({
       {/* Not keyed by the refresh time: a refresh must keep the owner's unsaved ticks. */}
       <FeaturedForm userId={userId} repositories={account.repositories} />
 
-      <p className="text-xs text-muted">
+      <p className="text-small text-muted">
         DevConnect keeps no GitHub token: GitHub&apos;s authorization is removed right after
         linking. You can check this at{' '}
         <a
           href="https://github.com/settings/applications"
           rel="noopener noreferrer"
-          className="underline underline-offset-2"
+          className={linkClass}
         >
           github.com/settings/applications
         </a>
@@ -382,7 +359,7 @@ function FeaturedForm({
   const full = selected.size >= MAX_FEATURED_REPOS;
 
   if (repositories.length === 0) {
-    return <p className="text-sm text-muted">No public repositories on this GitHub account yet.</p>;
+    return <p className="text-muted">No public repositories on this GitHub account yet.</p>;
   }
 
   function toggle(id: number, checked: boolean) {
@@ -411,43 +388,43 @@ function FeaturedForm({
   }
 
   return (
-    <form onSubmit={(event) => void onSubmit(event)} noValidate className="space-y-4">
-      <fieldset className="space-y-2" aria-describedby={hintId}>
-        <legend className="text-sm font-medium">
+    <form onSubmit={(event) => void onSubmit(event)} noValidate className="flex flex-col gap-4.5">
+      <fieldset aria-describedby={hintId}>
+        <legend className="font-semibold">
           Featured repositories{' '}
           <span className="font-normal text-muted">
             ({selected.size} of {MAX_FEATURED_REPOS})
           </span>
         </legend>
-        <p id={hintId} className="text-xs text-muted">
+        <p id={hintId} className="mt-1 mb-3 text-small text-muted">
           Featured repositories come first on your public profile. The rest of the{' '}
           {MAX_FEATURED_REPOS} places go to your most-starred repositories that aren&apos;t forks or
           archived.
         </p>
-        <ul className="divide-y divide-line rounded-md border border-line">
+        <ul className="divide-y-2 divide-line rounded-2xl border-2 border-line">
           {repositories.map((repo) => {
             const checked = selected.has(repo.id);
             const inputId = `${ids}-${repo.id}`;
             const facts = [
               repo.language,
-              `${repo.stars} ${repo.stars === 1 ? 'star' : 'stars'}`,
+              `${formatNumber(repo.stars)} ${repo.stars === 1 ? 'star' : 'stars'}`,
               repo.pushedOn && `last push ${formatUtcDay(repo.pushedOn)}`,
             ].filter(Boolean);
             return (
-              <li key={repo.id} className="flex items-start gap-3 px-3 py-2">
+              <li key={repo.id} className="flex items-start gap-3 px-4">
                 <input
                   id={inputId}
                   type="checkbox"
                   checked={checked}
                   disabled={!checked && full}
                   onChange={(event) => toggle(repo.id, event.target.checked)}
-                  className="mt-1 accent-accent"
+                  className="mt-3.5 size-4.5 shrink-0 accent-ink"
                 />
-                <label htmlFor={inputId} className="min-w-0 flex-1 text-sm">
-                  <span className="font-medium break-words">{repo.name}</span>
-                  {repo.isFork && <span className="ml-2 text-xs text-muted">fork</span>}
-                  {repo.isArchived && <span className="ml-2 text-xs text-muted">archived</span>}
-                  <span className="block text-xs text-muted">{facts.join(' · ')}</span>
+                <label htmlFor={inputId} className="min-w-0 flex-1 py-2.5">
+                  <span className="font-semibold wrap-anywhere">{repo.name}</span>
+                  {repo.isFork && <span className="ml-2 text-small text-muted">fork</span>}
+                  {repo.isArchived && <span className="ml-2 text-small text-muted">archived</span>}
+                  <span className="block text-small text-muted">{facts.join(', ')}</span>
                 </label>
               </li>
             );
@@ -455,19 +432,17 @@ function FeaturedForm({
         </ul>
       </fieldset>
 
-      {error && (
-        <p role="alert" className={alertBox}>
-          {error}
-        </p>
-      )}
+      {error && <FormError>{error}</FormError>}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={save.isPending} className={primaryButton}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <button
+          type="submit"
+          disabled={save.isPending}
+          className={buttonClass({ variant: 'primary', size: 'small' })}
+        >
           {save.isPending ? 'Saving…' : 'Save featured'}
         </button>
-        <p role="status" className="text-sm text-success">
-          {saved}
-        </p>
+        <SavedStatus>{saved}</SavedStatus>
       </div>
     </form>
   );

@@ -1,12 +1,13 @@
 import { LEAKED_PASSWORD } from '../servers/addresses.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { apiOf, somebody } from '../support/people.ts';
+import { chooseInAccountMenu, signedInAs } from '../support/steps.ts';
 
 test('creates an account, after its mistakes were explained at their fields', async ({ visit }) => {
   const person = somebody();
   const { page } = await visit();
   await page.goto('/');
-  await page.getByRole('link', { name: 'Create an account' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Create an account' }).click();
 
   const name = page.getByRole('textbox', { name: 'Name', exact: true });
   const username = page.getByRole('textbox', { name: 'Username' });
@@ -35,17 +36,18 @@ test('creates an account, after its mistakes were explained at their fields', as
   await password.fill(person.password);
   await create.click();
   await expect(page).toHaveURL('/feed');
-  await expect(page.getByText(`@${person.username} · ${person.email}`)).toBeVisible();
+  await expect(signedInAs(page, person)).toBeVisible();
 
   await page.reload();
-  await expect(page.getByText(`@${person.username} · ${person.email}`)).toBeVisible();
+  await signedInAs(page, person).click();
+  await expect(page.getByText(person.email)).toBeVisible();
 });
 
 test('signs out and in again, and refuses a wrong password', async ({ newPerson, signedIn }) => {
   const person = await newPerson();
   const { page } = await signedIn(person);
   await page.goto('/feed');
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await chooseInAccountMenu(page, person, 'Sign out');
   await expect(page).toHaveURL('/login?next=%2Ffeed');
 
   const password = page.getByLabel('Password', { exact: true });
@@ -57,7 +59,7 @@ test('signs out and in again, and refuses a wrong password', async ({ newPerson,
   await password.fill(person.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL('/feed');
-  await expect(page.getByText(`@${person.username} · ${person.email}`)).toBeVisible();
+  await expect(signedInAs(page, person)).toBeVisible();
 });
 
 test('leads back to the search after "sign in to like"', async ({ newPerson, visit }) => {

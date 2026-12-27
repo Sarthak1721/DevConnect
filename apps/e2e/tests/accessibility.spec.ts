@@ -4,7 +4,7 @@ import { expectAccessible } from '../support/accessibility.ts';
 import { expect, test } from '../support/fixtures.ts';
 import { atGithub } from '../support/github.ts';
 import { apiOf, someGithubAccount } from '../support/people.ts';
-import { choosePhoto } from '../support/steps.ts';
+import { choosePhoto, signedInAs } from '../support/steps.ts';
 import {
   makeWorld,
   publicPages,
@@ -45,7 +45,7 @@ for (const part of PARTS) {
 test('an empty feed', async ({ newPerson, signedIn }) => {
   const { page } = await signedIn(await newPerson());
   await page.goto('/feed');
-  await expect(page.getByRole('link', { name: 'Find developers on Explore' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Find people' })).toBeVisible();
   await expectAccessible(page, 'empty feed');
 });
 
@@ -106,11 +106,39 @@ test('questions before something is deleted', async ({ newPerson, signedIn }) =>
   await expectAccessible(page, 'delete the account?');
 });
 
+test('open panels', async ({ newPerson, signedIn }) => {
+  const person = await newPerson();
+  const { page } = await signedIn(person);
+  await page.goto('/feed');
+  await signedInAs(page, person).click();
+  await expect(page.getByRole('link', { name: 'Password and account' })).toBeVisible();
+  await expectAccessible(page, 'account menu');
+  await page.getByRole('button', { name: 'Appearance' }).click();
+  await expect(page.getByRole('radio', { name: 'Dark' })).toBeVisible();
+  await expectAccessible(page, 'appearance');
+  await page.getByRole('button', { name: 'Code', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'TypeScript' })).toBeVisible();
+  await expectAccessible(page, 'languages for code');
+});
+
+test('dark by choice, on a device that is light', async ({ newPerson, visit }) => {
+  const { postId } = await makeWorld(newPerson);
+  const { page } = await visit();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Appearance' }).click();
+  await page.getByText('Dark', { exact: true }).click();
+  for (const path of ['/', `/p/${postId}`]) {
+    await page.goto(path);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expectAccessible(page, `${path}, dark by choice`);
+  }
+});
+
 test('previews and open forms', async ({ newPerson, signedIn }) => {
   const { ada, postId } = await makeWorld(newPerson);
   const { page } = await signedIn(ada);
   await page.goto('/feed');
-  await choosePhoto(page, page.getByRole('button', { name: 'Add image' }));
+  await choosePhoto(page, page.getByRole('button', { name: 'Picture' }));
   await expect(page.getByText('Image uploaded.')).toBeVisible();
   await page.getByLabel('New post').fill('With `code` and:\n```ts\nconst a = 1;\n```');
   await page.getByRole('button', { name: 'Preview' }).click();

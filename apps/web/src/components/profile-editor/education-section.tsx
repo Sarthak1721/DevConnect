@@ -9,9 +9,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { type Path, useFieldArray, useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { buttonClass } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
 import { showApiError } from '@/lib/form-errors';
-import { SectionForm, secondaryButton } from './section-form';
+import { SectionForm } from './section-form';
 import { savedMessage, useProfileSave } from './use-profile-save';
 
 /** "2024" → 2024; anything that isn't digits → NaN, which the schema refuses with "Enter a year." */
@@ -93,20 +94,22 @@ export function EducationSection({ userId, profile }: { userId: string; profile:
   return (
     <SectionForm
       id="education"
-      title="Education"
       description="Leave the end year empty if you're still studying with no date in mind."
       onSubmit={onSubmit}
       isSubmitting={isSubmitting}
       savedMessage={saved}
       rootError={errors.root?.server?.message}
     >
-      {fields.length === 0 && <p className="text-sm text-muted">No education yet.</p>}
+      {fields.length === 0 && <p className="text-muted">No education yet.</p>}
 
       {fields.map((field, index) => {
         const entryErrors = errors.education?.[index];
         return (
-          <fieldset key={field.id} className="space-y-4 rounded-md border border-line p-4">
-            <legend className="px-1 text-sm font-medium">Entry {index + 1}</legend>
+          <fieldset
+            key={field.id}
+            className="flex flex-col gap-4 rounded-2xl border-2 border-line p-4 pt-2 sm:px-5"
+          >
+            <legend className="px-1.5 font-semibold">Entry {index + 1}</legend>
             <TextField
               label="School"
               error={entryErrors?.school?.message}
@@ -133,20 +136,24 @@ export function EducationSection({ userId, profile }: { userId: string; profile:
                 {...register(`education.${index}.endYear`)}
               />
             </div>
-            <button type="button" onClick={() => remove(index)} className={secondaryButton}>
+            <button
+              type="button"
+              onClick={() => remove(index)}
+              className={`${buttonClass({ size: 'small' })} self-start`}
+            >
               Remove entry {index + 1}
             </button>
           </fieldset>
         );
       })}
 
-      {listError && <p className="text-sm text-danger">{listError}</p>}
+      {listError && <p className="text-small font-medium text-danger">{listError}</p>}
 
       <button
         type="button"
         onClick={() => append(emptyEntry)}
         disabled={fields.length >= MAX_EDUCATION_ENTRIES}
-        className={secondaryButton}
+        className={`${buttonClass({ size: 'small' })} self-start`}
       >
         Add education
       </button>

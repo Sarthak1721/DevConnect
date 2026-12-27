@@ -13,6 +13,12 @@ const POLICY_VIOLATION = 'Policy violation:';
 const REFUSED_REQUEST = /^Failed to load resource: the server responded with a status of 4\d\d\b/;
 
 /**
+ * Firefox's line about a font that was still on its way when the test left the page: 2152398850 is
+ * NS_BINDING_ABORTED, "somebody cut it off". A font that is missing or refused has another number.
+ */
+const FONT_CUT_OFF = /downloadable font: download failed .* status=2152398850 /;
+
+/**
  * Watches every page of a browser context, also the ones that open later. What it writes into `problems`
  * fails the test at its end (fixtures.ts), so no test has to remember to look.
  */
@@ -41,7 +47,7 @@ export async function watch(
   context.on('console', (message) => {
     if (message.type() !== 'error') return;
     const text = message.text();
-    if (REFUSED_REQUEST.test(text)) return;
+    if (REFUSED_REQUEST.test(text) || FONT_CUT_OFF.test(text)) return;
     // Allowing a network error must not hide a policy violation.
     if (!text.startsWith(POLICY_VIOLATION) && allowed.some((pattern) => pattern.test(text))) return;
     problems.push(`Console, on ${message.page()?.url() ?? 'a page'}: ${text}`);

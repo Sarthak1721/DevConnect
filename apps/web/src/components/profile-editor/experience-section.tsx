@@ -11,9 +11,10 @@ import { useState } from 'react';
 import { type Path, useFieldArray, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { TextAreaField } from '@/components/ui/text-area-field';
+import { buttonClass } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
 import { showApiError } from '@/lib/form-errors';
-import { SectionForm, secondaryButton } from './section-form';
+import { SectionForm } from './section-form';
 import { savedMessage, useProfileSave } from './use-profile-save';
 
 /**
@@ -95,20 +96,22 @@ export function ExperienceSection({ userId, profile }: { userId: string; profile
   return (
     <SectionForm
       id="experience"
-      title="Experience"
       description="Months as YYYY-MM. Leave the end empty for your current role."
       onSubmit={onSubmit}
       isSubmitting={isSubmitting}
       savedMessage={saved}
       rootError={errors.root?.server?.message}
     >
-      {fields.length === 0 && <p className="text-sm text-muted">No positions yet.</p>}
+      {fields.length === 0 && <p className="text-muted">No positions yet.</p>}
 
       {fields.map((field, index) => {
         const entryErrors = errors.experience?.[index];
         return (
-          <fieldset key={field.id} className="space-y-4 rounded-md border border-line p-4">
-            <legend className="px-1 text-sm font-medium">Position {index + 1}</legend>
+          <fieldset
+            key={field.id}
+            className="flex flex-col gap-4 rounded-2xl border-2 border-line p-4 pt-2 sm:px-5"
+          >
+            <legend className="px-1.5 font-semibold">Position {index + 1}</legend>
             <TextField
               label="Title"
               error={entryErrors?.title?.message}
@@ -143,20 +146,24 @@ export function ExperienceSection({ userId, profile }: { userId: string; profile
               error={entryErrors?.description?.message}
               {...register(`experience.${index}.description`)}
             />
-            <button type="button" onClick={() => remove(index)} className={secondaryButton}>
+            <button
+              type="button"
+              onClick={() => remove(index)}
+              className={`${buttonClass({ size: 'small' })} self-start`}
+            >
               Remove position {index + 1}
             </button>
           </fieldset>
         );
       })}
 
-      {listError && <p className="text-sm text-danger">{listError}</p>}
+      {listError && <p className="text-small font-medium text-danger">{listError}</p>}
 
       <button
         type="button"
         onClick={() => append(emptyEntry)}
         disabled={fields.length >= MAX_EXPERIENCE_ENTRIES}
-        className={secondaryButton}
+        className={`${buttonClass({ size: 'small' })} self-start`}
       >
         Add a position
       </button>

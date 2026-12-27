@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A post with comments</title>
+    <link rel="stylesheet" href="design.css" />
+  </head>
+  <body>
+    <div class="dc light">
+      <header class="top">
+        <a class="logo" href="start.html">
+          <svg
+            aria-hidden="true"
+            width="26"
+            height="26"
+            viewBox="0 0 26 26"
+            fill="none"
+            stroke-width="4"
+            stroke-linecap="round"
+          >
+            <path d="M7 3v20" stroke="var(--ink)" />
+            <path d="M7 18v-1a5 5 0 0 1 5-5h2a5 5 0 0 0 5-5V6" stroke="var(--coral)" />
+            <circle cx="19" cy="5" r="3.500" fill="var(--coral)" /></svg
+          >DevConnect</a
+        >
+        <nav class="nav" aria-label="Main">
+          <a href="feed.html">Feed</a>
+          <a href="feed.html">Explore</a>
+          <a href="search.html">Search</a>
+        </nav>
+        <div class="right">
+          <span style="position: relative">
+            <button class="btn quiet icon" aria-label="Appearance" aria-expanded="false">
+              <svg
+                aria-hidden="true"
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.800"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                style="flex: none"
+              >
+                <circle cx="12" cy="12" r="8.500" />
+                <path d="M12 3.500v17a8.500 8.500 0 0 0 0-17z" fill="currentColor" />
+              </svg>
+            </button>
+          </span>
+          <span style="position: relative">
+            <button class="btn quiet" style="padding: 0 8px 0 4px" aria-expanded="false">
+              <span class="hide">Your account</span>
+              <span
+                class="face"
+                aria-hidden="true"
+                style="--hue: var(--violet); --on: var(--on-violet); --node: 38px"
+                >MK</span
+              >
+              <svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.800"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                style="flex: none"
+              >
+                <path d="m6 9.500 6 6 6-6" />
+              </svg>
+            </button>
+          </span>
+        </div>
+      </header>
+      <div class="wrap cols" style="padding-top: 22px">
+        <main class="main">
+          <article class="commit" style="--hue: var(--violet); --on: var(--on-violet)">
+            <span
+              class="face"
+              aria-hidden="true"
+              style="--hue: var(--violet); --on: var(--on-violet)"
+              >MK</span
+            >
+            <div class="body">
+              <div class="who">
+                <a href="profile.html">
+                  <b>Meera Kulkarni</b> <span class="soft small">@meera-k</span>
+                </a>
+                <a class="soft small" href="post.html">Dec 23, 2026</a>
+                <span class="soft small">edited</span>
+                <a class="mono soft end wide-only" href="post.html" tabindex="-1" aria-hidden="true"
+                  >5d1a66c</a
+                >
+              </div>
+              <h1 style="font-size: 0; line-height: 0">Post by Meera Kulkarni</h1>
+              <p class="text">
+                Why is page 500 of a list slower than page 1? <code>OFFSET 10000</code> reads 10,000
+                rows and throws them away. A keyset asks for the rows after the last one you saw:
+              </p>
+              <figure>
+                <figcaption>
+                  sql<button
+                    class="act"
+                    style="height: 36px; font-size: 14px"
+                    aria-label="Copy the code"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.800"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      style="flex: none"
+                    >
+                      <rect x="8.500" y="8.500" width="11" height="11" rx="1.500" />
+                      <path d="M15.500 8.500v-4h-11v11h4" /></svg
+                    >Copy
+                  </button>
+                </figcaption>
+                <pre tabindex="0"><code><span class="keyword">SELECT</span> id, content, created_at
+<span class="keyword">FROM</span> posts
+<span class="keyword">WHERE</span> (created_at, id) &lt; ($1, $2)
+<span class="keyword">ORDER</span> <span class="keyword">BY</span> created_at <span class="keyword">DESC</span>, id <span class="keyword">DESC</span>
+<span class="keyword">LIMIT</span> <span class="number">20</span>;</code></pre>
+              </figure>
+              <p class="text">With the right index, every page costs the same.</p>
+              <div class="acts">
+                <button class="act" aria-pressed="false" aria-label="Like, 48 likes">
+                  <svg
+                    aria-hidden="true"
+                    width="19"
+                    height="19"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.800"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <path
+                      d="M12 20s-7.500-4.600-7.500-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 7.500 2.600C19.500 15.400 12 20 12 20z"
+                    /></svg
+                  >48
+                </button>
+                <span style="flex: 1"> </span>
+                <button class="act">Edit</button>
+                <button class="act">Delete</button>
+              </div>
+            </div>
+          </article>
+          <section style="position: relative; padding-left: 80px">
+            <svg
+              aria-hidden="true"
+              width="1"
+              height="1"
+              fill="none"
+              stroke="var(--violet)"
+              stroke-width="8"
+              stroke-linecap="round"
+              style="position: absolute; left: 24px; top: -41px; overflow: visible"
+            >
+              <path d="M0 0v30a28 28 0 0 0 28 28h12" />
+            </svg>
+            <h2 id="comments" style="margin-bottom: 20px">3 comments</h2>
+            <div
+              class="commit"
+              style="
+                --hue: var(--violet);
+                --on: var(--on-violet);
+                --node: 36px;
+                --gut: 54px;
+                --line: 5px;
+                padding-bottom: 22px;
+              "
+            >
+              <span
+                class="face"
+                aria-hidden="true"
+                style="--hue: var(--violet); --on: var(--on-violet)"
+                >MK</span
+              >
+              <div class="body writer">
+                <div class="field">
+                  <textarea
+                    aria-label="Write a comment"
+                    placeholder="Add to the discussion"
+                  ></textarea>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center; position: relative">
+                  <button class="btn s tool" aria-expanded="false">
+                    <svg
+                      aria-hidden="true"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.800"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      style="flex: none"
+                    >
+                      <path d="m8.500 7-5 5 5 5M15.500 7l5 5-5 5" />
+                    </svg>
+                    <span>Code</span>
+                  </button>
+                  <button class="btn s tool" aria-pressed="false">
+                    <svg
+                      aria-hidden="true"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.800"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      style="flex: none"
+                    >
+                      <path
+                        d="M2.500 12C5 7.500 8.200 5.500 12 5.500S19 7.500 21.500 12C19 16.500 15.800 18.500 12 18.500S5 16.500 2.500 12z"
+                      />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                    <span>Preview</span>
+                  </button>
+                  <span class="soft small" style="margin-left: auto; white-space: nowrap"
+                    >0 / 1,000</span
+                  >
+                  <button class="btn go s">Comment</button>
+                </div>
+              </div>
+            </div>
+            <ol>
+              <li
+                class="commit"
+                style="
+                  --hue: var(--green);
+                  --on: var(--on-green);
+                  --node: 36px;
+                  --gut: 54px;
+                  --line: 5px;
+                  padding-bottom: 18px;
+                "
+              >
+                <span
+                  class="face"
+                  aria-hidden="true"
+                  style="--hue: var(--green); --on: var(--on-green)"
+                  >TS</span
+                >
+                <div class="body" style="gap: 4px; padding-top: 4px">
+                  <div class="who">
+                    <a href="profile.html">
+                      <b style="font-size: 17px">Tomás Silva</b>
+                      <span class="soft small">@tomas-s</span>
+                    </a>
+                    <span class="soft small">Dec 24, 2026</span>
+                  </div>
+                  <p class="text" style="font-size: 17px">
+                    The tuple comparison <code>(created_at, id) &lt; (…)</code> is the nice part.
+                    Easy to get wrong with two separate conditions.
+                  </p>
+                  <div style="display: flex; margin-left: -12px">
+                    <button class="act" style="height: 38px">Reply</button>
+                  </div>
+                </div>
+              </li>
+              <li
+                class="commit"
+                style="
+                  --hue: var(--coral);
+                  --on: var(--on-coral);
+                  --node: 36px;
+                  --gut: 54px;
+                  --line: 5px;
+                  padding-bottom: 18px;
+                "
+              >
+                <span
+                  class="face"
+                  aria-hidden="true"
+                  style="--hue: var(--coral); --on: var(--on-coral)"
+                  >LF</span
+                >
+                <div class="body" style="gap: 4px; padding-top: 4px">
+                  <div class="who">
+                    <a href="profile.html">
+                      <b style="font-size: 17px">Lena Fischer</b>
+                      <span class="soft small">@lena-f</span>
+                    </a>
+                    <span class="soft small">Dec 23, 2026</span>
+                  </div>
+                  <p class="text" style="font-size: 17px">
+                    This finally explains why our admin list got slower every month. Does it also
+                    work with a “go to page 12” button?
+                  </p>
+                  <div style="display: flex; margin-left: -12px">
+                    <button class="act" style="height: 38px">Reply</button>
+                  </div>
+                </div>
+              </li>
+              <li style="padding-left: 54px; position: relative">
+                <svg
+                  aria-hidden="true"
+                  width="1"
+                  height="1"
+                  fill="none"
+                  stroke="var(--coral)"
+                  stroke-width="5"
+                  stroke-linecap="round"
+                  style="position: absolute; left: 18px; top: -20px; overflow: visible"
+                >
+                  <path d="M0 0v14a20 20 0 0 0 20 20h8" />
+                </svg>
+                <ol>
+                  <li
+                    class="commit"
+                    style="
+                      --hue: var(--violet);
+                      --on: var(--on-violet);
+                      --node: 30px;
+                      --gut: 46px;
+                      --line: 4px;
+                      padding-bottom: 16px;
+                    "
+                  >
+                    <span
+                      class="face"
+                      aria-hidden="true"
+                      style="--hue: var(--violet); --on: var(--on-violet)"
+                      >MK</span
+                    >
+                    <div class="body" style="gap: 4px; padding-top: 2px">
+                      <div class="who">
+                        <a href="profile.html">
+                          <b style="font-size: 17px">Meera Kulkarni</b>
+                          <span class="soft small">@meera-k</span>
+                        </a>
+                        <span class="soft small">Dec 23, 2026</span>
+                      </div>
+                      <p class="text" style="font-size: 17px">
+                        No, that is the price: only “next” and “previous”. For most lists nobody
+                        misses it.
+                      </p>
+                      <div style="display: flex; margin-left: -12px">
+                        <button class="act" style="height: 38px">Delete</button>
+                      </div>
+                    </div>
+                  </li>
+                </ol>
+              </li>
+            </ol>
+          </section>
+        </main>
+        <aside class="aside">
+          <section
+            style="
+              background: var(--faint);
+              border-radius: 18px;
+              padding: 22px;
+              display: flex;
+              flex-direction: column;
+              gap: 12px;
+              align-items: flex-start;
+            "
+          >
+            <span
+              class="face"
+              aria-hidden="true"
+              style="--hue: var(--violet); --on: var(--on-violet); --node: 64px"
+              >MK</span
+            >
+            <h2 style="font-size: 24px">Meera Kulkarni</h2>
+            <p class="soft small" style="margin-top: -8px">@meera-k</p>
+            <p class="soft">Backend developer. Postgres, queues and quiet code.</p>
+            <a class="btn s" href="profile.html" style="background: var(--bg)">See the profile</a>
+          </section>
+        </aside>
+      </div>
+      <footer class="end">
+        <div class="wrap">
+          <span>DevConnect, made by Sarthak Kankarej in Pune</span>
+          <span style="display: flex; gap: 22px">
+            <a href="#">Source code</a>
+            <a href="#">How it is built</a>
+          </span>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

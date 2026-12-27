@@ -3,8 +3,8 @@
 A developer social and portfolio platform: profiles, verified GitHub projects, posts with pictures,
 follows, a personalized feed and search. Built phase by phase as a production-style full-stack project.
 
-> **Status:** Phases 0–13 are done and live at <https://dev-connect.vercel.app>. The hosting is free, so
-> the first load after a quiet spell can take up to a minute. Next: Phase 14, frontend polish
+> **Status:** Phases 0–14 are done and live at <https://dev-connect.vercel.app>. The hosting is free, so
+> the first load after a quiet spell can take up to a minute. Next: Phase 15, Docker
 > ([roadmap](#roadmap)).
 
 ## Tech stack
@@ -26,7 +26,7 @@ apps/
 packages/
   shared/       Zod schemas + TypeScript types used by both apps
 docker/         Init scripts for the local Postgres container
-docs/           auth.md, security.md, testing.md, api.md, database.md, deployment.md and adr/ (Architecture Decision Records)
+docs/           auth.md, security.md, testing.md, api.md, database.md, deployment.md, design/ and adr/ (Architecture Decision Records)
 render.yaml     Render Blueprint: the API's production service, as code (docs/deployment.md)
 ```
 
@@ -117,8 +117,8 @@ Seeded accounts all use the password `seed-password-for-local-dev` (local develo
 pnpm dev            # API on :4000 and web app on :3000, with hot reload
 ```
 
-Open <http://localhost:3000>. A green **API online** badge means the browser reached the API
-through the Next.js proxy. <http://localhost:4000/api/v1/health/ready> shows whether the API can
+Open <http://localhost:3000>. "API online" at the end of the page means the browser reached the
+API through the Next.js proxy. <http://localhost:4000/api/v1/health/ready> shows whether the API can
 reach the database and Redis.
 
 Create an account at <http://localhost:3000/register>, or sign in with a seeded one
@@ -163,10 +163,10 @@ Run from the repository root.
 
 Every pull request has to pass two jobs. How it all works: [docs/testing.md](docs/testing.md).
 
-- **875 unit and 606 integration tests**, the latter against a real PostgreSQL and Redis. Together they reach 93 % of
+- **984 unit and 606 integration tests**, the latter against a real PostgreSQL and Redis. Together they reach 93 % of
   the API's statements. Races are tested as races: two devices at once, an account deleted while GitHub answers,
   twenty likes at the same moment.
-- **91 browser tests** (40 in Chrome, 26 in Firefox, 25 in WebKit) against the built app over HTTPS, behind a stand-in
+- **169 browser tests** (70 in Chrome, 50 in Firefox, 49 in WebKit) against the built app over HTTPS, behind a stand-in
   for the production proxy. Every page is also checked for accessibility, light and dark, wide and narrow.
 - **Tests of the tests:** 241 small mistakes were made on purpose in the code behind sessions, limits, uploads, lists
   and passwords, one at a time. 30 of them mattered and no test noticed. Now each of the 30 has a test that does.
@@ -234,6 +234,7 @@ Every pull request has to pass two jobs. How it all works: [docs/testing.md](doc
 - [Database](docs/database.md): schema, indexes and the queries they serve, migrations, seeds.
 - [Deployment](docs/deployment.md): Vercel, Render, Neon and Upstash setup, deploys, smoke-test
   checks and measurements.
+- [Design](docs/design/README.md): colours, text, the line, and a drawing of every page.
 - [Architecture Decision Records](docs/adr/README.md): the reasoning behind each major choice.
 
 ## Roadmap
@@ -253,7 +254,7 @@ Every pull request has to pass two jobs. How it all works: [docs/testing.md](doc
 - [x] Phase 11: Search
 - [x] Phase 12: Security and rate limiting
 - [x] Phase 13: Testing
-- [ ] Phase 14: Frontend polish
+- [x] Phase 14: Frontend polish
 - [ ] Phase 15: Docker
 - [ ] Phase 16: Deployment
 - [ ] Phase 17: Monitoring and production hardening

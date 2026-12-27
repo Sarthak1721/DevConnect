@@ -1,7 +1,23 @@
 import { fileURLToPath } from 'node:url';
 import { expect, type Locator, type Page } from '@playwright/test';
+import type { Person } from './people.ts';
 
 const PHOTO = fileURLToPath(new URL('../fixtures/photo.jpg', import.meta.url));
+
+/** The button in the header that opens the account's menu. It has this name once the session is known. */
+export const signedInAs = (page: Page, person: Person): Locator =>
+  page.getByRole('button', { name: `Your account, @${person.username}`, exact: true });
+
+/** Clicks an entry of the account's menu, "Sign out" for example. */
+export async function chooseInAccountMenu(
+  page: Page,
+  person: Person,
+  name: string,
+  role: 'button' | 'link' = 'button',
+): Promise<void> {
+  await signedInAs(page, person).click();
+  await page.getByRole('banner').getByRole(role, { name, exact: true }).click();
+}
 
 /**
  * Writes a post on /feed, and waits until it is on every page. "Posted." comes a moment earlier: the button

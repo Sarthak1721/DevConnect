@@ -5,12 +5,13 @@ import { Suspense } from 'react';
 import { CommentsErrorBoundary } from '@/components/comments/comments-error-boundary';
 import { CommentsSection } from '@/components/comments/comments-section';
 import { CommentsSkeleton } from '@/components/comments/comments-skeleton';
+import { AuthorCard } from '@/components/posts/author-card';
 import { PostPageView } from '@/components/posts/post-page-view';
 import { PostSkeleton } from '@/components/posts/post-skeleton';
+import { Page } from '@/components/ui/page';
 import { postExcerpt } from '@/lib/post-content';
 import { getCommentsFirstPage } from '@/lib/server/comments';
 import { getPost } from '@/lib/server/posts';
-import { SiteNav } from '@/components/ui/site-nav';
 
 /**
  * /p/<id>: one post, rendered on the server from the remote cache, like /u/<username>
@@ -20,8 +21,13 @@ import { SiteNav } from '@/components/ui/site-nav';
  */
 export default function PostPage({ params }: PageProps<'/p/[id]'>) {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-6 py-16">
-      <SiteNav />
+    <Page
+      aside={
+        <Suspense fallback={null}>
+          <AuthorCard params={params} />
+        </Suspense>
+      }
+    >
       <Suspense fallback={<PostSkeleton />}>
         <PostContentLoader params={params} />
       </Suspense>
@@ -30,7 +36,7 @@ export default function PostPage({ params }: PageProps<'/p/[id]'>) {
           <CommentsLoader params={params} />
         </Suspense>
       </CommentsErrorBoundary>
-    </main>
+    </Page>
   );
 }
 

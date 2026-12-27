@@ -1,5 +1,6 @@
 import { isPossibleUsername } from '@devconnect/shared';
 import type { Metadata } from 'next';
+import { io } from 'next/cache';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { PostListSection } from '@/components/posts/feed-view';
@@ -7,9 +8,10 @@ import { PostDeletedNotice } from '@/components/posts/post-deleted-notice';
 import { PostSkeleton } from '@/components/posts/post-skeleton';
 import { ProfileSkeleton } from '@/components/public-profile/profile-skeleton';
 import { ProfileView } from '@/components/public-profile/profile-view';
+import { pageClass } from '@/components/ui/page';
+import { monthsOf } from '@/lib/career';
 import { getUserPostsFirstPage } from '@/lib/server/posts';
 import { getPublicProfile } from '@/lib/server/public-profile';
-import { SiteNav } from '@/components/ui/site-nav';
 
 /**
  * /u/<username>: a developer's public profile, rendered on the server from the remote cache
@@ -23,17 +25,12 @@ import { SiteNav } from '@/components/ui/site-nav';
  */
 export default function PublicProfilePage({ params }: PageProps<'/u/[username]'>) {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-6 py-16">
-      <SiteNav />
+    // At least one window high, as every page (components/ui/page.tsx).
+    <main className={`${pageClass} min-h-svh flex-1 pt-6.5 pb-18 print:min-h-0 print:py-0`}>
       {/* Empty in the shared HTML; "Post deleted." after a delete on /p/<id> (?deleted=1). */}
       <PostDeletedNotice />
       <Suspense fallback={<ProfileSkeleton />}>
         <ProfileContent params={params} />
-      </Suspense>
-      {/* Its own boundary and cache entry (user-posts:<username>): the profile doesn't wait for
-          the posts, and a new post doesn't expire the profile. */}
-      <Suspense fallback={<PostSkeleton />}>
-        <ProfilePosts params={params} />
       </Suspense>
     </main>
   );
@@ -46,22 +43,41 @@ async function ProfileContent({ params }: { params: PageProps<'/u/[username]'>['
   // One address per profile: /u/Ada and /u/ADA lead to /u/ada.
   if (username !== lower) permanentRedirect(`/u/${lower}`);
 
+  // Both are asked for at once, although the posts stand inside the profile. They have a cache entry of their own
+  // (user-posts:<username>): a new post doesn't expire the profile. An error belongs to ProfilePosts.
+  const firstPage = getUserPostsFirstPage(lower);
+  firstPage.catch(() => undefined);
   const profile = await getPublicProfile(lower);
   if (!profile) notFound();
-  return <ProfileView profile={profile} />;
+
+  // From here on the page is made for this visit, so the clock may be read: the career ends "today".
+  await io();
+  return (
+    <ProfileView
+      profile={profile}
+      today={monthsOf(new Date().toISOString())}
+      posts={
+        // The profile doesn't wait for the posts.
+        <Suspense fallback={<PostSkeleton />}>
+          <ProfilePosts username={lower} firstPage={firstPage} />
+        </Suspense>
+      }
+    />
+  );
 }
 
-/** The Posts section; nothing for a name that isn't registered (ProfileContent shows not-found). */
-async function ProfilePosts({ params }: { params: PageProps<'/u/[username]'>['params'] }) {
-  const { username } = await params;
-  const lower = username.toLowerCase();
-  if (username !== lower || !isPossibleUsername(lower)) return null;
-
-  const firstPage = await getUserPostsFirstPage(lower);
+async function ProfilePosts({
+  username,
+  firstPage: loading,
+}: {
+  username: string;
+  firstPage: ReturnType<typeof getUserPostsFirstPage>;
+}) {
+  const firstPage = await loading;
   if (!firstPage) return null;
   return (
     <PostListSection
-      source={{ kind: 'user', username: lower }}
+      source={{ kind: 'user', username }}
       initialPage={firstPage}
       title="Posts"
       emptyText="No posts yet."

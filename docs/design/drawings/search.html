@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Search</title>
+    <link rel="stylesheet" href="design.css" />
+  </head>
+  <body>
+    <div class="dc dark">
+      <header class="top">
+        <a class="logo" href="start.html">
+          <svg
+            aria-hidden="true"
+            width="26"
+            height="26"
+            viewBox="0 0 26 26"
+            fill="none"
+            stroke-width="4"
+            stroke-linecap="round"
+          >
+            <path d="M7 3v20" stroke="var(--ink)" />
+            <path d="M7 18v-1a5 5 0 0 1 5-5h2a5 5 0 0 0 5-5V6" stroke="var(--coral)" />
+            <circle cx="19" cy="5" r="3.500" fill="var(--coral)" /></svg
+          >DevConnect</a
+        >
+        <nav class="nav" aria-label="Main">
+          <a href="feed.html">Explore</a>
+          <a href="search.html" aria-current="page">Search</a>
+        </nav>
+        <div class="right">
+          <span style="position: relative">
+            <button class="btn quiet icon" aria-label="Appearance" aria-expanded="false">
+              <svg
+                aria-hidden="true"
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.800"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                style="flex: none"
+              >
+                <circle cx="12" cy="12" r="8.500" />
+                <path d="M12 3.500v17a8.500 8.500 0 0 0 0-17z" fill="currentColor" />
+              </svg>
+            </button>
+          </span>
+          <a class="btn quiet" href="signin.html">Sign in</a>
+          <a class="btn go wide-only" href="signin.html">Create an account</a>
+        </div>
+      </header>
+      <div class="wrap cols" style="padding-top: 22px">
+        <main class="main">
+          <h1 style="margin-bottom: 24px">Search</h1>
+          <form style="display: flex; gap: 10px; margin-bottom: 22px">
+            <input
+              class="text"
+              type="search"
+              aria-label="Search posts and people"
+              value="keyset"
+              style="border-radius: 99px; padding-inline: 22px"
+            />
+            <button class="btn go" style="height: 50px">
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.800"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                style="flex: none"
+              >
+                <circle cx="11" cy="11" r="6.500" />
+                <path d="m20 20-4.200-4.200" /></svg
+              >Search
+            </button>
+          </form>
+          <div
+            style="
+              display: flex;
+              flex-wrap: wrap;
+              gap: 8px 26px;
+              align-items: center;
+              margin-bottom: 26px;
+            "
+          >
+            <nav class="nav" aria-label="What to search" style="flex: none">
+              <a href="#" aria-current="page">Posts</a>
+              <a href="#">People</a>
+            </nav>
+            <span style="flex: 1"> </span>
+            <nav class="nav small" aria-label="Order" style="flex: none">
+              <a href="#" aria-current="page">Best match</a>
+              <a href="#">Newest</a>
+            </nav>
+          </div>
+          <p class="soft small" style="margin-bottom: 22px">1 post shown. That's all.</p>
+          <article class="commit last" style="--hue: var(--violet); --on: var(--on-violet)">
+            <span
+              class="face"
+              aria-hidden="true"
+              style="--hue: var(--violet); --on: var(--on-violet)"
+              >MK</span
+            >
+            <div class="body">
+              <div class="who">
+                <a href="profile.html">
+                  <b>Meera Kulkarni</b> <span class="soft small">@meera-k</span>
+                </a>
+                <a class="soft small" href="post.html">Dec 23, 2026</a>
+                <a class="mono soft end wide-only" href="post.html" tabindex="-1" aria-hidden="true"
+                  >5d1a66c</a
+                >
+              </div>
+              <p class="text">
+                Why is page 500 of a list slower than page 1? <code>OFFSET 10000</code> reads 10,000
+                rows and throws them away. A keyset asks for the rows after the last one you saw:
+              </p>
+              <figure>
+                <figcaption>
+                  sql<button
+                    class="act"
+                    style="height: 36px; font-size: 14px"
+                    aria-label="Copy the code"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.800"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      style="flex: none"
+                    >
+                      <rect x="8.500" y="8.500" width="11" height="11" rx="1.500" />
+                      <path d="M15.500 8.500v-4h-11v11h4" /></svg
+                    >Copy
+                  </button>
+                </figcaption>
+                <pre tabindex="0"><code><span class="keyword">SELECT</span> id, content, created_at
+<span class="keyword">FROM</span> posts
+<span class="keyword">WHERE</span> (created_at, id) &lt; ($1, $2)
+<span class="keyword">ORDER</span> <span class="keyword">BY</span> created_at <span class="keyword">DESC</span>, id <span class="keyword">DESC</span>
+<span class="keyword">LIMIT</span> <span class="number">20</span>;</code></pre>
+              </figure>
+              <p class="text">With the right index, every page costs the same.</p>
+              <div class="acts">
+                <svg
+                  class="fork"
+                  aria-hidden="true"
+                  width="60"
+                  height="46"
+                  fill="none"
+                  stroke="var(--hue)"
+                  stroke-width="var(--line)"
+                  stroke-linecap="round"
+                >
+                  <path d="M0 0v22a24 24 0 0 0 24 24h16" />
+                </svg>
+                <a class="act" href="post.html">
+                  <svg
+                    aria-hidden="true"
+                    width="19"
+                    height="19"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.800"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <path d="M4 5.500h16v11H10l-4 3.500v-3.500H4z" /></svg
+                  >3 comments</a
+                >
+                <button class="act" aria-pressed="false" aria-label="Like, 48 likes">
+                  <svg
+                    aria-hidden="true"
+                    width="19"
+                    height="19"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.800"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    style="flex: none"
+                  >
+                    <path
+                      d="M12 20s-7.500-4.600-7.500-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 7.500 2.600C19.500 15.400 12 20 12 20z"
+                    /></svg
+                  >48
+                </button>
+              </div>
+            </div>
+          </article>
+        </main>
+        <aside class="aside">
+          <section>
+            <h2 style="font-size: 22px; margin-bottom: 14px">Good to know</h2>
+            <p class="soft">
+              Quotes find words together: "binary search". A minus leaves a word out: queue -redis.
+            </p>
+          </section>
+        </aside>
+      </div>
+      <footer class="end">
+        <div class="wrap">
+          <span>DevConnect, made by Sarthak Kankarej in Pune</span>
+          <span style="display: flex; gap: 22px">
+            <a href="#">Source code</a>
+            <a href="#">How it is built</a>
+          </span>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

@@ -9,12 +9,16 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useForm } from 'react-hook-form';
+import { Button } from '@/components/ui/button';
+import { FormError } from '@/components/ui/form-messages';
+import { PageSection } from '@/components/ui/page-section';
 import { PasswordField } from '@/components/ui/password-field';
 import { AFTER_ACCOUNT_DELETION_PATH } from '@/lib/account-deleted';
 import { forgetDeletedAccount } from '@/lib/actions/forget-deleted-account';
 import { deleteAccount } from '@/lib/auth';
 import { showApiError } from '@/lib/form-errors';
 import { AccountEmail } from './account-email';
+import { ACCOUNT_SECTIONS } from './sections';
 
 export function DeleteAccount({ user }: { user: AuthUser }) {
   const [open, setOpen] = useState(false);
@@ -27,34 +31,25 @@ export function DeleteAccount({ user }: { user: AuthUser }) {
   }
 
   return (
-    <section
-      aria-labelledby="delete-account"
-      className="space-y-5 rounded-lg border border-line bg-surface p-6"
+    <PageSection
+      section={ACCOUNT_SECTIONS.deletion}
+      last
+      description="This deletes your profile, posts, comments, likes, follows, pictures and GitHub link at once. Other people’s comments on your posts and their replies to your comments go too. It can’t be undone."
     >
-      <div className="space-y-2">
-        <h2 id="delete-account" className="text-xl font-semibold">
-          Delete account
-        </h2>
-        <p className="text-sm text-muted">
-          This deletes your profile, posts, comments, likes, follows, pictures and GitHub link at
-          once. Other people’s comments on your posts and their replies to your comments go too. It
-          can’t be undone.
-        </p>
-      </div>
-
       {open ? (
         <ConfirmDeletion user={user} onCancel={cancel} />
       ) : (
-        <button
+        <Button
           ref={openButton}
-          type="button"
+          variant="danger"
+          size="small"
           onClick={() => setOpen(true)}
-          className="rounded-md border border-danger px-4 py-2 text-sm font-medium text-danger hover:bg-canvas focus-visible:outline-2 focus-visible:outline-accent"
+          className="self-start"
         >
           Delete my account
-        </button>
+        </Button>
       )}
-    </section>
+    </PageSection>
   );
 }
 
@@ -90,7 +85,7 @@ function ConfirmDeletion({ user, onCancel }: { user: AuthUser; onCancel: () => v
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
+    <form onSubmit={onSubmit} noValidate className="flex flex-col items-stretch gap-4.5">
       <AccountEmail user={user} />
       <PasswordField
         label="Your password"
@@ -100,28 +95,15 @@ function ConfirmDeletion({ user, onCancel }: { user: AuthUser; onCancel: () => v
         {...register('password')}
       />
 
-      {errors.root?.server && (
-        <p role="alert" className="rounded-md border border-danger px-3 py-2 text-sm text-danger">
-          {errors.root.server.message}
-        </p>
-      )}
+      {errors.root?.server && <FormError>{errors.root.server.message}</FormError>}
 
       <div className="flex flex-wrap gap-3">
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded-md border border-danger px-4 py-2 text-sm font-medium text-danger hover:bg-canvas focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
-        >
+        <Button type="submit" variant="danger" size="small" disabled={busy}>
           {busy ? 'Deleting…' : 'Delete permanently'}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={busy}
-          className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-canvas focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
-        >
+        </Button>
+        <Button size="small" onClick={onCancel} disabled={busy}>
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );

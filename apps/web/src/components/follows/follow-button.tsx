@@ -1,7 +1,6 @@
 'use client';
 
-const CONTROL =
-  'rounded-md border px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60';
+import { Button } from '@/components/ui/button';
 
 /**
  * Follow or Unfollow: the label is the action a click performs, and the accessible name says whom
@@ -12,34 +11,35 @@ export function FollowButton({
   name,
   following,
   disabled = false,
+  size,
+  className,
   onClick,
 }: {
   name: string;
   following: boolean;
   disabled?: boolean;
+  size?: 'small';
+  className?: string;
   onClick: () => void;
 }) {
   const action = following ? 'Unfollow' : 'Follow';
   return (
-    <button
-      type="button"
+    <Button
+      variant={following ? 'secondary' : 'primary'}
+      size={size}
       aria-label={`${action} ${name}`}
       disabled={disabled}
       onClick={onClick}
-      className={`${CONTROL} ${
-        following
-          ? 'border-line hover:bg-surface'
-          : 'border-accent bg-accent text-on-accent hover:bg-accent-hover'
-      }`}
+      className={className}
     >
       {action}
-    </button>
+    </Button>
   );
 }
 
 export function FollowsYouBadge() {
   return (
-    <span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">
+    <span className="inline-block rounded-full bg-surface px-2.5 py-0.5 text-small text-muted">
       Follows you
     </span>
   );
@@ -48,7 +48,7 @@ export function FollowsYouBadge() {
 export function FollowError({ message }: { message: string | undefined }) {
   if (!message) return null;
   return (
-    <p role="alert" className="text-sm text-danger">
+    <p role="alert" className="text-danger">
       {message}
     </p>
   );

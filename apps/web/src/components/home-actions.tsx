@@ -1,42 +1,37 @@
 'use client';
 
-import Link from 'next/link';
 import { useSession } from '@/hooks/use-session';
+import { ButtonLink } from './ui/button';
 
-/** The landing page's calls to action, depending on whether someone is signed in. */
+/**
+ * The start page's buttons. While the session loads, both first ones are there and CSS shows the right one, as in
+ * the header (ui/account-menu.tsx): known before the first paint, on a page that is the same for everyone.
+ */
 export function HomeActions() {
-  const session = useSession();
-
-  if (session.status === 'loading') {
-    // Same height as the buttons, so the page doesn't jump when they appear.
-    return <div aria-hidden="true" className="h-10" />;
-  }
-
-  if (session.status === 'authenticated') {
-    return (
-      <Link
-        href="/feed"
-        className="inline-flex h-10 items-center rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-hover"
-      >
-        Continue as @{session.user.username}
-      </Link>
-    );
-  }
-
+  const { status } = useSession();
   return (
-    <div className="flex flex-wrap gap-3">
-      <Link
-        href="/register"
-        className="inline-flex h-10 items-center rounded-md bg-accent px-4 font-medium text-on-accent hover:bg-accent-hover"
-      >
-        Create an account
-      </Link>
-      <Link
-        href="/login"
-        className="inline-flex h-10 items-center rounded-md border border-line px-4 font-medium hover:bg-surface"
-      >
-        Sign in
-      </Link>
+    <div className="flex flex-wrap gap-2.5">
+      {status !== 'authenticated' && (
+        <ButtonLink
+          href="/register"
+          variant="primary"
+          className={status === 'loading' ? 'signed-in:hidden!' : ''}
+        >
+          Create an account
+        </ButtonLink>
+      )}
+      {status !== 'anonymous' && (
+        <ButtonLink
+          href="/feed"
+          variant="primary"
+          className={status === 'loading' ? 'hidden! signed-in:inline-flex!' : ''}
+        >
+          Open your feed
+        </ButtonLink>
+      )}
+      <ButtonLink href="/explore" className="bg-canvas">
+        Read the latest posts
+      </ButtonLink>
     </div>
   );
 }

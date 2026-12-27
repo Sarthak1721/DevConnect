@@ -1,15 +1,20 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { RegisterForm } from '@/components/auth/register-form';
+import { linkClass } from '@/components/ui/button';
 
 export const metadata: Metadata = { title: 'Create an account' };
 
 export default function RegisterPage() {
   return (
     <>
-      <div className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Create your account</h1>
-        <p className="text-muted">Your profile, your projects, and what you&rsquo;re building.</p>
-      </div>
+      <h1 className="text-title">Create your account</h1>
+      <p className="text-muted">
+        Already have one?{' '}
+        <Link href="/login" className={`${linkClass} text-ink`}>
+          Sign in
+        </Link>
+      </p>
       <RegisterForm />
     </>
   );

@@ -52,6 +52,12 @@ Two kinds of invisible character are also a risk in posts that are mostly code:
 - Pasting code that legitimately contains a bidi control (rare: a test file for that very attack)
   fails with a clear message; the author can write it as an escape.
 
+**Added in Phase 14 (2026-12-27).** Three straight quotes (`'''`) make a code block too, because people type them:
+both real posts on production did. That gives a meaning to text that existed already, which this record warned about.
+So the rule is narrow: a `'''` line opens a block only if a line that is only `'''` follows later, and otherwise it
+stays text. Inside ``` a `'''` line is code, and the other way round. Blocks are coloured now
+([ADR 0040](0040-colouring-code-ourselves.md)) and have a "Copy" button.
+
 ## Alternatives considered
 
 - **Markdown with a library and an HTML sanitizer** (e.g. a Markdown renderer plus DOMPurify): far

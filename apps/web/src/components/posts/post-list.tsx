@@ -2,7 +2,9 @@
 
 import type { PostPage } from '@devconnect/shared';
 import { useInfiniteQuery, type UseInfiniteQueryResult } from '@tanstack/react-query';
-import { useEffect, useId, useRef } from 'react';
+import { useId, useRef } from 'react';
+import { Button } from '@/components/ui/button';
+import { useListFocus } from '@/hooks/use-list-focus';
 import { usePostStates } from '@/hooks/use-post-states';
 import { fetchLatestPage, fetchUserPage, postKeys } from '@/lib/posts-api';
 import { PostCard } from './post-card';
@@ -18,11 +20,13 @@ export function PostList({
   source,
   initialPage,
   title,
+  titleHidden,
   emptyText,
 }: {
   source: PostListSource;
   initialPage: PostPage;
   title: string;
+  titleHidden?: boolean;
   emptyText: string;
 }) {
   const query = useInfiniteQuery({
@@ -37,7 +41,15 @@ export function PostList({
     initialData: { pages: [initialPage], pageParams: [null] },
   });
 
-  return <PostListView pages={query.data.pages} more={query} title={title} emptyText={emptyText} />;
+  return (
+    <PostListView
+      pages={query.data.pages}
+      more={query}
+      title={title}
+      titleHidden={titleHidden}
+      emptyText={emptyText}
+    />
+  );
 }
 
 /** The part of useInfiniteQuery's result that "Load more" needs. */
@@ -46,17 +58,23 @@ type LoadMore = Pick<
   'hasNextPage' | 'isFetchingNextPage' | 'isFetchNextPageError' | 'fetchNextPage'
 >;
 
-/** The loaded pages of any post list (public, or the personalized feed), and "Load more". */
+/**
+ * The loaded pages of any post list (public, or the personalized feed), and "Load more". The posts are
+ * stations of one line (docs/design/README.md).
+ */
 export function PostListView({
   pages,
   more,
   title,
+  titleHidden = false,
   emptyText,
   moreErrorText = "More posts couldn't be loaded. Please try again.",
 }: {
   pages: PostPage[];
   more: LoadMore;
   title: string;
+  /** Only for screen readers, where the page's own heading says it already. */
+  titleHidden?: boolean;
   /** Not needed by a caller that only shows the list when there are posts. */
   emptyText?: string;
   /** What to say when "Load more" failed. */
@@ -64,72 +82,53 @@ export function PostListView({
 }) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const articles = useRef(new Map<string, HTMLElement>());
-  // Where focus goes once a deleted post has left the list (see onDeleted). A ref, not state:
-  // setting it must not render anything by itself.
-  const focusAfterDelete = useRef<string | null>(null);
 
   const posts = pages.flatMap((page) => page.posts);
   // The viewer's likes and live counts: one request per loaded page (docs/adr/0021).
   const viewerOf = usePostStates(pages.map((page) => page.posts.map((post) => post.id)));
 
-  // Runs when the list changes, which is when the deleted post has gone from the cache.
-  useEffect(() => {
-    const target = focusAfterDelete.current;
-    if (target === null) return;
-    focusAfterDelete.current = null;
-    (articles.current.get(target) ?? headingRef.current)?.focus();
-  }, [posts]);
-
-  /** Focus moves to the next post, else the previous one, else the list's heading. */
-  function onDeleted(id: string) {
-    const index = posts.findIndex((post) => post.id === id);
-    const neighbour = posts[index + 1] ?? posts[index - 1];
-    // No neighbour: no article matches, so the heading gets focus.
-    focusAfterDelete.current = neighbour ? neighbour.id : '';
-  }
+  const focus = useListFocus(
+    posts.map((post) => post.id),
+    headingRef,
+  );
 
   return (
-    <section aria-labelledby={headingId} className="space-y-4">
+    <section aria-labelledby={headingId}>
       <h2
         id={headingId}
         ref={headingRef}
         tabIndex={-1}
-        className="font-mono text-sm tracking-wide text-muted uppercase focus-visible:outline-2 focus-visible:outline-accent"
+        className={titleHidden ? 'sr-only' : 'mb-6.5 text-heading'}
       >
         {title}
       </h2>
       {posts.length === 0 ? (
         <p className="text-muted">{emptyText}</p>
       ) : (
-        <ul className="space-y-4">
-          {posts.map((post) => (
-            <li key={post.id}>
-              <PostCard
-                post={post}
-                viewer={viewerOf(post.id)}
-                onDeleted={onDeleted}
-                articleRef={(element) => {
-                  if (element) articles.current.set(post.id, element);
-                  else articles.current.delete(post.id);
-                }}
-              />
-            </li>
+        <ul>
+          {posts.map((post, index) => (
+            <PostCard
+              key={post.id}
+              as="li"
+              post={post}
+              viewer={viewerOf(post.id)}
+              last={index === posts.length - 1}
+              onDeleted={focus.beforeRemoval}
+              articleRef={focus.register(post.id)}
+            />
           ))}
         </ul>
       )}
       {more.hasNextPage && (
-        <button
-          type="button"
-          onClick={() => void more.fetchNextPage()}
+        <Button
+          onClick={() => focus.loadMore(more.fetchNextPage)}
           disabled={more.isFetchingNextPage}
-          className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
         >
           {more.isFetchingNextPage ? 'Loading…' : 'Load more'}
-        </button>
+        </Button>
       )}
       {more.isFetchNextPageError && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="mt-3 text-danger">
           {moreErrorText}
         </p>
       )}
