@@ -5,10 +5,10 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Failure } from '@/components/ui/failure';
+import { useListFocus } from '@/hooks/use-list-focus';
 import { commentKeys, fetchRepliesPage, flatten, mergeOwnReplies } from '@/lib/comments-api';
 import { CommentItem } from './comment-item';
 import { useCommentsContext } from './comments-context';
-import { useFocusAfterDelete } from './use-focus-after-delete';
 
 /**
  * A top-level comment's replies, oldest first (a conversation reads top to bottom), loaded from
@@ -35,7 +35,7 @@ export function ReplyList({
 
   const loaded = flatten(query.data);
   const aside = mergeOwnReplies(loaded, ownReplies);
-  const focus = useFocusAfterDelete(
+  const focus = useListFocus(
     [...loaded, ...aside].map((reply) => reply.id),
     listRef,
   );
@@ -81,7 +81,7 @@ export function ReplyList({
         <Button
           size="small"
           className="mb-4"
-          onClick={() => void query.fetchNextPage()}
+          onClick={() => focus.loadMore(query.fetchNextPage)}
           disabled={query.isFetchingNextPage}
         >
           {query.isFetchingNextPage ? 'Loading…' : 'More replies'}

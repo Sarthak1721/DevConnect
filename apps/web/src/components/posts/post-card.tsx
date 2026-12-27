@@ -2,7 +2,7 @@
 
 import type { Post } from '@devconnect/shared';
 import Link from 'next/link';
-import { type Ref, useState } from 'react';
+import { type Ref, useEffect, useRef, useState } from 'react';
 import { Avatar } from '@/components/ui/avatar';
 import { actionClass, Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icons';
@@ -69,6 +69,13 @@ export function PostCard({
   const isOwner =
     session.status === 'authenticated' && session.user.username === post.author.username;
   const [editing, setEditing] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  // The editor had the focus and is gone: back to the button that opened it.
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (wasEditing.current && !editing) editButton.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
 
   return (
     <LineItem
@@ -143,6 +150,7 @@ export function PostCard({
           {isOwner && !editing && (
             <OwnerActions
               post={post}
+              editRef={editButton}
               onEdit={() => setEditing(true)}
               onDeleted={onDeleted}
               onDeleteFinished={onDeleteFinished}
@@ -185,11 +193,13 @@ function TurnToComments() {
 
 function OwnerActions({
   post,
+  editRef,
   onEdit,
   onDeleted,
   onDeleteFinished,
 }: {
   post: Post;
+  editRef: Ref<HTMLButtonElement>;
   onEdit: () => void;
   onDeleted?: (id: string) => void;
   onDeleteFinished?: (id: string) => void;
@@ -241,7 +251,12 @@ function OwnerActions({
         </div>
       ) : (
         <div className="ml-auto flex gap-1">
-          <button type="button" onClick={onEdit} className={`${actionClass} min-h-11`}>
+          <button
+            ref={editRef}
+            type="button"
+            onClick={onEdit}
+            className={`${actionClass} min-h-11`}
+          >
             Edit
           </button>
           <button

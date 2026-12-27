@@ -2,8 +2,9 @@
 
 import type { PostPage } from '@devconnect/shared';
 import { useInfiniteQuery, type UseInfiniteQueryResult } from '@tanstack/react-query';
-import { useEffect, useId, useRef } from 'react';
+import { useId, useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { useListFocus } from '@/hooks/use-list-focus';
 import { usePostStates } from '@/hooks/use-post-states';
 import { fetchLatestPage, fetchUserPage, postKeys } from '@/lib/posts-api';
 import { PostCard } from './post-card';
@@ -81,30 +82,15 @@ export function PostListView({
 }) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const articles = useRef(new Map<string, HTMLElement>());
-  // Where focus goes once a deleted post has left the list (see onDeleted). A ref, not state:
-  // setting it must not render anything by itself.
-  const focusAfterDelete = useRef<string | null>(null);
 
   const posts = pages.flatMap((page) => page.posts);
   // The viewer's likes and live counts: one request per loaded page (docs/adr/0021).
   const viewerOf = usePostStates(pages.map((page) => page.posts.map((post) => post.id)));
 
-  // Runs when the list changes, which is when the deleted post has gone from the cache.
-  useEffect(() => {
-    const target = focusAfterDelete.current;
-    if (target === null) return;
-    focusAfterDelete.current = null;
-    (articles.current.get(target) ?? headingRef.current)?.focus();
-  }, [posts]);
-
-  /** Focus moves to the next post, else the previous one, else the list's heading. */
-  function onDeleted(id: string) {
-    const index = posts.findIndex((post) => post.id === id);
-    const neighbour = posts[index + 1] ?? posts[index - 1];
-    // No neighbour: no article matches, so the heading gets focus.
-    focusAfterDelete.current = neighbour ? neighbour.id : '';
-  }
+  const focus = useListFocus(
+    posts.map((post) => post.id),
+    headingRef,
+  );
 
   return (
     <section aria-labelledby={headingId}>
@@ -127,17 +113,17 @@ export function PostListView({
               post={post}
               viewer={viewerOf(post.id)}
               last={index === posts.length - 1}
-              onDeleted={onDeleted}
-              articleRef={(element) => {
-                if (element) articles.current.set(post.id, element);
-                else articles.current.delete(post.id);
-              }}
+              onDeleted={focus.beforeRemoval}
+              articleRef={focus.register(post.id)}
             />
           ))}
         </ul>
       )}
       {more.hasNextPage && (
-        <Button onClick={() => void more.fetchNextPage()} disabled={more.isFetchingNextPage}>
+        <Button
+          onClick={() => focus.loadMore(more.fetchNextPage)}
+          disabled={more.isFetchingNextPage}
+        >
           {more.isFetchingNextPage ? 'Loading…' : 'Load more'}
         </Button>
       )}

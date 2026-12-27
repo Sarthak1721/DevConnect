@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiFetch } from './api-client';
 import { changePassword, deleteAccount, safeNextPath, signInHref } from './auth';
 import { endSession, getAccessToken, getSnapshot } from './session';
 
@@ -112,6 +113,25 @@ describe('requests that replace the session', () => {
     expect(log.filter((entry) => entry.includes('/refresh'))).toHaveLength(1);
     expect(held).toBe(false);
   });
+
+  it.each(['TOKEN_EXPIRED', 'UNAUTHENTICATED'])(
+    'a token refused with %s: one refresh, one repeat, and no more',
+    async (code) => {
+      const refused = () =>
+        new Response(JSON.stringify({ success: false, message: 'No.', error: { code } }), {
+          status: 401,
+        });
+      let refreshes = 0;
+      answer((path) => (path.endsWith('/refresh') ? session(`token-${++refreshes}`) : refused()));
+      await expect(apiFetch('/feed', { auth: true })).rejects.toMatchObject({ code });
+      expect(log.filter((entry) => entry.includes('/api/'))).toEqual([
+        'POST /api/v1/auth/refresh', // no token yet
+        'GET /api/v1/feed (Bearer token-1)',
+        'POST /api/v1/auth/refresh',
+        'GET /api/v1/feed (Bearer token-2)',
+      ]);
+    },
+  );
 
   it('a deleted account leaves the session store alone: the page is about to leave', async () => {
     answer((path) =>

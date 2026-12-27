@@ -6,6 +6,7 @@ import { QueryProvider } from '@/components/providers/query-provider';
 import { Button } from '@/components/ui/button';
 import { Failure } from '@/components/ui/failure';
 import { useFollowStates } from '@/hooks/use-follow-states';
+import { useListFocus } from '@/hooks/use-list-focus';
 import { fetchFollowPage, followListKeys, type FollowListKind } from '@/lib/follows-api';
 import { uniqueBy } from '@/lib/list';
 
@@ -45,6 +46,7 @@ function List({ kind, username }: Props) {
     pages.flatMap((page) => page.users),
     (user) => user.username,
   );
+  const focus = useListFocus(rows.map((user) => user.username));
 
   if (query.data === undefined) {
     if (query.isError) {
@@ -68,12 +70,19 @@ function List({ kind, username }: Props) {
       <ul>
         {rows.map((user) => (
           <li key={user.username}>
-            <PersonRow user={user} viewer={viewerOf(user.username)} />
+            <PersonRow
+              user={user}
+              viewer={viewerOf(user.username)}
+              articleRef={focus.register(user.username)}
+            />
           </li>
         ))}
       </ul>
       {query.hasNextPage && (
-        <Button onClick={() => void query.fetchNextPage()} disabled={query.isFetchingNextPage}>
+        <Button
+          onClick={() => focus.loadMore(query.fetchNextPage)}
+          disabled={query.isFetchingNextPage}
+        >
           {query.isFetchingNextPage ? 'Loading…' : 'Load more'}
         </Button>
       )}

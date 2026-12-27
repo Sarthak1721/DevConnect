@@ -10,13 +10,16 @@ import { getLatestPostsFirstPage } from '@/lib/server/posts';
  * Beside the feed: three posts of the cached first page of /explore. Nothing when they can't be loaded, and
  * nothing beside an empty feed, which shows all of them itself (feed-posts.tsx marks that state; only the browser
  * knows it).
+ *
+ * On a phone it stands below the feed and comes only with the posts: one short post is lower than its skeleton, and
+ * the aside would jump up into view.
  */
 export async function LatestAside() {
   await io(); // as on /explore (app/explore/page.tsx): not prerendered at build time
   const page = await getLatestPostsFirstPage().catch(() => null);
   if (!page || page.posts.length === 0) return null;
   return (
-    <Aside className="group-has-data-empty-feed/page:hidden min-[62.75rem]:pt-15.5">
+    <Aside className="group-has-data-empty-feed/page:hidden max-[62.75rem]:group-has-[[aria-busy=true]]/page:hidden min-[62.75rem]:pt-15.5">
       <AsideSection title="New from everyone">
         <ul className="grid gap-4.5">
           {page.posts.slice(0, 3).map((post) => (

@@ -36,6 +36,19 @@ test('"Sign out on all devices" reaches the other device', async ({ newPerson, s
   await expect(there.page).toHaveURL('/login?next=%2Ffeed');
 });
 
+test('signing out reaches the other tab at once', async ({ newPerson, signedIn }) => {
+  const person = await newPerson();
+  const { context, page } = await signedIn(person);
+  const second = await context.newPage();
+  await page.goto('/feed');
+  await second.goto('/settings/account');
+  await expect(signedInAs(second, person)).toBeVisible();
+
+  await chooseInAccountMenu(page, person, 'Sign out');
+  await expect(page).toHaveURL('/login?next=%2Ffeed');
+  await expect(second).toHaveURL('/login?next=%2Fsettings%2Faccount');
+});
+
 test('three tabs that refresh at the same moment stay signed in', async ({
   newPerson,
   signedIn,

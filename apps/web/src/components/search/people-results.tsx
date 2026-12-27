@@ -4,6 +4,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { PersonRow } from '@/components/people/person-row';
 import { Button } from '@/components/ui/button';
 import { useFollowStates } from '@/hooks/use-follow-states';
+import { useListFocus } from '@/hooks/use-list-focus';
 import { uniqueBy } from '@/lib/list';
 import {
   fetchPeopleSearch,
@@ -30,6 +31,7 @@ export function PeopleResults({ q }: { q: string }) {
     pages.flatMap((page) => page.people),
     (person) => person.username,
   );
+  const focus = useListFocus(people.map((person) => person.username));
   const nobody = query.data !== undefined && people.length === 0;
 
   return (
@@ -47,7 +49,12 @@ export function PeopleResults({ q }: { q: string }) {
         <ul className="-mt-3">
           {people.map((person) => (
             <li key={person.username}>
-              <PersonRow user={person} viewer={viewerOf(person.username)} skills={person.skills} />
+              <PersonRow
+                user={person}
+                viewer={viewerOf(person.username)}
+                skills={person.skills}
+                articleRef={focus.register(person.username)}
+              />
             </li>
           ))}
         </ul>
@@ -60,7 +67,7 @@ export function PeopleResults({ q }: { q: string }) {
       )}
       {query.hasNextPage && (
         <Button
-          onClick={() => void query.fetchNextPage()}
+          onClick={() => focus.loadMore(query.fetchNextPage)}
           disabled={query.isFetchingNextPage}
           className="mt-4"
         >

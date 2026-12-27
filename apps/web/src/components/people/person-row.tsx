@@ -2,7 +2,7 @@
 
 import type { FollowUser } from '@devconnect/shared';
 import Link from 'next/link';
-import { useId } from 'react';
+import { type Ref, useId } from 'react';
 import { FollowButton, FollowError, FollowsYouBadge } from '@/components/follows/follow-button';
 import { Avatar } from '@/components/ui/avatar';
 import { useFollow } from '@/hooks/use-follow';
@@ -14,10 +14,12 @@ export function PersonRow({
   user,
   viewer,
   skills = [],
+  articleRef,
 }: {
   user: FollowUser;
   viewer: FollowViewer;
   skills?: readonly string[];
+  articleRef?: Ref<HTMLElement>;
 }) {
   const headingId = useId();
   const session = useSession();
@@ -25,7 +27,7 @@ export function PersonRow({
   const canFollow = session.status === 'authenticated' && session.user.username !== user.username;
 
   return (
-    <article aria-labelledby={headingId} className="py-3">
+    <article ref={articleRef} tabIndex={-1} aria-labelledby={headingId} className="rounded-md py-3">
       <div className="flex items-center gap-4">
         <Avatar person={user} size={52} />
         <div className="min-w-0 flex-1 leading-[1.35] wrap-anywhere">

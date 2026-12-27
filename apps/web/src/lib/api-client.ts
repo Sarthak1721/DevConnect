@@ -8,8 +8,10 @@ import { getAccessToken, refreshSession } from './session';
  * Requests go to /api/v1/... on this site; Next.js forwards them to the Express API (the rewrite
  * in next.config.ts), so the browser only ever talks to one origin.
  *
- * With `auth: true` the access token is attached, and an expired one is handled transparently:
- *   request → 401 TOKEN_EXPIRED → refresh the session → repeat the request once.
+ * With `auth: true` the access token is attached, and one that is no longer accepted is handled transparently:
+ *   request → 401 → refresh the session → repeat the request once.
+ * TOKEN_EXPIRED is the everyday case. UNAUTHENTICATED comes when the API has a new JWT secret: without this, every
+ * open page would need a reload then.
  */
 
 /** A failed API call, carrying the API's error code and details for the UI. */
@@ -107,12 +109,9 @@ async function request<TData>(
     });
   };
 
+  const hadToken = getAccessToken() !== null;
   let response = await send();
-  if (
-    auth === true &&
-    response.status === 401 &&
-    (await errorCodeOf(response)) === 'TOKEN_EXPIRED'
-  ) {
+  if (auth === true && hadToken && response.status === 401 && (await isTokenRefused(response))) {
     if (await refreshSession()) response = await send();
   }
 
@@ -135,6 +134,11 @@ async function parseEnvelope<TData, TMeta>(
     );
   }
   return { data: parsed.data.data, meta: parsed.data.meta };
+}
+
+async function isTokenRefused(response: Response): Promise<boolean> {
+  const code = await errorCodeOf(response);
+  return code === 'TOKEN_EXPIRED' || code === 'UNAUTHENTICATED';
 }
 
 /** Reads the error code without consuming the body (a clone is read instead). */

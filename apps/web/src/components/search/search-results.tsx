@@ -3,6 +3,7 @@
 import type { PostSearchSort } from '@devconnect/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useEffect } from 'react';
 import { QueryProvider } from '@/components/providers/query-provider';
 import { choiceClass } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
@@ -14,6 +15,12 @@ import { PostResults } from './post-results';
 export function SearchResults() {
   const address = readSearchAddress(useSearchParams());
   const { q, type, sort } = address;
+
+  // Here and not in the page's metadata, which would have to be made on the server for each search.
+  useEffect(() => {
+    document.title = q === '' ? 'Search · DevConnect' : `${q} · Search · DevConnect`;
+  }, [q]);
+
   return (
     <QueryProvider>
       <div className="pt-5.5">

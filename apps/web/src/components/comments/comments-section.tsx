@@ -2,12 +2,13 @@
 
 import type { Comment, CommentPage } from '@devconnect/shared';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { QueryProvider } from '@/components/providers/query-provider';
 import { Avatar } from '@/components/ui/avatar';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { LineItem } from '@/components/ui/line-item';
 import { VisitorOnly } from '@/components/ui/visitor-only';
+import { useListFocus } from '@/hooks/use-list-focus';
 import { usePostStates } from '@/hooks/use-post-states';
 import { useSession } from '@/hooks/use-session';
 import { commentKeys, fetchCommentsPage, flatten } from '@/lib/comments-api';
@@ -18,7 +19,6 @@ import { CommentItem } from './comment-item';
 import { CommentsContext, type CommentsContextValue } from './comments-context';
 import { COMMENTS_FRAME } from './comments-frame';
 import { useCommentActions } from './use-comment-actions';
-import { useFocusAfterDelete } from './use-focus-after-delete';
 
 type Props = {
   postId: string;
@@ -63,7 +63,7 @@ function CommentsThread({ postId, postAuthor, commentCount, initialPage }: Props
     initialData: { pages: [initialPage], pageParams: [null] },
   });
   const comments = flatten(query.data);
-  const focus = useFocusAfterDelete(
+  const focus = useListFocus(
     comments.map((comment) => comment.id),
     headingRef,
   );
@@ -73,6 +73,17 @@ function CommentsThread({ postId, postAuthor, commentCount, initialPage }: Props
     setAnnouncement('');
     requestAnimationFrame(() => setAnnouncement(message));
   }, []);
+
+  // "3 comments" leads to #comments. The first time, this section can arrive after the browser has looked for it.
+  // Once: effects run again when a kept page is shown after Back, which has its own place to return to.
+  const sectionRef = useRef<HTMLElement>(null);
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current) return;
+    arrived.current = true;
+    if (window.location.hash === '#comments') sectionRef.current?.scrollIntoView();
+  }, []);
+
   const context = useMemo<CommentsContextValue>(
     () => ({ postId, postAuthor, announce }),
     [postId, postAuthor, announce],
@@ -86,6 +97,7 @@ function CommentsThread({ postId, postAuthor, commentCount, initialPage }: Props
   return (
     <CommentsContext value={context}>
       <section
+        ref={sectionRef}
         id="comments"
         aria-labelledby={headingId}
         className={`scroll-mt-8 ${COMMENTS_FRAME}`}
@@ -114,7 +126,7 @@ function CommentsThread({ postId, postAuthor, commentCount, initialPage }: Props
         )}
         {session.status === 'loading' && (
           // The form's place, for members only (the hint cookie, lib/start-script.ts): without it the form pushes
-          // the comments down when it arrives. h-59 is the form's height (comment-composer.tsx).
+          // the comments down when it arrives. The heights are the form's: two rows of buttons, or one.
           <LineItem
             as="div"
             hue={null}
@@ -123,7 +135,7 @@ function CommentsThread({ postId, postAuthor, commentCount, initialPage }: Props
             className="hidden signed-in:grid"
             node={<span className="block size-(--node) rounded-full bg-line" />}
           >
-            <div className="h-59" />
+            <div className="h-49.5 min-[23rem]:h-38 sm:h-36.5" />
           </LineItem>
         )}
         <VisitorOnly>
@@ -157,7 +169,10 @@ function CommentsThread({ postId, postAuthor, commentCount, initialPage }: Props
         )}
 
         {query.hasNextPage && (
-          <Button onClick={() => void query.fetchNextPage()} disabled={query.isFetchingNextPage}>
+          <Button
+            onClick={() => focus.loadMore(query.fetchNextPage)}
+            disabled={query.isFetchingNextPage}
+          >
             {query.isFetchingNextPage ? 'Loading…' : 'Load more comments'}
           </Button>
         )}
