@@ -53,7 +53,11 @@ function onStorage(event: StorageEvent): void {
 
 /** For useSyncExternalStore. */
 export function subscribeToTheme(listener: () => void): () => void {
-  if (listeners.size === 0) window.addEventListener('storage', onStorage);
+  if (listeners.size === 0) {
+    window.addEventListener('storage', onStorage);
+    // Another tab may have chosen after the script in <head> read the storage and before anyone listened.
+    applyTheme();
+  }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

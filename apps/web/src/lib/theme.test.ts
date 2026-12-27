@@ -67,6 +67,14 @@ describe('the theme', () => {
     expect(otherTab).toBeUndefined();
   });
 
+  it('notices a choice made before anybody listened', async () => {
+    const theme = await load();
+    theme.applyTheme(); // what the script in <head> did
+    stored.set(theme.THEME_KEY, 'dark'); // another tab: its message reaches nobody here
+    theme.subscribeToTheme(() => undefined);
+    expect(dataset).toEqual({ theme: 'dark' });
+  });
+
   it('still works for this page when storage is forbidden', async () => {
     const forbidden = () => {
       throw new Error('SecurityError');
