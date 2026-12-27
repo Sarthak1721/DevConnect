@@ -36,7 +36,9 @@ examples are marked "Example", and its five lines are real phases of this projec
 ## Text
 
 Atkinson Hyperlegible Next and Mono, made by the Braille Institute for people with low vision: letters that
-look alike elsewhere (I, l, 1) don't here. Both come from our own server (`apps/web/src/fonts`).
+look alike elsewhere (I, l, 1) don't here. Both come from our own server (`apps/web/src/fonts`). Until they
+arrive the text stands in Arial, or in its twins on Linux, stretched to the same width (`globals.css`), so
+that the page doesn't jump when they do.
 
 | Class          | Size        | For                                              |
 | -------------- | ----------- | ------------------------------------------------ |

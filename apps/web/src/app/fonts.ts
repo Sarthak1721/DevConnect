@@ -10,8 +10,9 @@ export const latin = localFont({
   weight: '200 800',
   variable: '--font-next-latin',
   display: 'swap',
-  // Until the font is there, the text stands in Arial, stretched to the same width: nothing jumps.
-  adjustFontFallback: 'Arial',
+  // Until it arrives the text stands in Arial or a twin of it. That rule is ours (globals.css), because the
+  // one of Next.js names Arial alone, and Linux has none.
+  adjustFontFallback: false,
 });
 
 /**

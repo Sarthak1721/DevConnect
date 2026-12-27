@@ -4,6 +4,34 @@
 /* Somebody is probably signed in: <html data-session="in">, set before the first paint (lib/start-script.ts). */
 @custom-variant signed-in (html[data-session='in'] &);
 
+/*
+  What the text stands in until our font has arrived (app/fonts.ts): Arial, stretched to the same width and
+  height, so that almost nothing moves then. Next.js can write the first rule itself, with the same numbers
+  (`adjustFontFallback: 'Arial'`), but it names Arial alone. Linux doesn't have it: there its twins are called
+  Liberation Sans and Arimo, and without them whole pages jumped.
+  The second rule is for headings. Normal Arial is too narrow for them, and many names took one line more when
+  our font arrived. With 101 % the fewest do (docs/testing.md).
+*/
+@font-face {
+  font-family: 'Atkinson Stand-in';
+  src: local('Arial'), local('Liberation Sans'), local('Arimo');
+  ascent-override: 99.04%;
+  descent-override: 31.8%;
+  line-gap-override: 0%;
+  size-adjust: 99.36%;
+}
+
+@font-face {
+  font-family: 'Atkinson Stand-in';
+  font-weight: 800;
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Arimo Bold');
+  ascent-override: 97.43%;
+  descent-override: 31.28%;
+  line-gap-override: 0%;
+  size-adjust: 101%;
+}
+
 @layer base {
   body {
     background: var(--color-canvas);

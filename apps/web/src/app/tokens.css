@@ -4,9 +4,10 @@
   tokens.test.ts checks the contrasts, and that both dark blocks below are the same.
 */
 @theme {
-  /* The second file has only the letters the first one lacks ("Łukasz"), and the browser loads it only
-     for a page with such a letter. It stands first, because the first one ends in a fallback for everything. */
-  --font-sans: var(--font-next-ext), var(--font-next-latin), system-ui, sans-serif;
+  /* next-ext has only the letters that next-latin lacks ("Łukasz"), and the browser loads it only for a page
+     with such a letter. The stand-in (globals.css) has them all, so it comes after both. */
+  --font-sans:
+    var(--font-next-ext), var(--font-next-latin), 'Atkinson Stand-in', system-ui, sans-serif;
   --font-mono: var(--font-mono-latin), ui-monospace, monospace;
 
   /* rem, so that they follow the text size someone has chosen in the browser. */

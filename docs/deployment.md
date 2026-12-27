@@ -1114,9 +1114,9 @@ empty cache, a visitor; before is `97b7537`. 2026-12-27.
 
 | Page       | Page itself | Scripts       | Styles     | Fonts    |
 | ---------- | ----------- | ------------- | ---------- | -------- |
-| `/`        | 2.8 → 14.9  | 249.0 → 254.1 | 4.5 → 10.1 | 0 → 50.4 |
-| `/explore` | 7.9 → 14.8  | 258.8 → 269.9 | 4.5 → 10.1 | 0 → 50.4 |
-| a profile  | 8.7 → 14.9  | 263.0 → 262.1 | 4.5 → 10.1 | 0 → 33.3 |
+| `/`        | 2.8 → 14.9  | 249.0 → 254.1 | 4.5 → 10.2 | 0 → 50.4 |
+| `/explore` | 7.9 → 14.8  | 258.8 → 269.9 | 4.5 → 10.2 | 0 → 50.4 |
+| a profile  | 8.7 → 14.9  | 263.0 → 262.1 | 4.5 → 10.2 | 0 → 33.3 |
 
 The fonts weigh most. Over slow 4G (1.6 Mbit/s, 150 ms) the feed's first post is there after 2.98 s instead of 2.65 s
 (medians of 7 first visits with an empty cache, signed in). How much of that is the fonts wasn't measured.

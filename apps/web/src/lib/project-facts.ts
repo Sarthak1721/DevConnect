@@ -8,7 +8,7 @@ export const REPOSITORY = 'https://github.com/Sarthak1721/DevConnect';
 
 export const COUNTED_ON = '27 December 2026';
 
-export const TESTS = { unit: 984, integration: 606, browser: 164 };
+export const TESTS = { unit: 984, integration: 606, browser: 165 };
 
 /** The load test: with 500 people at once on a tenth of a CPU, the site still answered in time. */
 export const PEOPLE_AT_ONCE = 500;

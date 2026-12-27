@@ -33,6 +33,8 @@ beside it.
   focusing a clicked button. That is why the panels have browser tests in three browsers, and axe looks at them.
 - The fonts are 33 to 50 kB on a first visit that weren't there before
   ([measurements](../deployment.md#phase-14-release)).
+- Until they arrive the text stands in Arial, or in its twins Liberation Sans and Arimo on Linux, stretched to the
+  same width. A device with none of the three shows a font of its own first, and the page can jump once.
 - Two people can have the same colour. It never says something alone: the name stands beside it.
 - Text in other scripts than Latin uses the device's own font.
 
@@ -42,3 +44,5 @@ beside it.
   dependencies to keep patched, and a look that many sites share.
 - **Google Fonts:** another server that sees every visitor, and another address in the Content-Security-Policy.
 - **CSS `light-dark()`:** shorter than two sets of values, but only from Safari 17.5. We support 16.4.
+- **`font-display: optional`:** the page never moves for a font, but on a slow connection the whole first visit is in
+  Arial.
