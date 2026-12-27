@@ -77,6 +77,23 @@ test('a new photo is on the public page at once', async ({ newPerson, signedIn, 
   await expect(photo).toHaveCount(0);
 });
 
+test('a long name gets smaller instead of breaking inside a word', async ({ newPerson, visit }) => {
+  const person = await newPerson();
+  await apiOf(person).updateProfile({ name: 'Venkatasubramanian K' });
+  const { page } = await visit({ viewport: { width: 360, height: 740 } });
+  await page.goto(`/u/${person.username}`);
+  const name = page.getByRole('heading', { level: 1 });
+  await expect(name).toHaveText('Venkatasubramanian K');
+  await page.evaluate(() => document.fonts.ready);
+  const linesOfFirstWord = await name.evaluate((heading) => {
+    const range = document.createRange();
+    range.setStart(heading.firstChild!, 0);
+    range.setEnd(heading.firstChild!, 'Venkatasubramanian'.length);
+    return range.getClientRects().length;
+  });
+  expect(linesOfFirstWord).toBe(1);
+});
+
 test('on paper a profile is a CV: always light, without buttons and posts', async ({
   newPerson,
   visit,

@@ -1,5 +1,6 @@
 import type { PublicGithub } from '@devconnect/shared';
 import { Icon } from '@/components/ui/icons';
+import { formatNumber } from '@/lib/format-number';
 import { hueOf } from '@/lib/hues';
 import { formatUtcDay, safeHttpUrl } from '@/lib/profile-format';
 import { ExternalLink } from './parts';
@@ -52,9 +53,11 @@ export function GithubSection({ github }: { github: PublicGithub }) {
 export function ProjectRow({ repository }: { repository: Repository }) {
   const { name, description, language, stars, forks, pushedOn } = repository;
   const href = safeHttpUrl(repository.htmlUrl);
-  const facts = [language, `${stars} ${stars === 1 ? 'star' : 'stars'}`].filter(Boolean);
+  const facts = [language, `${formatNumber(stars)} ${stars === 1 ? 'star' : 'stars'}`].filter(
+    Boolean,
+  );
   const more = [
-    `${forks} ${forks === 1 ? 'fork' : 'forks'}`,
+    forks > 0 && `${formatNumber(forks)} ${forks === 1 ? 'fork' : 'forks'}`,
     pushedOn && `last push ${formatUtcDay(pushedOn)}`,
   ].filter(Boolean);
   return (
@@ -79,7 +82,9 @@ export function ProjectRow({ repository }: { repository: Repository }) {
       </h3>
       {description && <p className="wrap-anywhere text-muted sm:col-end-4">{description}</p>}
       <p className="text-small text-muted sm:col-start-3! sm:row-start-1">{facts.join(', ')}</p>
-      <p className="text-small text-muted sm:col-end-4">{more.join(', ')}</p>
+      {more.length > 0 && (
+        <p className="text-small text-muted sm:col-end-4 print:hidden">{more.join(', ')}</p>
+      )}
     </li>
   );
 }

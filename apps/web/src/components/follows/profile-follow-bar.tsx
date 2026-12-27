@@ -9,6 +9,7 @@ import { useFollow } from '@/hooks/use-follow';
 import { useFollowStates } from '@/hooks/use-follow-states';
 import { useSession } from '@/hooks/use-session';
 import type { FollowViewer, ProfileCounts } from '@/lib/follows-api';
+import { formatNumber } from '@/lib/format-number';
 import { FollowButton, FollowError, FollowsYouBadge } from './follow-button';
 
 type Follow = ReturnType<typeof useFollow> & {
@@ -65,7 +66,8 @@ export function FollowControls({ children }: { children: ReactNode }) {
   const isOwner = session.status === 'authenticated' && session.user.username === username;
 
   return (
-    <div className="flex flex-col gap-2.5 print:hidden">
+    // From 788 to 1,219 px there is no room beside the text: below it, and not below the circle (164 px).
+    <div className="flex flex-col gap-2.5 min-[49.25rem]:max-[76.1875rem]:ml-41 print:hidden">
       <div className="flex flex-wrap items-center gap-2">
         {(loading || session.status === 'anonymous') && (
           <ButtonLink
@@ -107,20 +109,20 @@ export function FollowCounts() {
       {followerCount !== undefined && (
         <li className="print:hidden">
           <Link href={`/u/${username}/followers`} className="rounded-md hover:underline">
-            {followerCount} {followerCount === 1 ? 'follower' : 'followers'}
+            {formatNumber(followerCount)} {followerCount === 1 ? 'follower' : 'followers'}
           </Link>
         </li>
       )}
       {followingCount !== undefined && (
         <li className="print:hidden">
           <Link href={`/u/${username}/following`} className="rounded-md hover:underline">
-            {followingCount} following
+            {formatNumber(followingCount)} following
           </Link>
         </li>
       )}
       {postCount !== undefined && (
         <li className="print:hidden">
-          {postCount} {postCount === 1 ? 'post' : 'posts'}
+          {formatNumber(postCount)} {postCount === 1 ? 'post' : 'posts'}
         </li>
       )}
     </>

@@ -74,8 +74,10 @@ function Branch({ branch, main, today }: { branch: CareerBranch; main: number; t
           left: `calc(${percent(start)} - ${leftLeg ? LINE / 2 : 0}px)`,
           width: `calc(${percent(solidEnd - start)} + ${wider}px)`,
           top: y - LINE / 2,
-          // One pixel into the foot: pieces that only touch show a hairline on paper and at 125 %.
-          height: main - y - RADIUS + LINE / 2 + 1,
+          // One pixel into the foot: pieces that only touch show a hairline on paper and at 125 %. And one more,
+          // which clipPath cuts off again: along the open end of a rounded border Chrome draws a pale line.
+          height: main - y - RADIUS + LINE / 2 + 2,
+          clipPath: 'inset(-1px -1px 1px)',
           borderTopWidth: LINE,
           borderLeftWidth: leftLeg ? LINE : 0,
           borderRightWidth: rightLeg ? LINE : 0,
@@ -86,15 +88,21 @@ function Branch({ branch, main, today }: { branch: CareerBranch; main: number; t
       {leftLeg && <Foot at={start} main={main} side="left" />}
       {rightLeg && <Foot at={end} main={main} side="right" />}
       {running && end > today + 0.03 && (
-        // The expected end.
-        <Box
-          className="h-1.5 bg-[radial-gradient(circle,var(--hue)_2.9px,transparent_3.4px)] bg-size-[16px_6px] [background-repeat:space_no-repeat]"
+        // The expected end: dashes without a length, with round ends. A line, because a gradient is printed as a
+        // coarse picture.
+        <svg
+          strokeWidth="6"
+          strokeLinecap="round"
+          strokeDasharray="0 16"
+          className="absolute h-1.5 overflow-visible stroke-hue"
           style={{
             left: `calc(${percent(today)} + 18px)`,
             width: `calc(${percent(end - today)} - 18px)`,
             top: y - 3,
           }}
-        />
+        >
+          <line x1="3" y1="3" x2="100%" y2="3" />
+        </svg>
       )}
       {running && <Station at={today} y={y} size="large" className="border-hue" />}
       {joined && <Station at={start} y={y} size="small" className="border-ink" />}

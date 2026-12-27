@@ -1,10 +1,16 @@
 import type { EducationEntry, PublicProfile, SocialLinks } from '@devconnect/shared';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Avatar } from '@/components/ui/avatar';
 import { Chip } from '@/components/ui/chip';
 import { careerEntries, layoutCareer, monthsOf } from '@/lib/career';
 import { hueOf } from '@/lib/hues';
-import { displayUrl, formatJoined, formatYearMonth, safeHttpUrl } from '@/lib/profile-format';
+import {
+  displayUrl,
+  formatJoined,
+  formatYearMonth,
+  longestWord,
+  safeHttpUrl,
+} from '@/lib/profile-format';
 import { searchHref } from '@/lib/search-address';
 import { siteAddress } from '@/lib/site-address';
 import { FollowControls, FollowCounts, ProfileFollow } from '../follows/profile-follow-bar';
@@ -72,10 +78,15 @@ export function ProfileView({
           <div
             className={`flex max-w-[480px] flex-col gap-9 min-[62.75rem]:col-start-2 min-[62.75rem]:row-start-1 print:-order-1 print:max-w-none print:gap-3.5 ${
               github ? 'min-[62.75rem]:row-end-3' : ''
+            } ${
+              // On paper both lists beside each other, so that a CV fits on one page.
+              experience.length > 0 && education.length > 0
+                ? 'print:grid print:grid-cols-2 print:gap-x-8'
+                : ''
             }`}
           >
             {skills.length > 0 && (
-              <section>
+              <section className="print:col-span-full">
                 <h2 className="mb-3.5 break-after-avoid text-sub print:mb-1.5 print:text-[14pt]">
                   Skills
                 </h2>
@@ -150,8 +161,16 @@ function Header({ profile }: { profile: PublicProfile }) {
         <div className="[--node:84px] sm:[--node:132px]">
           <Avatar person={profile} photo={132} />
         </div>
-        <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-3.5 sm:flex-[1_1_560px] print:gap-1.5">
-          <h1 className="text-name tracking-[-0.045em] print:text-[30pt]">{name}</h1>
+        {/* On a phone a row of its own, below the circle. */}
+        <div className="@container flex min-w-0 flex-[1_1_100%] flex-col gap-3.5 sm:flex-[1_1_560px] print:gap-1.5">
+          {/* As large as its longest word allows: 0.62 em is the width of a letter at this weight, so a word is
+              never broken in the middle. */}
+          <h1
+            style={{ '--letters': longestWord(name) } as CSSProperties}
+            className="text-[length:clamp(1.75rem,calc(100cqi/(var(--letters)*0.62)),var(--text-name))] leading-[0.95] tracking-[-0.045em] print:text-[30pt]"
+          >
+            {name}
+          </h1>
           <p className="hidden print:block">
             {displayUrl(siteAddress())}/u/{username}
           </p>
