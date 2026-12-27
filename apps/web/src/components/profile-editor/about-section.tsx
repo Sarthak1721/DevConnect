@@ -56,7 +56,6 @@ export function AboutSection({ userId, profile }: { userId: string; profile: Pub
   return (
     <SectionForm
       id="about"
-      title="About"
       onSubmit={onSubmit}
       isSubmitting={isSubmitting}
       savedMessage={saved}

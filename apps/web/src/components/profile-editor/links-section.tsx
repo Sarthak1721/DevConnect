@@ -63,7 +63,6 @@ export function LinksSection({ userId, profile }: { userId: string; profile: Pub
   return (
     <SectionForm
       id="links"
-      title="Links"
       description="Full addresses starting with https://. Leave a field empty to remove that link."
       onSubmit={onSubmit}
       isSubmitting={isSubmitting}

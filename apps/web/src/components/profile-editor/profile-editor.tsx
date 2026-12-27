@@ -2,7 +2,7 @@
 
 import type { AuthUser } from '@devconnect/shared';
 import { useQuery } from '@tanstack/react-query';
-import Link from 'next/link';
+import { Failure } from '@/components/ui/failure';
 import { fetchOwnProfile, queryKeys } from '@/lib/profile-api';
 import { AboutSection } from './about-section';
 import { BasicsSection } from './basics-section';
@@ -26,38 +26,23 @@ export function ProfileEditor({ user }: { user: AuthUser }) {
 
   if (profile.isPending) {
     return (
-      <p role="status" className="font-mono text-sm text-muted">
+      <p role="status" className="text-muted">
         Loading your profile…
       </p>
     );
   }
   if (profile.isError) {
     return (
-      <div role="alert" className="space-y-3 rounded-lg border border-danger p-6">
-        <p>Your profile couldn&apos;t be loaded. {profile.error.message}</p>
-        <button
-          type="button"
-          onClick={() => void profile.refetch()}
-          className="rounded-md border border-line px-4 py-2 text-sm font-medium hover:bg-canvas focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          Try again
-        </button>
-      </div>
+      <Failure
+        message={`Your profile couldn't be loaded. ${profile.error.message}`}
+        onRetry={() => void profile.refetch()}
+      />
     );
   }
 
   const props = { userId: user.id, profile: profile.data };
   return (
-    <div className="space-y-8">
-      <p className="text-sm text-muted">
-        Everything here is public. See it as others do:{' '}
-        <Link
-          href={`/u/${user.username}`}
-          className="font-medium text-ink underline underline-offset-4"
-        >
-          /u/{user.username}
-        </Link>
-      </p>
+    <>
       <PhotoSection {...props} />
       <BasicsSection {...props} />
       <AboutSection {...props} />
@@ -66,6 +51,6 @@ export function ProfileEditor({ user }: { user: AuthUser }) {
       <ExperienceSection {...props} />
       <EducationSection {...props} />
       <SkillsSection {...props} />
-    </div>
+    </>
   );
 }

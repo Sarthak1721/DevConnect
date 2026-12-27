@@ -26,7 +26,7 @@ export function LineItem({
 }: {
   as?: ElementType;
   /** null: a line without an owner, for a skeleton. */
-  hue: Hue | null;
+  hue: Hue | 'danger' | null;
   size: keyof typeof SIZES;
   last?: boolean;
   /** What stands in the circle: an Avatar without a size. */

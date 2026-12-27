@@ -173,3 +173,7 @@
   --hue: var(--pink);
   --on-hue: var(--on-pink);
 }
+/* Not somebody's colour: a section in which something is deleted for good. */
+[data-hue='danger'] {
+  --hue: var(--color-danger);
+}

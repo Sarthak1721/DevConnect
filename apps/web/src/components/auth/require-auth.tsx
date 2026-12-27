@@ -33,7 +33,7 @@ export function RequireAuth({
   if (session.status !== 'authenticated') {
     return (
       loading ?? (
-        <p role="status" className="font-mono text-sm text-muted">
+        <p role="status" className="text-muted">
           Checking your session…
         </p>
       )
