@@ -163,7 +163,7 @@ Run from the repository root.
 
 Every pull request has to pass two jobs. How it all works: [docs/testing.md](docs/testing.md).
 
-- **983 unit and 606 integration tests**, the latter against a real PostgreSQL and Redis. Together they reach 93 % of
+- **984 unit and 606 integration tests**, the latter against a real PostgreSQL and Redis. Together they reach 93 % of
   the API's statements. Races are tested as races: two devices at once, an account deleted while GitHub answers,
   twenty likes at the same moment.
 - **164 browser tests** (67 in Chrome, 49 in Firefox, 48 in WebKit) against the built app over HTTPS, behind a stand-in

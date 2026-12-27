@@ -39,7 +39,8 @@ export function insertBlock(text: string, start: number, end: number, tag: strin
   const nothingSelected = start === end;
   // A selection that ends at the very start of a line doesn't mean that line.
   const last = !nothingSelected && text[end - 1] === '\n' ? end - 1 : end;
-  const from = text.lastIndexOf('\n', start - 1) + 1;
+  // At 0 there is nothing before it; lastIndexOf would still look at the first character.
+  const from = start === 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
   const lineEnd = text.indexOf('\n', last);
   const to = lineEnd === -1 ? text.length : lineEnd;
   const lines = text.slice(from, to);

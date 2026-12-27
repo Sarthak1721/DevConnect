@@ -29,11 +29,26 @@ test('"Load more" gives the focus to the first new post', async ({ newPerson, vi
   await expectFocusOnFirstNew(page.getByRole('main'), 'Load more');
 });
 
-test('"Load more" gives the focus to the first new person', async ({ newPerson, visit }) => {
+test('people come with their buttons, and "Load more" gives the focus to the first new person', async ({
+  newPerson,
+  signedIn,
+}) => {
   const word = unique();
   await Promise.all(Array.from({ length: PAGE + 1 }, () => newPerson(word)));
-  const { page } = await visit();
+  const { page } = await signedIn(await newPerson());
+  // Whom the reader follows is a second request. A row shown before its answer would grow, and move the others.
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/users/me/follow-states?*', async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  const asked = page.waitForRequest('**/users/me/follow-states?*');
   await page.goto(`/search?q=${word}&type=people`);
+  await asked;
+  await expect(page.getByText(/^Searching… /)).toBeVisible();
+  await expect(page.getByRole('main').getByRole('article')).toHaveCount(0);
+  answer();
   await expectFocusOnFirstNew(page.getByRole('main'), 'Load more');
 });
 

@@ -30,6 +30,7 @@ describe('insertBlock', () => {
   it.each([
     ['an empty text', '|', '```ts\n|\n```'],
     ['an empty line', 'a\n|\nb', 'a\n```ts\n|\n```\nb'],
+    ['an empty first line', '|\nb', '```ts\n|\n```\nb'],
     ['the end of a line', 'a|', 'a\n```ts\n|\n```'],
     ['the middle of a line: the line stays whole', 'one t|wo\nb', 'one two\n```ts\n|\n```\nb'],
   ])('puts an empty block at %s, with the cursor in it', (_, before, after) => {

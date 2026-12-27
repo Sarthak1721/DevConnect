@@ -12,6 +12,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 import { TextAreaField } from '@/components/ui/text-area-field';
 import { showApiError } from '@/lib/form-errors';
+import { formatNumber } from '@/lib/format-number';
 import { SectionForm } from './section-form';
 import { savedMessage, useProfileSave } from './use-profile-save';
 
@@ -64,7 +65,7 @@ export function AboutSection({ userId, profile }: { userId: string; profile: Pub
       <TextAreaField
         label="Bio"
         rows={6}
-        hint={`${length} of ${BIO_MAX_LENGTH} characters. Plain text; line breaks are kept.`}
+        hint={`${formatNumber(length)} of ${formatNumber(BIO_MAX_LENGTH)} characters. Plain text; line breaks are kept.`}
         error={errors.bio?.message}
         {...register('bio')}
       />

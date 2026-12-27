@@ -9,9 +9,10 @@ export function SearchAside() {
   return <GoodToKnow type={readSearchAddress(useSearchParams()).type} />;
 }
 
+/** On a phone it stands below the results and comes only with them, or it would jump. */
 export function GoodToKnow({ type }: { type: SearchType }) {
   return (
-    <Aside>
+    <Aside className="max-[62.75rem]:group-has-[[aria-busy=true]]/page:hidden">
       <AsideSection title="Good to know">
         <p className="text-muted">
           {type === 'people'

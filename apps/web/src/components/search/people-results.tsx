@@ -3,7 +3,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { PersonRow } from '@/components/people/person-row';
 import { Button } from '@/components/ui/button';
-import { useFollowStates } from '@/hooks/use-follow-states';
+import { pagesWithStates, useFollowStates } from '@/hooks/use-follow-states';
 import { useListFocus } from '@/hooks/use-list-focus';
 import { uniqueBy } from '@/lib/list';
 import {
@@ -25,21 +25,25 @@ export function PeopleResults({ q }: { q: string }) {
   });
   const pages = query.data?.pages ?? [];
   // One follow-states request per loaded page of rows, never one per row.
-  const viewerOf = useFollowStates(pages.map((page) => page.people.map((one) => one.username)));
+  const usernamesOf = (page: (typeof pages)[number]) => page.people.map((one) => one.username);
+  const viewerOf = useFollowStates(pages.map(usernamesOf));
+  const known = pagesWithStates(pages, usernamesOf, viewerOf);
+  const searching = known.length === 0 && !query.isError;
   // Followers break ties, so a new follow can move someone to the next page: show them once.
   const people = uniqueBy(
-    pages.flatMap((page) => page.people),
+    known.flatMap((page) => page.people),
     (person) => person.username,
   );
   const focus = useListFocus(people.map((person) => person.username));
-  const nobody = query.data !== undefined && people.length === 0;
+  const nobody = known.length > 0 && people.length === 0;
 
   return (
-    <div>
+    // aria-busy: on a phone "Good to know" waits for it (search-aside.tsx).
+    <div aria-busy={searching}>
       <p role="status" className={resultsClass}>
         {people.length > 0 && resultsSummary(people.length, query.hasNextPage, 'person', 'people')}
         {nobody && 'No people found.'}
-        {query.isPending &&
+        {searching &&
           'Searching… If DevConnect has been quiet for a while, waking it can take up to a minute.'}
       </p>
       {query.data === undefined && query.isError && (
@@ -68,10 +72,10 @@ export function PeopleResults({ q }: { q: string }) {
       {query.hasNextPage && (
         <Button
           onClick={() => focus.loadMore(query.fetchNextPage)}
-          disabled={query.isFetchingNextPage}
+          disabled={query.isFetchingNextPage || known.length < pages.length}
           className="mt-4"
         >
-          {query.isFetchingNextPage ? 'Loading…' : 'Load more'}
+          {query.isFetchingNextPage || known.length < pages.length ? 'Loading…' : 'Load more'}
         </Button>
       )}
       {query.isFetchNextPageError && (

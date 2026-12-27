@@ -129,7 +129,7 @@ On Sarthak's laptop (i7-14700HX, Windows 11, Node.js 24.24.0), 2026-12-26, each 
 
 | What                                  | Result                                                                      |
 | ------------------------------------- | --------------------------------------------------------------------------- |
-| Unit tests                            | 983: shared 314, web 314, API 355 (2026-12-27)                              |
+| Unit tests                            | 984: shared 314, web 315, API 355 (2026-12-27)                              |
 | Integration tests                     | 606 in 232 s                                                                |
 | Coverage of the shared package        | 97.3 % of statements, 94.4 % of branches                                    |
 | Coverage of the API                   | 92.8 % of statements, 90.8 % of branches                                    |

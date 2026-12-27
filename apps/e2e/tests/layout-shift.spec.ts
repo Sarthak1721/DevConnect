@@ -54,6 +54,8 @@ for (const [device, viewport] of [
       [`/p/${postId}`, null],
       [`/u/${ada.username}`, null],
       ['/explore', null],
+      [`/u/${ada.username}/followers`, ada],
+      [`/search?q=${ada.username}&type=people`, null],
     ];
     for (const [path, person] of pages) {
       await test.step(`${path}, ${person ? 'signed in' : 'signed out'}`, async () => {

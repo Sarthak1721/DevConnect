@@ -5,7 +5,7 @@ import { PersonRow } from '@/components/people/person-row';
 import { QueryProvider } from '@/components/providers/query-provider';
 import { Button } from '@/components/ui/button';
 import { Failure } from '@/components/ui/failure';
-import { useFollowStates } from '@/hooks/use-follow-states';
+import { pagesWithStates, useFollowStates } from '@/hooks/use-follow-states';
 import { useListFocus } from '@/hooks/use-list-focus';
 import { fetchFollowPage, followListKeys, type FollowListKind } from '@/lib/follows-api';
 import { uniqueBy } from '@/lib/list';
@@ -39,16 +39,18 @@ function List({ kind, username }: Props) {
   });
   const pages = query.data?.pages ?? [];
   // One follow-states request per loaded page of rows, never one per row.
-  const viewerOf = useFollowStates(pages.map((page) => page.users.map((user) => user.username)));
+  const usernamesOf = (page: (typeof pages)[number]) => page.users.map((user) => user.username);
+  const viewerOf = useFollowStates(pages.map(usernamesOf));
+  const known = pagesWithStates(pages, usernamesOf, viewerOf);
   // A follow made between two page requests can't repeat a row (keyset paging), but someone who
   // unfollows and follows again moves to the top: show them once.
   const rows = uniqueBy(
-    pages.flatMap((page) => page.users),
+    known.flatMap((page) => page.users),
     (user) => user.username,
   );
   const focus = useListFocus(rows.map((user) => user.username));
 
-  if (query.data === undefined) {
+  if (known.length === 0) {
     if (query.isError) {
       return (
         <Failure
@@ -81,9 +83,9 @@ function List({ kind, username }: Props) {
       {query.hasNextPage && (
         <Button
           onClick={() => focus.loadMore(query.fetchNextPage)}
-          disabled={query.isFetchingNextPage}
+          disabled={query.isFetchingNextPage || known.length < pages.length}
         >
-          {query.isFetchingNextPage ? 'Loading…' : 'Load more'}
+          {query.isFetchingNextPage || known.length < pages.length ? 'Loading…' : 'Load more'}
         </Button>
       )}
       {query.isFetchNextPageError && (
