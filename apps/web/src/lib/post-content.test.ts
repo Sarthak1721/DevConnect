@@ -3,6 +3,46 @@ import { parseInline, parsePostContent, postExcerpt } from './post-content';
 
 const FENCE = '```';
 
+describe("parsePostContent with '''", () => {
+  const text = (value: string) => ({ kind: 'text', parts: [{ kind: 'text', value }] });
+
+  it('makes a block when a closing line follows, with a language or without', () => {
+    expect(parsePostContent("a\n'''js\nx\n'''\nb")).toEqual([
+      text('a'),
+      { kind: 'code', language: 'js', code: 'x' },
+      text('b'),
+    ]);
+    expect(parsePostContent("  '''\nx\n '''")).toEqual([
+      { kind: 'code', language: null, code: 'x' },
+    ]);
+  });
+
+  it('is text when no closing line follows', () => {
+    for (const post of ["'''js\nx", "a\n'''", "'''js\nx\n'''ts", "'''js\nx\n```"]) {
+      expect(parsePostContent(post)[0], post).toMatchObject({ kind: 'text' });
+    }
+    expect(parsePostContent("'''\nx\n'''\ny\n'''")).toEqual([
+      { kind: 'code', language: null, code: 'x' },
+      text("y\n'''"),
+    ]);
+  });
+
+  it('is code inside ```, and the other way round', () => {
+    expect(parsePostContent(`${FENCE}py\n'''\ndoc\n'''\n${FENCE}`)).toEqual([
+      { kind: 'code', language: 'py', code: "'''\ndoc\n'''" },
+    ]);
+    expect(parsePostContent(`'''md\n${FENCE}\nx\n${FENCE}\n'''`)).toEqual([
+      { kind: 'code', language: 'md', code: `${FENCE}\nx\n${FENCE}` },
+    ]);
+  });
+
+  it('leaves an unclosed ``` running to the end, whatever is in it', () => {
+    expect(parsePostContent(`${FENCE}\n'''\nx\n'''`)).toEqual([
+      { kind: 'code', language: null, code: "'''\nx\n'''" },
+    ]);
+  });
+});
+
 describe('parsePostContent', () => {
   it('leaves plain text alone, line breaks included', () => {
     expect(parsePostContent('one\n\ntwo')).toEqual([

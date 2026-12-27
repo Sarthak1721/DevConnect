@@ -18,11 +18,10 @@ import { hueOf } from '@/lib/hues';
 import { deletePost, fetchPost, updatePost } from '@/lib/posts-api';
 import { formatUtcDateTime } from '@/lib/profile-format';
 import { Byline } from './byline';
-import { ImageField } from './image-field';
+import { PostTextField } from './post-text-field';
 import { LikeButton } from './like-button';
 import { PostContent } from './post-content';
 import { PostImage } from './post-image';
-import { PostTextField } from './post-text-field';
 import {
   contentProblem,
   imageGoneMessage,
@@ -356,13 +355,23 @@ function PostEditor({
         error={error}
         disabled={busy !== null}
         autoFocus
-      />
-      <ImageField controls={image} disabled={busy !== null || conflict} />
-      {imageProblem && (
-        <p role="alert" className="text-danger">
-          {imageProblem}
-        </p>
-      )}
+        rows={8}
+        image={image}
+        imageDisabled={busy !== null || conflict}
+        imageProblem={imageProblem}
+      >
+        <Button size="small" onClick={cancel} disabled={busy !== null}>
+          Cancel
+        </Button>
+        <Button
+          variant="primary"
+          size="small"
+          onClick={() => void save()}
+          disabled={busy !== null || conflict}
+        >
+          {busy === 'uploading' ? 'Uploading image…' : busy && !conflict ? 'Saving…' : 'Save'}
+        </Button>
+      </PostTextField>
       {conflict && (
         <div
           role="alert"
@@ -377,19 +386,6 @@ function PostEditor({
           </Button>
         </div>
       )}
-      <div className="flex gap-2">
-        <Button
-          variant="primary"
-          size="small"
-          onClick={() => void save()}
-          disabled={busy !== null || conflict}
-        >
-          {busy === 'uploading' ? 'Uploading image…' : busy && !conflict ? 'Saving…' : 'Save'}
-        </Button>
-        <Button size="small" onClick={cancel} disabled={busy !== null}>
-          Cancel
-        </Button>
-      </div>
     </div>
   );
 }

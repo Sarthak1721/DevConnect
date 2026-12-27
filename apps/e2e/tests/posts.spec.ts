@@ -66,7 +66,7 @@ test('a picture is posted with its description', async ({ newPerson, signedIn, v
   const person = await newPerson();
   const { page } = await signedIn(person);
   await page.goto('/feed');
-  await choosePhoto(page, page.getByRole('button', { name: 'Add image' }));
+  await choosePhoto(page, page.getByRole('button', { name: 'Picture' }));
   await expect(page.getByText('Image uploaded.')).toBeVisible();
   await page.getByLabel('Image description').fill('Hills under a yellow sun');
   await writePost(page, 'Drawn this morning.');

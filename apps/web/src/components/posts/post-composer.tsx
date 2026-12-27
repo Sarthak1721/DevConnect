@@ -10,7 +10,6 @@ import { useImageDraft } from '@/hooks/use-image-draft';
 import { hueOf } from '@/lib/hues';
 import { newImage } from '@/lib/image-draft';
 import { createPost } from '@/lib/posts-api';
-import { ImageField } from './image-field';
 import { PostTextField } from './post-text-field';
 import {
   contentProblem,
@@ -90,17 +89,20 @@ export function PostComposer({ user }: { user: AuthUser }) {
           error={error}
           disabled={busy !== null}
           textareaRef={textareaRef}
-        />
-        <ImageField controls={image} disabled={busy !== null} />
-        {imageProblem && (
-          <p role="alert" className="text-danger">
-            {imageProblem}
-          </p>
-        )}
-        <div className="flex items-center gap-3">
+          image={image}
+          imageProblem={imageProblem}
+        >
+          {/* "Post" again as soon as the post is there, but disabled until the cached pages know it. */}
           <Button type="submit" variant="primary" size="small" disabled={busy !== null}>
-            {busy === 'uploading' ? 'Uploading image…' : busy === 'posting' ? 'Posting…' : 'Post'}
+            {busy === 'uploading'
+              ? 'Uploading image…'
+              : busy === 'posting' && !postedId
+                ? 'Posting…'
+                : 'Post'}
           </Button>
+        </PostTextField>
+        {/* Always there, for screen readers; an empty one takes no gap. */}
+        <div className="has-[p:empty]:-mt-3">
           <p role="status" className="font-semibold text-success">
             {postedId && (
               <>

@@ -8,8 +8,8 @@ import { createComment } from '@/lib/comments-api';
 import { commentErrorMessage, commentProblem } from './use-comment-actions';
 
 /**
- * Writing a comment, or a reply (with parentId). The post format with Write / Preview, limited to
- * 1,000 characters. The text is cleared only after the API stored it, so a failed request loses
+ * Writing a comment, or a reply (with parentId). The post format, limited to
+ * 1,000 characters and without a picture. The text is cleared only after the API stored it, so a failed request loses
  * nothing.
  */
 export function CommentComposer({
@@ -67,19 +67,17 @@ export function CommentComposer({
         autoFocus={autoFocus}
         textareaRef={textareaRef}
         maxLength={COMMENT_MAX_LENGTH}
-        placeholder="Add to the discussion. Wrap code in ``` lines, or `inline` backticks."
-        rows={parentId ? 3 : 4}
-      />
-      <div className="flex gap-2">
-        <Button type="submit" variant="primary" size="small" disabled={busy}>
-          {busy ? 'Posting…' : submitLabel}
-        </Button>
+        placeholder={parentId ? 'Write a reply' : 'Add to the discussion'}
+      >
         {onCancel && (
           <Button size="small" onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
         )}
-      </div>
+        <Button type="submit" variant="primary" size="small" disabled={busy}>
+          {busy ? 'Posting…' : submitLabel}
+        </Button>
+      </PostTextField>
     </form>
   );
 }

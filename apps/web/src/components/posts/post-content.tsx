@@ -1,6 +1,16 @@
 // A relative import rather than '@/lib/…': this file is rendered by a unit test, and vitest
 // doesn't resolve Next's '@/' path alias.
+import { type CodeKind, highlight } from '../../lib/highlight';
 import { parsePostContent } from '../../lib/post-content';
+import { CopyButton } from './copy-button';
+
+const CODE_COLOURS: Record<CodeKind, string> = {
+  keyword: 'font-semibold text-code-keyword',
+  string: 'text-code-string',
+  number: 'text-code-number',
+  name: 'text-code-name',
+  comment: 'text-code-comment',
+};
 
 /**
  * A post's text, rendered with React elements only: every character goes through React's
@@ -41,20 +51,31 @@ export function PostContent({
           <figure key={index} className="overflow-hidden rounded-2xl bg-surface">
             {/* Every block gets a name: the language, or a hidden "Code" for screen readers, so
                 someone who tabs onto the scrollable <pre> hears what it is. */}
-            {block.language ? (
-              <figcaption className="px-3.5 pt-3 font-mono text-small text-muted sm:px-5">
-                {block.language}
+            <div className="flex min-h-10.5 items-center justify-between pt-1.5 pr-2 pl-3.5 sm:pl-5">
+              <figcaption
+                className={block.language ? 'font-mono text-small text-muted' : 'sr-only'}
+              >
+                {block.language ?? 'Code'}
               </figcaption>
-            ) : (
-              <figcaption className="sr-only">Code</figcaption>
-            )}
+              <CopyButton />
+            </div>
             {/* tabIndex 0: a keyboard can only scroll an element it can focus. The outline goes inside,
                 where the rounded figure can't cut it off. */}
             <pre
               tabIndex={0}
               className="overflow-x-auto rounded-2xl px-3.5 pt-2 pb-3.5 font-mono text-small leading-[1.6] focus-visible:-outline-offset-3 sm:px-5 sm:pb-4.5"
             >
-              <code>{block.code}</code>
+              <code>
+                {highlight(block.language, block.code).map(({ kind, text }, piece) =>
+                  kind === null ? (
+                    text
+                  ) : (
+                    <span key={piece} className={CODE_COLOURS[kind]}>
+                      {text}
+                    </span>
+                  ),
+                )}
+              </code>
             </pre>
           </figure>
         ),

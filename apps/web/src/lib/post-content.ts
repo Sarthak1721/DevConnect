@@ -6,6 +6,8 @@ import { truncateCodePoints } from '@devconnect/shared';
  *  - Code blocks. A line that, once trimmed, is ``` optionally followed by a language tag (letters,
  *    digits, _ + # . -; at most 20) opens one. The next line that is only ``` closes it; an
  *    unclosed block runs to the end of the post. Fence lines aren't shown; the tag becomes a label.
+ *    Three straight quotes, ''', do the same, because people type them, but only if a line that is only '''
+ *    follows later: otherwise they are text. Inside one kind of fence, the other kind is code.
  *  - Inline code. Outside code blocks, `text between single backticks` on one line. A backtick
  *    without a partner stays a backtick.
  *
@@ -19,13 +21,15 @@ export type Inline = { kind: 'text' | 'code'; value: string };
 export type Block =
   { kind: 'text'; parts: Inline[] } | { kind: 'code'; language: string | null; code: string };
 
-const OPENING_FENCE = /^```([A-Za-z0-9_+#.-]{1,20})?$/;
-const CLOSING_FENCE = '```';
+const OPENING_FENCE = /^(```|''')([A-Za-z0-9_+#.-]{1,20})?$/;
+const QUOTES = "'''";
 
 export function parsePostContent(content: string): Block[] {
   const blocks: Block[] = [];
   let textLines: string[] = [];
-  let code: { language: string | null; lines: string[] } | null = null;
+  let code: { fence: string | undefined; language: string | null; lines: string[] } | null = null;
+  const lines = content.split('\n');
+  const lastQuotes = lines.findLastIndex((line) => line.trim() === QUOTES);
 
   const flushText = () => {
     // People put an empty line before and after a code block. The block has its own distance, so these would only
@@ -38,9 +42,9 @@ export function parsePostContent(content: string): Block[] {
     }
   };
 
-  for (const line of content.split('\n')) {
+  for (const [index, line] of lines.entries()) {
     if (code) {
-      if (line.trim() === CLOSING_FENCE) {
+      if (line.trim() === code.fence) {
         blocks.push({ kind: 'code', language: code.language, code: code.lines.join('\n') });
         code = null;
       } else {
@@ -49,9 +53,9 @@ export function parsePostContent(content: string): Block[] {
       continue;
     }
     const fence = OPENING_FENCE.exec(line.trim());
-    if (fence) {
+    if (fence && (fence[1] !== QUOTES || index < lastQuotes)) {
       flushText();
-      code = { language: fence[1] ?? null, lines: [] };
+      code = { fence: fence[1], language: fence[2] ?? null, lines: [] };
     } else {
       textLines.push(line);
     }

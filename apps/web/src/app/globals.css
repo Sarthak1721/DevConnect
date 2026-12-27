@@ -4,13 +4,6 @@
 /* Somebody is probably signed in: <html data-session="in">, set before the first paint (lib/start-script.ts). */
 @custom-variant signed-in (html[data-session='in'] &);
 
-/* The old names, only until the last page has its new look (Phase 14, step H). */
-@theme inline {
-  --color-accent: var(--color-ink);
-  --color-on-accent: var(--color-canvas);
-  --color-accent-hover: var(--color-muted);
-}
-
 @layer base {
   body {
     background: var(--color-canvas);

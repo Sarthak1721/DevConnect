@@ -110,7 +110,7 @@ test('previews and open forms', async ({ newPerson, signedIn }) => {
   const { ada, postId } = await makeWorld(newPerson);
   const { page } = await signedIn(ada);
   await page.goto('/feed');
-  await choosePhoto(page, page.getByRole('button', { name: 'Add image' }));
+  await choosePhoto(page, page.getByRole('button', { name: 'Picture' }));
   await expect(page.getByText('Image uploaded.')).toBeVisible();
   await page.getByLabel('New post').fill('With `code` and:\n```ts\nconst a = 1;\n```');
   await page.getByRole('button', { name: 'Preview' }).click();
